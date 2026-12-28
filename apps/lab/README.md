@@ -38,7 +38,8 @@ app would:
 
 "Resolution to ask for" changes what the next run requests:
 
-- **4K, 16:9** is the default and what the SDK asks for.
+- **4K, 16:9** is the default of this measurement. The SDK itself asks for the
+  largest 4:3 picture, up to 4096 x 3072.
 - **Largest 4:3 picture** asks for the camera's reported maximum. It shows
   whether a phone grants it and how fast it is then.
 - **1080p only** simulates a phone that offers no more. It accepts nothing but

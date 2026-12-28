@@ -39,5 +39,5 @@ None. This is the first change.
 ## Impact
 
 - New runtime dependencies: `onnxruntime-web` in the SDK and `lit` in the UI package.
-- Apps host the model file and the ONNX runtime's WASM file themselves (about 4.4 MB together, loaded once).
+- Apps host the model file and the ONNX runtime's WASM file themselves (about 6 MB compressed (17 MB uncompressed) together, loaded once).
 - Creating the GitHub repository, publishing to npm and setting up the domain each wait for the owner's explicit go-ahead.

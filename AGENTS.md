@@ -48,6 +48,7 @@ agent working in the repo. Read it fully before changing code.
 | `apps/docs`                 | `@stillscan/docs` (private app)               | Astro documentation site                                            |
 | `apps/lab`                  | `@stillscan/lab` (private app)                | Device lab: measures a phone and scans with it, see its README      |
 | `apps/example`              | `@stillscan/example` (private app)            | The scanner component in two looks, on the simulated scanner        |
+| `training/`                 | (Python project)                              | Trains our own page detection model, see its README                 |
 | `apps/benchmark`            | `@stillscan/benchmark` (private app)          | Runs the real SDK on simulated pages, see `docs/benchmark.md`       |
 | `samples/`                  | outside the workspace                         | Small apps with Vite, webpack and Angular that install the packages |
 | `docs/`                     |                                               | Architecture, TypeScript guidelines, device lab results             |

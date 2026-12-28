@@ -43,7 +43,17 @@ While frames are being stacked, the SDK SHALL report how far the picture is from
 
 ### Requirement: Never return less than the sharpest frame
 
-The SDK SHALL return the sharpest frame when stacking fails or its result is less sharp than that frame.
+The SDK SHALL return the sharpest frame when stacking fails or when its result loses more sharpness against that frame than the lower noise is worth. By default a stack may lose 15 %, and 45 % when the frames are noisy, as in dim light.
+
+#### Scenario: Dim light
+
+- **WHEN** a stack of noisy frames is a little less sharp than the sharpest frame
+- **THEN** the result is the stack
+
+#### Scenario: Blurred stack
+
+- **WHEN** a stack loses more sharpness than allowed
+- **THEN** the result is the sharpest frame with the reason `less-sharp`
 
 #### Scenario: Page moved during the burst
 
