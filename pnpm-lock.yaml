@@ -51,7 +51,7 @@ importers:
         specifier: 23.3.0
         version: 23.3.0(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.18))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.18))
       playwright:
-        specifier: ^1.66.1
+        specifier: 1.66.1
         version: 1.66.1
       prettier:
         specifier: ^3.8.1
@@ -152,6 +152,16 @@ importers:
       '@syncrea/stillscan':
         specifier: workspace:*
         version: link:../stillscan
+
+  packages/runtime:
+    dependencies:
+      '@stillscan/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      rolldown:
+        specifier: ~1.2.12
+        version: 1.2.19
 
   packages/session:
     dependencies:

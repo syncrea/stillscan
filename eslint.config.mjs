@@ -30,8 +30,31 @@ export default [
               onlyDependOnLibsWithTags: ['layer:core'],
             },
             {
+              sourceTag: 'layer:runtime',
+              onlyDependOnLibsWithTags: ['layer:core'],
+            },
+            {
               sourceTag: 'layer:stage',
-              onlyDependOnLibsWithTags: ['layer:core', 'layer:graphics'],
+              onlyDependOnLibsWithTags: [
+                'layer:core',
+                'layer:graphics',
+                'layer:runtime',
+                'layer:testing',
+              ],
+            },
+            {
+              // Fictional documents and simulated bursts. Tests and the
+              // benchmark use them; nothing published may bundle them.
+              sourceTag: 'layer:testing',
+              onlyDependOnLibsWithTags: ['layer:core'],
+            },
+            {
+              sourceTag: 'layer:lab',
+              onlyDependOnLibsWithTags: [
+                'layer:core',
+                'layer:graphics',
+                'layer:runtime',
+              ],
             },
             {
               sourceTag: 'layer:session',
@@ -42,8 +65,10 @@ export default [
               onlyDependOnLibsWithTags: [
                 'layer:core',
                 'layer:graphics',
+                'layer:runtime',
                 'layer:stage',
                 'layer:session',
+                'layer:testing',
               ],
             },
             {

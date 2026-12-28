@@ -146,6 +146,10 @@ export const detachFrame = (frame: Frame): FrameMessage => ({
 export const attachFrame = ({ content, ...options }: FrameMessage): Frame =>
   createFrame(content, options);
 
+/** Takes a borrowed frame over: the original counts as closed, the returned one is the caller's. */
+export const moveFrame = (frame: Frame): Frame =>
+  attachFrame(detachFrame(frame));
+
 /** What has to be on the transfer list so that a message moves instead of being copied. */
 export const frameTransferables = ({
   content,
