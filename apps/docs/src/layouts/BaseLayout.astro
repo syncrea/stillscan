@@ -15,9 +15,11 @@ interface Props {
   readonly description?: string;
   /** `desk` starts the page on the blue desk, `page` is for docs. */
   readonly tone: 'desk' | 'page';
+  /** Content security policy, for a page that promises what it loads. */
+  readonly policy?: string;
 }
 
-const { title, description = SITE.description, tone } = Astro.props;
+const { title, description = SITE.description, tone, policy } = Astro.props;
 
 const fullTitle = title ? `${title} · ${SITE.name}` : SITE.title;
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -28,6 +30,7 @@ const ogImage = new URL('/og.png', Astro.site);
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    {policy && <meta http-equiv="Content-Security-Policy" content={policy} />}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script is:inline>
       // Apply a stored theme choice before the first paint (no flash). Without

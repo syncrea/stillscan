@@ -29,6 +29,7 @@ export const NAV: readonly NavItem[] = [
   { href: FIRST_GUIDE_PAGE, label: 'Guide', section: '/guide/' },
   { href: '/components/', label: 'Components', section: '/components/' },
   { href: '/api/', label: 'API', section: '/api/' },
+  { href: '/try/', label: 'Try it', section: '/try/' },
 ];
 
 export const isCurrent = ({ section }: NavItem, pathname: string): boolean =>

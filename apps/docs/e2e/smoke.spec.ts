@@ -1,13 +1,20 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+import {
+  collectErrors,
+  collectForeignRequests,
+  findViolations,
+} from './helpers';
 
 const ROUTES = [
   { path: '/', heading: 'Ten shaky frames. One still page.' },
   { path: '/components/', heading: 'Components' },
+  { path: '/api/', heading: 'API reference' },
+  { path: '/try/', heading: 'Try it' },
   { path: '/guide/install/', heading: 'Install' },
   { path: '/guide/your-first-scan/', heading: 'Your first scan' },
   { path: '/guide/hosting/', heading: 'Hosting the files' },
@@ -26,35 +33,6 @@ const ROUTES = [
   { path: '/guide/replace-a-step/', heading: 'Replace a step' },
 ] as const;
 
-const AXE_PATH = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
-
-const collectErrors = (page: Page): readonly string[] => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') {
-      errors.push(message.text());
-    }
-  });
-  return errors;
-};
-
-const collectForeignRequests = (
-  page: Page,
-  host: string,
-): readonly string[] => {
-  const foreign: string[] = [];
-  page.on('request', (request) => {
-    const url = new URL(request.url());
-    // Pictures the page made itself have no host.
-    const isLocal = url.protocol === 'data:' || url.protocol === 'blob:';
-    if (!isLocal && url.host !== host) {
-      foreign.push(request.url());
-    }
-  });
-  return foreign;
-};
-
 for (const route of ROUTES) {
   test(`${route.path} loads cleanly and only from this host`, async ({
     page,
@@ -68,7 +46,7 @@ for (const route of ROUTES) {
       route.heading,
     );
     await expect(
-      page.getByText(/in development and not on npm yet/),
+      page.getByText(/in development and not on npm yet/).first(),
     ).toBeVisible();
     expect(errors).toEqual([]);
     expect(foreign).toEqual([]);
@@ -89,15 +67,7 @@ for (const route of ROUTES) {
     test(`${route.path} is accessible in ${colorScheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto(route.path, { waitUntil: 'networkidle' });
-      await page.addScriptTag({ path: AXE_PATH });
-      const violations = await page.evaluate(async () => {
-        const { axe } = window as unknown as { axe: typeof import('axe-core') };
-        const result = await axe.run();
-        return result.violations.flatMap(({ id, nodes }) =>
-          nodes.map(({ target }) => `${id}: ${target.join(' ')}`),
-        );
-      });
-      expect(violations).toEqual([]);
+      expect(await findViolations(page)).toEqual([]);
     });
   }
 }
@@ -206,9 +176,22 @@ test('every internal link, anchor and file in the build resolves', async ({
     );
   const known = new Set(files.map((file) => file.replace(/index\.html$/, '')));
 
+  const pages = new Map(
+    await Promise.all(
+      files
+        .filter((name) => name.endsWith('.html'))
+        .map(
+          async (file) =>
+            [
+              file.replace(/index\.html$/, ''),
+              await readFile(join(dist, file), 'utf8'),
+            ] as const,
+        ),
+    ),
+  );
+
   const broken: string[] = [];
-  for (const file of files.filter((name) => name.endsWith('.html'))) {
-    const html = await readFile(join(dist, file), 'utf8');
+  for (const [file, html] of pages) {
     for (const [, target] of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
       if (/^https?:/.test(target)) {
         continue;
@@ -216,7 +199,10 @@ test('every internal link, anchor and file in the build resolves', async ({
       const [path, anchor] = target.split('#');
       if (path !== '' && !known.has(path)) {
         broken.push(`${file} → ${target} (no such page or file)`);
-      } else if (path === '' && !html.includes(`id="${anchor}"`)) {
+      } else if (
+        anchor !== undefined &&
+        !pages.get(path || file)?.includes(`id="${anchor}"`)
+      ) {
         broken.push(`${file} → ${target} (no anchor)`);
       }
     }
@@ -234,5 +220,20 @@ test.describe('without JavaScript', () => {
     await expect(page.locator('td code').first()).toHaveText(
       '--stillscan-brand',
     );
+  });
+
+  test('the API reference is complete', async ({ page }) => {
+    await page.goto('/api/');
+    await expect(page.locator('[id="Scanner.start"]')).toContainText(
+      'HTMLVideoElement',
+    );
+  });
+
+  test('the try-it page says what it needs', async ({ page }) => {
+    await page.goto('/try/');
+    await expect(page.getByText('The scanner needs JavaScript.')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Open the scanner' }),
+    ).toBeDisabled();
   });
 });
