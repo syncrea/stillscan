@@ -10,6 +10,12 @@
       "path": "./packages/graphics"
     },
     {
+      "path": "./packages/runtime"
+    },
+    {
+      "path": "./packages/testing"
+    },
+    {
       "path": "./packages/camera"
     },
     {
@@ -32,6 +38,9 @@
     },
     {
       "path": "./packages/model-docaligner"
+    },
+    {
+      "path": "./apps/lab"
     }
   ],
   "compilerOptions": {}

@@ -18,7 +18,10 @@
     "tags": [
       "scope:internal",
       "layer:stage"
-    ]
+    ],
+    "targets": {
+      "test-browser": {}
+    }
   },
   "dependencies": {
     "@stillscan/core": "workspace:*",

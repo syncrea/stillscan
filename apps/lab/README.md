@@ -1,0 +1,73 @@
+# Device lab
+
+Measures on a real phone what the design only assumes: granted resolution,
+frame rate, time and memory for a burst, WebGL2 limits, the speed of merging,
+sharpness scoring and page detection. No picture leaves the phone.
+
+## Run it
+
+1. On the computer, in the repository: `pnpm lab`. It builds the page and
+   prints its address, for example `https://192.168.1.20:5180/`.
+2. On the phone, in the same Wi-Fi, open that address. The browser warns about
+   the certificate, because it is self-signed. Choose "Advanced" and continue.
+3. Point the main camera at a printed page in normal light, tap **Start
+   measuring**, allow the camera and hold still for about 30 seconds.
+4. The results appear as text and are saved on the computer in
+   `apps/lab/results/` (ignored by git). If saving fails, use the copy button.
+5. If the phone has several rear cameras, choose another one and measure
+   again. Stop the server with Ctrl+C.
+
+Anyone in the same network can open the page and send it reports while it
+runs. It serves only the built page and the model folder.
+
+## The detection model
+
+The model is not in the repository. Put any `.onnx` file into
+`apps/lab/models/` (ignored by git), for example DocAligner's
+`lcnet100_h_e_bifpn_256_fp32.onnx`, and reload the page. Without one, that
+measurement is reported as skipped. The input is a test pattern: this measures
+time, not whether pages are found.
+
+## When the phone cannot reach the computer
+
+The server runs in WSL2. How the phone gets there depends on the networking
+mode in `C:\Users\<you>\.wslconfig`:
+
+- **`networkingMode=mirrored`**: WSL shares the computer's address, and the
+  printed address is right. The Hyper-V firewall has to let the port in. Check
+  in PowerShell:
+
+  ```powershell
+  Get-NetFirewallHyperVVMSetting -PolicyStore ActiveStore -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}'
+  ```
+
+  With `DefaultInboundAction : Allow` nothing is needed. With `Block`, allow
+  just this port in PowerShell as administrator:
+
+  ```powershell
+  New-NetFirewallHyperVRule -Name stillscan-lab -DisplayName 'stillscan device lab' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 5180
+  # afterwards: Remove-NetFirewallHyperVRule -Name stillscan-lab
+  ```
+
+- **NAT (the default without that line)**: WSL has an address of its own that
+  only the computer can reach. Forward the port in PowerShell as administrator
+  and open the computer's own Wi-Fi address on the phone:
+
+  ```powershell
+  netsh interface portproxy add v4tov4 listenport=5180 listenaddress=0.0.0.0 connectport=5180 connectaddress=$((wsl hostname -I).Split()[0])
+  New-NetFirewallRule -DisplayName 'stillscan device lab' -Direction Inbound -Protocol TCP -LocalPort 5180 -Action Allow
+  # afterwards: netsh interface portproxy delete v4tov4 listenport=5180 listenaddress=0.0.0.0
+  #             Remove-NetFirewallRule -DisplayName 'stillscan device lab'
+  ```
+
+Also check that the phone is not in a guest Wi-Fi and that no VPN is active on
+either side.
+
+## Reading the numbers
+
+- Copying a frame can look almost free, because browsers put the work off. The
+  real cost then shows in the upload time of the merge.
+- "Megabytes" of a burst is computed at four bytes per pixel. Browsers do not
+  tell what bitmaps really take; the heap numbers do not include them.
+- Merging is a stand-in for the real one: 10 warps, a mean, then 10 warps with
+  outliers weighted down, and one read-back.

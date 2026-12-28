@@ -4,12 +4,12 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 1. Groundwork (first, alone)
 
-- [ ] 1.1 Define the contracts in `core`: frames and ownership, quads, homographies, stages, `ModelDefinition`, result and hint codes
-- [ ] 1.2 Write and test the geometry helpers in `core`, including the true aspect ratio from four corners
-- [ ] 1.3 Build the WebGL2 pass helper in `graphics` and the browser test setup (Chromium and WebKit)
-- [ ] 1.4 Build the worker shell: inlined, `workerUrl`, newest-frame-wins, cancellation
-- [ ] 1.5 Write the fictional documents and the burst simulator that tests and the benchmark share
-- [ ] 1.6 Build the device lab page and serve it over HTTPS on the local network
+- [x] 1.1 Define the contracts in `core`: frames and ownership, quads, homographies, stages, `ModelDefinition`, result and hint codes
+- [x] 1.2 Write and test the geometry helpers in `core`, including the true aspect ratio from four corners
+- [x] 1.3 Build the WebGL2 pass helper in `graphics` and the browser test setup (Chromium and WebKit)
+- [x] 1.4 Build the worker shell: inlined, `workerUrl`, newest-frame-wins, cancellation
+- [x] 1.5 Write the fictional documents and the burst simulator that tests and the benchmark share
+- [x] 1.6 Build the device lab page and serve it over HTTPS on the local network
 - [ ] 1.7 Run the device lab on the Android phone and record the numbers in `docs/`; adjust D4 to D6 if they disagree
 - [ ] 1.8 Create the private GitHub repository and get CI green there
 

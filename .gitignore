@@ -50,6 +50,7 @@ Thumbs.db
 .nx/migrate-runs
 vitest.config.*.timestamp*
 .vitest
+**/.vitest-attachments
 
 # docs site (apps/docs): Astro cache, generated API reference, test output
 apps/docs/.astro
@@ -64,3 +65,7 @@ apps/docs/playwright-report
 training/.venv
 training/data
 training/runs
+
+# device lab: models are not ours to commit, results belong to a phone
+apps/lab/models
+apps/lab/results
