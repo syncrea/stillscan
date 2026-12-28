@@ -173,7 +173,7 @@ element.labels = {
 | `corners`      | Names of the four corners                                             |
 | `start`        | Start screen                                                          |
 | `camera`       | Buttons and states around the live picture                            |
-| `review`       | Checking a page                                                       |
+| `review`       | Checking a page, with the notes `notDetected` and `blurred`           |
 | `cornerEditor` | Correcting corners, with the spoken position                          |
 | `pages`        | List of pages, its menus and what is spoken after moving and deleting |
 | `discard`      | The question before pages are discarded                               |

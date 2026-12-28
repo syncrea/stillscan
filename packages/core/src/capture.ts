@@ -93,6 +93,12 @@ export type CaptureOrigin =
       readonly stopReason: StopReason;
       /** Noise that is left, in the unit of `noiseTarget`. */
       readonly noise: number;
+      /**
+       * The page moved while the picture was taken, and nothing better came in
+       * time: small print may be smeared. A good moment to suggest a retake.
+       * Left out when nothing points to it.
+       */
+      readonly isLikelyBlurred?: boolean;
     }
   /** The picture is the best single frame. */
   | {
@@ -104,6 +110,12 @@ export type CaptureOrigin =
       readonly reason: FallbackReason;
       /** Noise of a single frame, in the unit of `noiseTarget`. Left out when it was not measured. */
       readonly noise?: number;
+      /**
+       * The page moved while the picture was taken, and nothing better came in
+       * time: small print may be smeared. A good moment to suggest a retake.
+       * Left out when nothing points to it.
+       */
+      readonly isLikelyBlurred?: boolean;
     };
 
 /** The picture a capture led to. The receiver owns the frame. */

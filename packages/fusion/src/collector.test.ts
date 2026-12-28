@@ -1,6 +1,7 @@
 import {
   fail,
   IDENTITY_HOMOGRAPHY,
+  quadFromPoints,
   succeed,
   type CaptureResult,
   type Frame,
@@ -244,6 +245,135 @@ describe('createCollector', () => {
       noise: 0.004,
     });
     expect(scene.open()).toEqual([10]);
+  });
+
+  it('goes on looking when memory allows only two frames, as with a page that fills 3072 x 4080', async () => {
+    // The scores of a phone that came to rest. The third frame used to fill
+    // the memory next to the second, and 48 frames after it were never looked at.
+    const scene = createScene(
+      { noiseTarget: 0.012, memoryLimit: 6 * FRAME_BYTES },
+      { score: scoreWithNoise(0.0033) },
+    );
+    await offerAll(scene, 0.0161, 0.0273, 0.0309, 0.045, 0.052);
+    expect(scene.held.length).toBe(5);
+    expect((await finish(scene)).frame.timestamp).toBe(0.052);
+    expect(scene.open()).toEqual([0.052]);
+  });
+
+  /** Frames with little noise, given as sharpness and blur. */
+  const createMovingScene = (
+    looks: readonly (readonly [sharpness: number, blur?: number])[],
+    settings: CollectorOptions['settings'] = {},
+    noise = 0.004,
+  ): Scene => {
+    const blurs = new Map<number, number | undefined>(
+      looks.map(([sharpness, blur]) => [sharpness, blur]),
+    );
+    return createScene(
+      { noiseTarget: 0.01, ...settings },
+      {
+        score: async ({ frame: { timestamp } }) => {
+          const blur = blurs.get(timestamp);
+          return succeed({
+            sharpness: timestamp,
+            brightness: 0.5,
+            noise,
+            ...(blur !== undefined && { blur }),
+          });
+        },
+      },
+    );
+  };
+  const [RESTING, MOVING] = [0.0004, 0.003];
+
+  it('waits for the page to rest, and then goes by the sharpness', async () => {
+    const looks = [[10], [11, MOVING], [12, RESTING]] as const;
+    const scene = createMovingScene(looks, { timeLimit: 60_000 });
+    await offerAll(scene, 10, 11);
+    expect(scene.states.map(({ isMoving }) => isMoving)).toEqual([true, true]);
+    const pending = finish(scene);
+    await scene.offer(12);
+    const { frame, origin } = await pending;
+    expect(frame.timestamp).toBe(12);
+    expect(origin).toMatchObject({ stopReason: 'target-reached' });
+    expect(origin).not.toHaveProperty('isLikelyBlurred');
+    expect(scene.open()).toEqual([12]);
+  });
+
+  it('takes the sharpest frame of a page that never rests, and says so', async () => {
+    const looks = [[10], [12, MOVING], [11, MOVING]] as const;
+    const scene = createMovingScene(looks, { timeLimit: 30 });
+    await offerAll(scene, 10, 12, 11);
+    const { frame, origin } = await finish(scene);
+    expect(frame.timestamp).toBe(12);
+    expect(origin).toMatchObject({
+      stopReason: 'time-up',
+      isLikelyBlurred: true,
+    });
+  });
+
+  it('trusts a frame that is sharper than one of the page at rest, however fast it moved', async () => {
+    const looks = [[10], [20, MOVING], [9, RESTING]] as const;
+    const scene = createMovingScene(looks);
+    await offerAll(scene, 10, 20, 9);
+    expect(scene.states.at(-1)?.isMoving).toBe(false);
+    const { frame, origin } = await finish(scene);
+    expect(frame.timestamp).toBe(20);
+    expect(origin).not.toHaveProperty('isLikelyBlurred');
+  });
+
+  it('follows the page: a newer frame wins when it is nearly as sharp', async () => {
+    const looks = [10, 9.8, 9.6, 9.4, 9.2].map(
+      (sharpness) => [sharpness, RESTING] as const,
+    );
+    const scene = createMovingScene(looks);
+    await offerAll(scene, 10, 9.8, 9.6, 9.4, 9.2);
+    // Nearly as sharp as the best of all, not as the one before.
+    expect((await finish(scene)).frame.timestamp).toBe(9.6);
+  });
+
+  it('does not stay with a picture from another place', async () => {
+    const at = (x: number): Quad =>
+      quadFromPoints([
+        { x, y: 10 },
+        { x: x + 100, y: 10 },
+        { x: x + 100, y: 110 },
+        { x, y: 110 },
+      ]);
+    const looks = [
+      [10],
+      [9.9, RESTING],
+      [8.5, MOVING],
+      [5, RESTING],
+      [8, RESTING],
+    ] as const;
+    const scene = createMovingScene(looks);
+    await scene.offer(10, at(10));
+    await scene.offer(9.9, at(10));
+    // Still on its way, and less sharp for it.
+    await scene.offer(8.5, at(20));
+    expect(scene.open()).toEqual([9.9]);
+    // Too blurry to replace it, but the page is not there any more.
+    await scene.offer(5, at(30));
+    expect(scene.states.at(-1)?.isMoving).toBe(true);
+    await scene.offer(8, at(30));
+    expect(scene.states.at(-1)?.isMoving).toBe(false);
+    expect((await finish(scene)).frame.timestamp).toBe(8);
+  });
+
+  it('does not end a stack before the page rests', async () => {
+    const looks = [
+      [10, MOVING],
+      [10.1, MOVING],
+      [10.2, MOVING],
+      [10.3, RESTING],
+    ] as const;
+    const scene = createMovingScene(looks, { noisyTimeLimit: 60_000 }, 0.017);
+    await offerAll(scene, 10, 10.1, 10.2);
+    expect(scene.states.at(-1)?.isReady).toBe(false);
+    await scene.offer(10.3);
+    expect(scene.states.at(-1)?.isMoving).toBe(false);
+    expect((await finish(scene)).origin).not.toHaveProperty('isLikelyBlurred');
   });
 
   it('merges as many frames as the measured noise needs, and counts those at hand', async () => {

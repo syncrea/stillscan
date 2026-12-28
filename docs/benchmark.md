@@ -115,6 +115,24 @@ Not a measurement of a phone, but the real SDK in Chromium with an artificial de
 - In good light nobody waits after the shutter any more. What is left is noticing the page and seeing that it rests.
 - In dim light the longer hold is used up to its limit, and pays: mostly 5 to 7 frames are merged, against 3 or a single one before. The page itself is not ready sooner than before: about 5.5 to 6 s after the shutter, because the merging that nobody waits for any more still has to be done. In good light it is ready after 2.2 to 2.4 s, against 4.7 to 5.7 s.
 
+## A moving hand
+
+`BENCH=moving` lets a page swing 4 mm to each side, up to 2 cm per second, with an exposure of 1/30 s. The scanner decides itself when to take the picture. "Before" is version 0.1.0.
+
+| Camera      | Pages | Before | Now    | Worst page before | Worst page now |
+| ----------- | ----- | ------ | ------ | ----------------- | -------------- |
+| 1080 x 1920 | 12    | 95.5 % | 96.3 % | 75 %              | 86 %           |
+| 3072 x 4080 | 3     | 87.8 % | 98.8 % | 77 %              | 98 %           |
+
+One run each, words read as in the tables above. At 1080 x 1920 the difference is within what two runs differ by. A last change to the rules came after the run at 1080 x 1920, so that one has to be repeated. The other conditions have not been measured again yet.
+
+How much blur print can bear, on a letter, an invoice and a form without tremor, 1080 x 1440 and 3072 x 4080, with the movement along the lines, across them and in between:
+
+| Blur on the paper         | None  | 0.15 mm     | 0.25 mm     | 0.35 mm    | 0.5 mm     |
+| ------------------------- | ----- | ----------- | ----------- | ---------- | ---------- |
+| Words read at 1080 x 1440 | 77 %  | 75 to 77 %  | 73 to 84 %  | 48 to 74 % | 9 to 76 %  |
+| Words read at 3072 x 4080 | 100 % | 99 to 100 % | 96 to 100 % | 85 to 96 % | 47 to 98 % |
+
 ## What it changed
 
 Found with these simulations and fixed:

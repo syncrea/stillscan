@@ -1,10 +1,5 @@
 import { quadFromPoints, type Quad } from '@stillscan/core';
-import {
-  cornerMovement,
-  pageAreaShare,
-  pageEdgeDistance,
-  pageTilt,
-} from './page-shape';
+import { pageAreaShare, pageEdgeDistance, pageTilt } from './page-shape';
 
 const PICTURE = { width: 2160, height: 3840 };
 
@@ -59,24 +54,5 @@ describe('page shape', () => {
     expect(
       pageEdgeDistance({ ...quad, topLeft: { x: -21.6, y: 384 } }, PICTURE),
     ).toBeCloseTo(-0.01);
-  });
-
-  it('measures movement relative to the page, whatever the corners are called', () => {
-    const at = (x: number, size: number): Quad =>
-      quadFromPoints([
-        { x, y: 0 },
-        { x: x + size, y: 0 },
-        { x: x + size, y: size },
-        { x, y: size },
-      ]);
-    expect(cornerMovement(at(0, 1000), at(30, 1000))).toBeCloseTo(0.03);
-    expect(cornerMovement(at(0, 100), at(3, 100))).toBeCloseTo(0.03);
-    const { topLeft, topRight, bottomRight, bottomLeft } = at(0, 100);
-    expect(
-      cornerMovement(
-        at(0, 100),
-        quadFromPoints([topRight, bottomRight, bottomLeft, topLeft]),
-      ),
-    ).toBe(0);
   });
 });

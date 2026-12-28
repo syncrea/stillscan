@@ -242,3 +242,22 @@ The same phone and size, our own model, under a lamp. `/scanner.html` with 10 ms
 - **The limit gains little in this light.** Two pages without it were less sharp (0.035 and 0.042). That may be movement or a page with little print; the numbers do not tell. The pages were not all the same in both rounds. So the limit stays an option that is off.
 - **Frames fit over each other.** In a forced merge of 4 s, in normal light, 6 of 6 frames fitted, and the noise went from 0.0046 to 0.0023. `align` took 44 to 352 ms and `merge` 306 to 732 ms, so about 0.7 s for each frame. The 1.5 s of a noisy capture are enough for about two more frames, not for the four that the simulation promised.
 - A capture in really dim light has not been merged on a phone yet.
+
+## Seventh visit: the phone test, 2026-12-28
+
+A Pixel 10 Pro XL at 3072 x 4080, version 0.1.0 with our own model, on the page `/phone-test/`. Four steps with the same page. **The page of the moving hand came out blurred,** and small print on it could not be read. The other three were fine.
+
+| Step         | At rest until the shutter | Shutter to picture | Frames scored | Sharpness      | Noise of one frame | Brightness |
+| ------------ | ------------------------- | ------------------ | ------------- | -------------- | ------------------ | ---------- |
+| Lying still  | 0.57 s                    | 12 ms              | 8 of 8        | 0.044 to 0.055 | 0.0039             | 0.75       |
+| Moving hand  | 0.45 s                    | 8 ms               | **3 of 51**   | 0.016 to 0.031 | 0.0033             | 0.84       |
+| Dim light    | 0.45 s                    | 2 ms               | 7 of 7        | 0.033 to 0.047 | 0.0030             | 0.83       |
+| Merging test | 0.17 s, by hand           | 4.0 s, forced      | 18 of 22      | 0.011 to 0.057 | 0.0036             | 0.70       |
+
+- **The scanner stopped looking.** The last of the three scores began 1.75 s before the shutter, while the phone was still moving. The next 48 frames were dropped within 0.4 ms each. The page took 2916 x 3970 pixels, so the memory limit left room for two frames. The second and the third were both kept, nothing merges clean frames, and no room was left for a fourth. A test with these scores stops at the third frame as well.
+- **Nothing looked at blur.** One frame had little noise, so it was good enough. Blur even lowers the noise.
+- **The shutter took a slow movement for rest.** Up to 5 mm in 0.3 s count as steady.
+- **The dim step was not dark enough** to need merging: its noise was the lowest of all.
+- **All 4 of 4 frames fitted in the merging test,** and the noise went from 0.0036 to 0.0019.
+
+What was changed is in D6 of the design, and what it does in simulations in [the benchmark](benchmark.md#a-moving-hand). **It has not been tried on a phone yet.**

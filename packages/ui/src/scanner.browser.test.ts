@@ -12,6 +12,7 @@ import {
   focused,
   mount,
   openCamera,
+  PAGE_IN_VIEW,
   queryButton,
   visibleText,
 } from './testing';
@@ -163,6 +164,23 @@ describe('stillscan-scanner', () => {
     expect(scanner.snapshot.pages).toHaveLength(1);
     shutter.click();
     await findText('No page was found');
+  });
+
+  it('suggests a retake when the page moved', async () => {
+    const scanner = createStillScanner();
+    await mount('stillscan-scanner', {
+      scanner,
+      labels: { review: { blurred: 'Vielleicht unscharf' } },
+    });
+    await openCamera(scanner);
+    scanner.show({ quad: PAGE_IN_VIEW, isBlurred: true });
+    await click('Take picture');
+    await findText('Vielleicht unscharf');
+    await click('Retake');
+    scanner.show({ quad: PAGE_IN_VIEW });
+    await click('Take picture');
+    await findButton('Keep page');
+    expect(visibleText()).not.toContain('Vielleicht unscharf');
   });
 
   describe('the picture is taken, but its page is not ready', () => {

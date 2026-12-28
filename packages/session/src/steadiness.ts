@@ -1,5 +1,4 @@
-import type { Quad } from '@stillscan/core';
-import { cornerMovement } from './page-shape';
+import { cornerMovement, type Quad } from '@stillscan/core';
 import type { AutoCaptureSettings } from './settings';
 import { signatureDistance, type PageSignature } from './signature';
 

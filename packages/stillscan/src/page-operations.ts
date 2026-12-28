@@ -32,6 +32,8 @@ export interface CollectionProgress {
   readonly isReady: boolean;
   /** One frame has too much noise. */
   readonly isNoisy: boolean;
+  /** The best frame is from while the page moved. */
+  readonly isMoving: boolean;
 }
 
 /** What the worker tells the page while the model loads. */

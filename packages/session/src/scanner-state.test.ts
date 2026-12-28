@@ -728,3 +728,58 @@ describe('while the brightness changes', () => {
     expect(scene.captures()).toHaveLength(1);
   });
 });
+
+describe('a page that moves in the pictures', () => {
+  const createMovingScene = (
+    movementLimit = 1000,
+  ): ReturnType<typeof createScene> => {
+    const scene = createScene({ autoCapture: { movementLimit } });
+    scene.start();
+    scene.send({ type: 'movement-measured', isMoving: true });
+    return scene;
+  };
+  const countCaptures = ({
+    captures,
+  }: ReturnType<typeof createScene>): number => captures().length;
+
+  it('is captured as soon as there is a picture in which it does not', () => {
+    const scene = createMovingScene();
+    scene.hold({ quad: pageAt() }, 5);
+    expect(countCaptures(scene)).toBe(0);
+    expect(scene.scanner().hint).toBe('hold-still');
+    expect(scene.scanner().autoCapture.progress).toBeLessThan(1);
+    scene.send({ type: 'movement-measured', isMoving: false });
+    scene.see({ quad: pageAt() });
+    expect(countCaptures(scene)).toBe(1);
+  });
+
+  it('is captured after the limit all the same, also when it trembles', () => {
+    const scene = createMovingScene();
+    // Two or three sightings until it is steady, then a second.
+    scene.hold((i) => ({ quad: jitter(pageAt(), 0.004, i) }), 8);
+    expect(countCaptures(scene)).toBe(0);
+    scene.hold((i) => ({ quad: jitter(pageAt(), 0.004, i) }), 3);
+    expect(countCaptures(scene)).toBe(1);
+    // Until the picture is taken, it still helps.
+    expect(scene.scanner().hint).toBe('hold-still');
+  });
+
+  it('starts to wait anew when the page is framed anew', () => {
+    const scene = createMovingScene();
+    scene.hold({ quad: pageAt() }, 7);
+    scene.hold({ quad: pageAt(0.8, 0.09, 0.2) }, 7);
+    expect(countCaptures(scene)).toBe(0);
+    scene.hold({ quad: pageAt(0.8, 0.09, 0.2) }, 4);
+    expect(countCaptures(scene)).toBe(1);
+  });
+
+  it('does not wait when the app does not want it, nor for a tap', () => {
+    const scene = createMovingScene(0);
+    scene.hold({ quad: pageAt() }, 3);
+    expect(countCaptures(scene)).toBe(1);
+    const tapped = createMovingScene();
+    tapped.hold({ quad: pageAt() }, 1);
+    tapped.send({ type: 'capture-requested' });
+    expect(countCaptures(tapped)).toBe(1);
+  });
+});

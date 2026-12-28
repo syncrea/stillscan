@@ -1,7 +1,10 @@
 import {
+  cornerMovement,
   DEFAULT_CAPTURE_SETTINGS,
   fail,
+  frameArea,
   IDENTITY_HOMOGRAPHY,
+  mapQuad,
   quadFromSize,
   succeed,
   type AlignedFrame,
@@ -39,6 +42,26 @@ const MIN_STACK_SHARPNESS = 0.85;
  * top, one at 0.61 still was and one at 0.40 was not.
  */
 const MIN_NOISY_STACK_SHARPNESS = 0.55;
+
+/**
+ * How far a page may move while a frame is exposed, as a share of its size:
+ * 0.3 mm on A4. In simulations small print stayed readable up to 0.25 mm, and
+ * at 0.35 mm a part of the words was lost, at 1080p and at 3072 x 4080 alike.
+ */
+const MAX_BLUR = 0.0012;
+
+/**
+ * A page is at another place from here on, as a share of its size, like the
+ * tolerance of the automatic capture. A picture from there may be smaller or
+ * more tilted, and its sharpness says less.
+ */
+const MAX_DISTANCE = 0.02;
+
+/** What the sharpness of such a picture counts for. */
+const ELSEWHERE_WORTH = 0.75;
+
+/** A newer frame that is nearly as sharp as the best one takes its place: it shows the page as it is now. */
+const NEWER_WORTH = 0.95;
 
 /** From this noise of a single frame on, as in `noiseTarget`, it counts as noisy. In good light it is about 0.006. */
 const NOISY_FRAME = 0.01;
@@ -120,6 +143,8 @@ export interface CollectorState extends StackReading {
   readonly isReady: boolean;
   /** Whether single frames have more noise than asked for, so that several are needed. */
   readonly isNoisy: boolean;
+  /** Whether the best frame so far is from while the page moved, so that waiting for a better one pays. */
+  readonly isMoving: boolean;
 }
 
 export interface FinishOptions {
@@ -152,8 +177,14 @@ export interface Collector {
    *
    * @param quad - The page in the frame's pixels. Without it the whole
    *   picture is used.
+   * @param exposureTime - For how long the frame was exposed, in milliseconds,
+   *   if somebody knows.
    */
-  readonly offer: (frame: Frame, quad?: Quad) => Promise<void>;
+  readonly offer: (
+    frame: Frame,
+    quad?: Quad,
+    exposureTime?: number,
+  ) => Promise<void>;
   /**
    * Asks for the picture. Resolves at once when it is good enough already;
    * otherwise keep offering frames until it does. Call it once; it ends the
@@ -175,8 +206,14 @@ interface Entry {
   readonly frame: Frame;
   /** The page in the frame's pixels. */
   readonly quad?: Quad;
+  /** The page in the full picture, for telling whether it moved since. */
+  readonly place?: Quad;
   /** 0 when scoring failed. */
   readonly sharpness: number;
+  /** See `FrameScore.blur`. */
+  readonly blur?: number;
+  /** The best that newer frames have to come close to: that of this one, or of a slightly sharper one it replaced. */
+  readonly standard: number;
   /** A reference that this frame does not fit to. Trying the two again would only take time. */
   readonly misfitOf?: Frame;
 }
@@ -244,6 +281,10 @@ export const createCollector = ({
   let isAdding = false;
   let bestSharpness = 0;
   let seenCount = 0;
+  /** Where the page is in the newest frame. */
+  let place: Quad | undefined;
+  /** Where the page was when it was last seen at rest. */
+  let rest: Pick<Entry, 'place'> | undefined;
   let strays = 0;
   let hasStrays = false;
   let restarts = 0;
@@ -307,6 +348,37 @@ export const createCollector = ({
 
   const isMerging = (): boolean => isStacking && !isClean();
 
+  /** The page is not any more where this frame shows it. */
+  const isElsewhere = (entry: Pick<Entry, 'place'>): boolean =>
+    place !== undefined &&
+    entry.place !== undefined &&
+    cornerMovement(entry.place, place) > MAX_DISTANCE;
+
+  /** The frame a picture would be made of, or of which a stack begins. */
+  const candidate = (): Entry | undefined => reference() ?? sharpestOf(waiting);
+
+  /**
+   * The print is probably smeared: the page moved too fast, and nothing else
+   * tells better. Once a frame of the page at rest was seen, the sharpness
+   * does. A frame that is sharper than that one was not exposed for as long as
+   * the estimate thinks.
+   */
+  const isBlurred = ({ blur = 0 }: Entry): boolean =>
+    blur > MAX_BLUR && (!rest || isElsewhere(rest));
+
+  /** The best frame is from while the page moved, or from before it did. */
+  const isMoving = (): boolean => {
+    const best = candidate();
+    return (
+      best !== undefined &&
+      (isBlurred(best) ||
+        // Only the second frame tells whether the page moved in the first.
+        (best.blur === undefined && seenCount < 2) ||
+        // Frames that are merged are aligned anyway.
+        (!isMerging() && isElsewhere(best)))
+    );
+  };
+
   /** Several frames are surely needed, which is worth a longer hold. */
   const isNoisy = (): boolean =>
     isMerging() && (singleNoise() ?? 0) > settings.noiseTarget;
@@ -328,6 +400,9 @@ export const createCollector = ({
 
   /** Why nothing more is needed, if so. */
   const doneBecause = (): StopReason | undefined => {
+    if (isMoving()) {
+      return undefined;
+    }
     if (!isMerging()) {
       return (seenCount >= FRAMES_TO_PICK_FROM && waiting.length > 0) ||
         (isClean() && reserve.length > 0 && seenCount >= FRAMES_TO_PICK_FROM)
@@ -367,6 +442,9 @@ export const createCollector = ({
     const done = doneBecause();
     if (done) {
       return done;
+    }
+    if (isMoving()) {
+      return undefined;
     }
     const looked = seenCount + (intake ? 1 : 0);
     if (!isMerging()) {
@@ -435,13 +513,19 @@ export const createCollector = ({
       progress,
       isReady: enoughBecause() !== undefined,
       isNoisy: isNoisy(),
+      isMoving: isMoving(),
     });
     wake?.();
   };
 
-  const isWorthRestarting = ({ sharpness }: Entry): boolean =>
-    restarts < MAX_RESTARTS &&
-    sharpness > (reference()?.sharpness ?? Infinity) * NEW_REFERENCE_SHARPNESS;
+  const isWorthRestarting = (entry: Entry): boolean => {
+    const from = reference();
+    return (
+      from !== undefined &&
+      restarts < MAX_RESTARTS &&
+      entry.sharpness > from.sharpness * NEW_REFERENCE_SHARPNESS
+    );
+  };
 
   /** Frames in memory, without the one that is being looked at. */
   const countAtHand = (): number =>
@@ -472,7 +556,32 @@ export const createCollector = ({
     }
   };
 
+  /**
+   * When a single frame is enough, only the best one stays. More would fill
+   * the memory of a page that takes the whole picture, and with nobody merging
+   * them, no frame would be looked at any more: a phone kept the third one
+   * from while it was still moving, and dropped the 48 after it.
+   */
+  const keepOnly = (entry: Entry): void => {
+    [...waiting, ...reserve].forEach((other) => {
+      if (other.frame !== entry.frame) {
+        other.frame.close();
+      }
+    });
+    stack?.close();
+    stack = undefined;
+    reserve = [];
+    reading = EMPTY_READING;
+    strays = 0;
+    waiting = [entry];
+  };
+
   const enqueue = (entry: Entry): void => {
+    if (!isMerging() && !work) {
+      bestSharpness = Math.max(bestSharpness, entry.sharpness);
+      keepOnly(entry);
+      return;
+    }
     // A finished picture can only be improved by a much sharper frame.
     if (doneBecause() && isMerging() && !isWorthRestarting(entry)) {
       entry.frame.close();
@@ -488,26 +597,50 @@ export const createCollector = ({
   const isOver = (): boolean => phase === 'over';
 
   /** Tells before the frame is copied whether it would stay. */
-  const isWorthKeeping = (sharpness: number): boolean => {
-    const atHand = [...waiting, ...reserve];
+  const isWorthKeeping = (
+    sharpness: number,
+    blur: number | undefined,
+  ): boolean => {
+    const best = sharpestOf([...waiting, ...reserve]);
     return (
-      atHand.length === 0 ||
+      !best ||
       (isMerging()
         ? sharpness >= bestSharpness * MIN_RELATIVE_SHARPNESS
         : // Only one of them becomes the picture.
-          atHand.every((entry) => sharpness > entry.sharpness))
+          sharpness >= standardOf(best, blur) * NEWER_WORTH)
     );
   };
 
-  const examine = async (frame: Frame, quad?: Quad): Promise<void> => {
+  /**
+   * What a newer frame is measured against. A page that came to rest at
+   * another place has an advantage over the old one, a page on its way has not.
+   */
+  const standardOf = (entry: Entry, blur = 0): number =>
+    entry.standard *
+    (blur <= MAX_BLUR && isElsewhere(entry) ? ELSEWHERE_WORTH : 1);
+
+  const examine = async (
+    frame: Frame,
+    quad?: Quad,
+    exposureTime?: number,
+  ): Promise<void> => {
     const start = performance.now();
+    const { x, y } = frameArea(frame);
+    place = quad && mapQuad(quad, (p) => ({ x: p.x + x, y: p.y + y }));
     const area = quad
       ? pageArea(quad, frame)
       : { x: 0, y: 0, width: frame.width, height: frame.height };
     maxFrames = framesThatFit(settings.memoryLimit, area);
     // Judged where it is. Only a frame that is kept is worth a copy.
     const score = await attempt('score', () =>
-      stages.score({ frame, ...(quad && { quad }) }, context),
+      stages.score(
+        {
+          frame,
+          ...(quad && { quad }),
+          ...(exposureTime !== undefined && { exposureTime }),
+        },
+        context,
+      ),
     );
     if (isOver()) {
       frame.close();
@@ -517,8 +650,17 @@ export const createCollector = ({
       noises = [...noises, score.noise].slice(-REMEMBERED);
     }
     const sharpness = score?.sharpness ?? 0;
+    const blur = score?.blur;
+    if (blur !== undefined) {
+      if (blur <= MAX_BLUR) {
+        rest = place ? { place } : {};
+      }
+      // The way between two frames belongs to both.
+      waiting = waiting.map((entry) => ({ blur, ...entry }));
+      reserve = reserve.map((entry) => ({ blur, ...entry }));
+    }
     let part: Frame | undefined;
-    if (isWorthKeeping(sharpness)) {
+    if (isWorthKeeping(sharpness, blur)) {
       try {
         part = await cropFrame(frame, area);
       } catch (error) {
@@ -534,10 +676,14 @@ export const createCollector = ({
     seenCount++;
     lookTimes = [...lookTimes, performance.now() - start].slice(-REMEMBERED);
     if (part) {
+      const best = sharpestOf([...waiting, ...reserve]);
       enqueue({
         frame: part,
         ...(quad && { quad: quadInArea(quad, area) }),
+        ...(place && { place }),
         sharpness,
+        ...(blur !== undefined && { blur }),
+        standard: Math.max(sharpness, best ? standardOf(best, blur) : 0),
       });
     }
     // Also a frame that is dropped can be the last one to look at.
@@ -700,6 +846,12 @@ export const createCollector = ({
           await workThroughQueue();
         } finally {
           work = undefined;
+          const best = isMerging()
+            ? undefined
+            : sharpestOf([...waiting, ...reserve]);
+          if (best && phase === 'collecting') {
+            keepOnly(best);
+          }
           wake?.();
         }
       };
@@ -808,14 +960,19 @@ export const createCollector = ({
     }
     if (!('reason' in outcome)) {
       const { frameCount, noise } = reading;
+      const [first] = reserve;
       const origin: CaptureOrigin = {
         strategy: 'stacked',
         frameCount,
         stopReason,
         noise,
+        ...(isBlurred(first) && { isLikelyBlurred: true }),
       };
-      const { quad } = reserve[0];
-      return succeed({ frame: outcome, origin, ...(quad && { quad }) });
+      return succeed({
+        frame: outcome,
+        origin,
+        ...(first.quad && { quad: first.quad }),
+      });
     }
     closeAll(best.frame);
     const noise = singleNoise();
@@ -828,6 +985,7 @@ export const createCollector = ({
         stopReason,
         reason: outcome.reason,
         ...(noise !== undefined && { noise }),
+        ...(isBlurred(best) && { isLikelyBlurred: true }),
       },
     });
   };
@@ -904,7 +1062,7 @@ export const createCollector = ({
   };
 
   return {
-    offer: async (frame, quad) => {
+    offer: async (frame, quad, exposureTime) => {
       // With very large frames there is only room for one besides the reference.
       const hasRoom = countAtHand() < maxFrames;
       if (phase === 'over' || isTaken || intake || !hasRoom) {
@@ -913,7 +1071,7 @@ export const createCollector = ({
       }
       const run = async (): Promise<void> => {
         try {
-          await examine(frame, quad);
+          await examine(frame, quad, exposureTime);
         } finally {
           intake = undefined;
         }

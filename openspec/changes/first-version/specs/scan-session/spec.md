@@ -20,6 +20,12 @@ The SDK SHALL capture by itself once the page has been steady for a set time, if
 - **WHEN** the corners stay within the tolerance for the set time
 - **THEN** a capture starts
 
+#### Scenario: Page moves in the pictures
+
+- **WHEN** a page counts as steady, but moved too fast in every frame so far
+- **THEN** nothing is captured, and the hint is `hold-still`
+- **AND** after 1 s at most it is captured all the same
+
 #### Scenario: Slow detection
 
 - **WHEN** a detection takes 0.3 s

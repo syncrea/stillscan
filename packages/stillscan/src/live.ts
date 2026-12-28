@@ -18,10 +18,10 @@ import type { LiveDetection } from './worker/finder';
 
 /**
  * Pause between two frames for a picture that is good enough, in milliseconds.
- * One is still looked at now and then, in case it is much sharper. On the
- * first phone 82 frames were scored for a stack of four.
+ * The next ones keep it up to date until the shutter, at a part of the work: a
+ * look takes 0.05 to 0.2 s on the measured phone.
  */
-const PAUSE_WHEN_DONE = 1000;
+const PAUSE_WHEN_DONE = 250;
 
 /** Pause after a failed detection, so that a permanent failure does not run hot. */
 const PAUSE_AFTER_FAILURE = 1000;
@@ -41,6 +41,8 @@ export interface LiveOptions {
   readonly settings: SessionSettings;
   /** Frames for a picture are taken from this time on, by `performance.now()`. Those before it show another exposure. */
   readonly framesFrom: () => number;
+  /** For how long frames are exposed now, in milliseconds, if the scanner has set it. */
+  readonly exposureTime: () => number | undefined;
   readonly session: () => SessionState;
   readonly onDetection: (
     observation: Observation,
@@ -52,6 +54,8 @@ export interface LiveOptions {
   readonly onProgress: (progress: number) => void;
   /** Whether one frame of the page in view has too much noise. */
   readonly onNoise: (isNoisy: boolean) => void;
+  /** Whether the best frame is from while the page moved. */
+  readonly onMovement: (isMoving: boolean) => void;
 }
 
 /** What is known on the page about the frames that were collected. */
@@ -126,11 +130,13 @@ export const createLive = ({
   link,
   settings,
   framesFrom,
+  exposureTime,
   session,
   onDetection,
   onFailure,
   onProgress,
   onNoise,
+  onMovement,
 }: LiveOptions): Live => {
   let controller = new AbortController();
   let canDetect = false;
@@ -214,10 +220,16 @@ export const createLive = ({
       };
     }
     const { signal } = controller;
+    const exposed = exposureTime();
     try {
       await link.call(
         'collect',
-        { collectionId: id, frame, ...(quad && { quad }) },
+        {
+          collectionId: id,
+          frame,
+          ...(quad && { quad }),
+          ...(exposed !== undefined && { exposureTime: exposed }),
+        },
         { signal },
       );
     } catch (error) {
@@ -242,6 +254,7 @@ export const createLive = ({
       collection = undefined;
       onProgress(0);
       onNoise(false);
+      onMovement(false);
       void link.call('discard', {});
     }
   };
@@ -263,6 +276,7 @@ export const createLive = ({
     };
     onProgress(0);
     onNoise(false);
+    onMovement(false);
     return collection;
   };
 
@@ -345,7 +359,7 @@ export const createLive = ({
       isMaking = false;
       notBefore = 0;
     },
-    takeProgress: ({ collectionId, progress, isReady, isNoisy }) => {
+    takeProgress: ({ collectionId, progress, isReady, isNoisy, isMoving }) => {
       if (collection?.id === collectionId) {
         collection = {
           ...collection,
@@ -354,6 +368,7 @@ export const createLive = ({
         };
         onProgress(progress);
         onNoise(isNoisy);
+        onMovement(isMoving);
       }
     },
     setPaused: (next) => {

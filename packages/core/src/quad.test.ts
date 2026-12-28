@@ -1,5 +1,6 @@
 import type { Point } from './geometry';
 import {
+  cornerMovement,
   orderCorners,
   quadArea,
   quadBounds,
@@ -7,6 +8,7 @@ import {
   quadFromSize,
   quadIoU,
   validateQuad,
+  type Quad,
   type QuadPoints,
 } from './quad';
 
@@ -104,5 +106,26 @@ describe('area, bounds and IoU', () => {
   it('gives 0 for an invalid quad', () => {
     const crossing = quadFromPoints([p(0, 0), p(9, 0), p(0, 9), p(9, 9)]);
     expect(quadIoU(square, crossing)).toBe(0);
+  });
+});
+
+describe('cornerMovement', () => {
+  it('is relative to the page, whatever the corners are called', () => {
+    const at = (x: number, size: number): Quad =>
+      quadFromPoints([
+        { x, y: 0 },
+        { x: x + size, y: 0 },
+        { x: x + size, y: size },
+        { x, y: size },
+      ]);
+    expect(cornerMovement(at(0, 1000), at(30, 1000))).toBeCloseTo(0.03);
+    expect(cornerMovement(at(0, 100), at(3, 100))).toBeCloseTo(0.03);
+    const { topLeft, topRight, bottomRight, bottomLeft } = at(0, 100);
+    expect(
+      cornerMovement(
+        at(0, 100),
+        quadFromPoints([topRight, bottomRight, bottomLeft, topLeft]),
+      ),
+    ).toBe(0);
   });
 });

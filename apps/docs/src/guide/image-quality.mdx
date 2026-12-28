@@ -10,7 +10,7 @@ In good light a single sharp frame is all a page needs. In dim light it is noisy
 ## How a picture is taken
 
 1. **Collect.** As soon as a page is in view, the scanner looks at the frames. It crops them to the page and measures how sharp and how noisy they are. This starts before the shutter, so a capture often waits for nothing.
-2. **Decide.** If the frames are clean, the sharpest one is the picture and the next two steps are left out. If they are noisy, it works out how many it has to merge.
+2. **Decide.** If the frames are clean, the sharpest one is the picture and the next two steps are left out. Among frames that are about as sharp, the newest one is taken. If they are noisy, it works out how many it has to merge.
 3. **Align.** Each good frame is laid exactly over the sharpest one. Frames that do not fit are dropped.
 4. **Merge.** The frame is added to the running picture. Where it disagrees with the others, for example because of a finger or a moving shadow, that part is left out.
 5. **Stop.** The picture is taken when the frames for it are at hand. People hold still for half a second after the shutter at most, or for one and a half when the light is bad. Then the hint is `hold-longer`.
@@ -26,7 +26,7 @@ It removes noise. Merging four times as many frames halves the noise. Thin strok
 
 ## What it does not do
 
-- **It does not remove blur.** If every frame is blurred, the result is blurred. Hints such as `hold-still` are there to prevent that.
+- **It does not remove blur.** If every frame is blurred, the result is blurred. The scanner waits a moment for a page that moves, see [below](#when-the-page-moves).
 - **It does not add detail.** Print that is too small for the camera's pixels stays unreadable. Only moving closer helps, or a better camera.
 - **It invents nothing.** There is no generative step. Every pixel comes from what the camera saw.
 - **It does not flatten paper.** A curved or creased page keeps its curves.
@@ -48,6 +48,18 @@ Every page says how its picture was made:
 | `stacking-failed` | Aligning or merging failed.                       |
 
 None of these is an error. The page is usable in every case.
+
+## When the page moves
+
+A moving hand smears the print. The scanner compares where the page is from one frame to the next, and takes no picture by itself while the page moves faster than about 1 cm per second. Meanwhile the hint is `hold-still`. A steady hand does not notice any of this.
+
+It does not wait forever. After one second it takes the picture all the same, waits up to `timeLimit` for a better frame, and then uses the sharpest one it has. If the page never rested, the result says so with `isLikelyBlurred`, so you can suggest a retake:
+
+<Sample file="capture" region="blurred" />
+
+The components show a note under such a page. Its text is the label `review.blurred`.
+
+This is an estimate. Browsers do not say how long a frame was exposed, so the scanner assumes 30 ms, as in dim light. A page without the mark can still be blurred, for example by a fast tremor or a wrong focus, and one with the mark can be fine. If you [limit the exposure time](/guide/camera/#limit-the-exposure-time), the scanner knows the time and lets people move more. How long a moving page waits is `movementLimit` in [`session.autoCapture`](/api/#SessionSettingsOverrides).
 
 ## Change the settings
 

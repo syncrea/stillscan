@@ -297,6 +297,7 @@ export const createScanner = ({
     link,
     settings,
     framesFrom: () => camera?.exposureValidFrom() ?? -Infinity,
+    exposureTime: () => camera?.exposure().exposureTime,
     session: () => session,
     onDetection: (
       observation,
@@ -351,6 +352,11 @@ export const createScanner = ({
     onNoise: (isNoisy) => {
       if (session.isNoisy !== isNoisy) {
         dispatch({ type: 'noise-measured', isNoisy });
+      }
+    },
+    onMovement: (isMoving) => {
+      if (session.isMoving !== isMoving) {
+        dispatch({ type: 'movement-measured', isMoving });
       }
     },
   });

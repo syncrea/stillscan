@@ -250,12 +250,13 @@ export const createOperations = () => {
         collector: createCollector({
           stages: notedStages(stages),
           settings: captureSettings,
-          onState: ({ progress, isReady, isNoisy }) =>
+          onState: ({ progress, isReady, isNoisy, isMoving }) =>
             void page?.call('progress', {
               collectionId: id,
               progress,
               isReady,
               isNoisy,
+              isMoving,
             }),
           onProblem: (problem) => void page?.call('problem', problem),
         }),
@@ -534,14 +535,19 @@ export const createOperations = () => {
       collectionId,
       frame,
       quad,
+      exposureTime,
     }: {
       readonly collectionId: number;
       readonly frame: Frame;
       readonly quad?: Quad;
+      /** In milliseconds, when the scanner has set it. */
+      readonly exposureTime?: number;
     }): Answer<undefined> => {
       const target = collectorFor(collectionId);
       target.framesSeen++;
-      await note('look', () => target.collector.offer(moveFrame(frame), quad));
+      await note('look', () =>
+        target.collector.offer(moveFrame(frame), quad, exposureTime),
+      );
       return succeed(undefined);
     },
 

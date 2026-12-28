@@ -37,7 +37,17 @@ export interface BurstOptions {
   readonly focalLength?: number;
   /** Strength of the hand's tremor, in degrees. 0 is a tripod. */
   readonly tremor?: number;
-  /** Seconds the shutter is open. With tremor, this is what makes motion blur. */
+  /**
+   * Millimetres per second by which the page passes under the phone all the
+   * time, besides the tremor. 10 is a hand that moves slowly.
+   */
+  readonly drift?: Point;
+  /** The page swings to and fro under the phone, by these millimetres to each side: a hand that is not at rest yet. */
+  readonly sway?: Point & {
+    /** Seconds from one side to the other and back. */
+    readonly period: number;
+  };
+  /** Seconds the shutter is open. With tremor or drift, this is what makes motion blur. */
   readonly exposureTime?: number;
   /** Brightness: 1 is well lit, 0.1 is dim. */
   readonly brightness?: number;
@@ -110,6 +120,10 @@ const TABLE_PIXELS = 1200;
 
 /** Positions of the shutter and the lens blur that are averaged for each pixel. */
 const SAMPLES = 9;
+/** Most of them. With more blur than this in pixels, edges would show as a row of copies. */
+const MAX_SAMPLES = 41;
+/** Steps through the moments, so that neighbouring spots of the lens see different ones. A power of two reaches all of an odd number. */
+const STRIDE = 4;
 
 const NOISE_TABLE_SIZE = 1 << 16;
 
@@ -250,6 +264,8 @@ export const createBurst = ({
   shift = { x: 0, y: 0 },
   focalLength = 0.95,
   tremor = 0.1,
+  drift = { x: 0, y: 0 },
+  sway = { x: 0, y: 0, period: 1 },
   exposureTime = 1 / 100,
   brightness = 1,
   flicker = 0.03,
@@ -277,6 +293,7 @@ export const createBurst = ({
     const [w0, w1, w2, w3, w4] = wobbles.map(
       (wobble) => radians(tremor) * wobble(seconds),
     );
+    const swing = Math.sin((2 * Math.PI * seconds) / sway.period);
     const toGo = shareToGo(seconds, arrival.duration);
     const { tilt: farTilt, shift: farShift } = arrival;
     // Turning the phone moves the picture far more than it tilts it.
@@ -288,10 +305,14 @@ export const createBurst = ({
         x:
           ((shift.x + toGo * (farShift?.x ?? 0)) * width) /
             pixelsPerMillimetre +
+          drift.x * seconds +
+          sway.x * swing +
           w3 * distance,
         y:
           ((shift.y + toGo * (farShift?.y ?? 0)) * height) /
             pixelsPerMillimetre +
+          drift.y * seconds +
+          sway.y * swing +
           w4 * distance,
       },
       distance * (1 + toGo * (arrival.distance ?? 0)),
@@ -341,16 +362,21 @@ export const createBurst = ({
   const lightAngle = random.fork(52).between(0, 2 * Math.PI);
 
   const render = (index: number): PixelImage => {
-    const { timestamp, exposure } = truth[index];
+    const { timestamp, exposure, motionBlur } = truth[index];
+    // Odd, so that one of them is the middle of the exposure.
+    const count = Math.min(
+      Math.max(SAMPLES, 2 * Math.ceil(motionBlur / 2) + 1),
+      MAX_SAMPLES,
+    );
     const { table, noiseTable } = drawBackdrop();
     const frameRandom = random.fork(1000 + index);
     // Each sample looks at one moment of the exposure through one spot of the
     // lens. A sunflower pattern spreads the spots evenly.
-    const order = Array.from({ length: SAMPLES }, (_, s) => (s * 4) % SAMPLES);
+    const order = Array.from({ length: count }, (_, s) => (s * STRIDE) % count);
     const samples = order.map((moment, s) => {
       const seconds =
-        timestamp / 1000 + (moment / (SAMPLES - 1) - 0.5) * exposureTime;
-      const radius = lensBlur * Math.SQRT2 * Math.sqrt((2 * s + 1) / SAMPLES);
+        timestamp / 1000 + (moment / (count - 1) - 0.5) * exposureTime;
+      const radius = lensBlur * Math.SQRT2 * Math.sqrt((2 * s + 1) / count);
       const angle = s * 2.399963;
       return composeHomographies(
         translation(radius * Math.cos(angle), radius * Math.sin(angle)),
@@ -429,7 +455,7 @@ export const createBurst = ({
       for (let x = 0; x < width; x++) {
         const along =
           ((x - width / 2) * lx + (y - height / 2) * ly) / reach / 2 + 0.5;
-        const gain = (exposure * (1 - falloff * along)) / SAMPLES;
+        const gain = (exposure * (1 - falloff * along)) / count;
         const o = (y * width + x) * 3;
         const i = (y * width + x) * 4;
         for (let c = 0; c < 3; c++) {
