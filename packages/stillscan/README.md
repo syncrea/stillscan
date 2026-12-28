@@ -39,19 +39,20 @@ Expected failures are results with a `code`, never exceptions. Every member is d
 
 ## Options
 
-| Option                 | Default                             | What it does                                                      |
-| ---------------------- | ----------------------------------- | ----------------------------------------------------------------- |
-| `model`                | required                            | The page detection model                                          |
-| `wasmUrl`              | next to the SDK's file              | Where the ONNX Runtime's WASM file is                             |
-| `workerUrl`            | the worker inside the SDK           | For a content security policy that forbids `blob:` workers        |
-| `camera.idealSize`     | 4096 x 3072                         | What the camera is asked for                                      |
-| `camera.minShortSide`  | 1080                                | Below it, starting fails with `resolution-too-low`                |
-| `capture`              | noise 0.012, 0.5 s or 1.5 s, 305 MB | Strategy, noise target, time limits, least frames, memory         |
-| `session`              | see `SessionSettingsOverrides`      | When hints show and when a capture starts by itself               |
-| `enhancement`          | `{ preset: 'colour' }`              | The look of new pages                                             |
-| `isAutoCaptureEnabled` | `true`                              | Whether a steady page is captured by itself                       |
-| `stages`               | the built-in ones                   | Replaces `detect`, `score`, `align`, `fuse`, `rectify`, `enhance` |
-| `onDiagnostic`         | none                                | Timings and problems, for logs                                    |
+| Option                   | Default                             | What it does                                                                                                                  |
+| ------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `model`                  | required                            | The page detection model                                                                                                      |
+| `wasmUrl`                | next to the SDK's file              | Where the ONNX Runtime's WASM file is                                                                                         |
+| `workerUrl`              | the worker inside the SDK           | For a content security policy that forbids `blob:` workers                                                                    |
+| `camera.idealSize`       | 4096 x 3072                         | What the camera is asked for                                                                                                  |
+| `camera.minShortSide`    | 1080                                | Below it, starting fails with `resolution-too-low`                                                                            |
+| `camera.maxExposureTime` | off                                 | Longest exposure of a frame in ms, against motion blur. No effect where a page cannot set exposure time and ISO, as in Safari |
+| `capture`                | noise 0.012, 0.5 s or 1.5 s, 305 MB | Strategy, noise target, time limits, least frames, memory                                                                     |
+| `session`                | see `SessionSettingsOverrides`      | When hints show and when a capture starts by itself                                                                           |
+| `enhancement`            | `{ preset: 'colour' }`              | The look of new pages                                                                                                         |
+| `isAutoCaptureEnabled`   | `true`                              | Whether a steady page is captured by itself                                                                                   |
+| `stages`                 | the built-in ones                   | Replaces `detect`, `score`, `align`, `fuse`, `rectify`, `enhance`                                                             |
+| `onDiagnostic`           | none                                | Timings and problems, for logs                                                                                                |
 
 `@syncrea/stillscan-model` is the model to start with. [`@syncrea/stillscan-model-docaligner`](../model-docaligner/README.md) is the alternative, and says when to choose it.
 
@@ -106,4 +107,4 @@ An exception in your stage becomes a problem in `onDiagnostic` and a code. It do
 
 ## Tested on
 
-[`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested. Phones and iOS are still to be tried.
+[`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested.

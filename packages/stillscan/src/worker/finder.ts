@@ -2,6 +2,7 @@ import {
   createPlaneReader,
   fail,
   mapQuad,
+  quadFromSize,
   shrinkPlanes,
   succeed,
   type Detection,
@@ -43,7 +44,10 @@ const ROOM_AROUND = 0.15;
 export interface LiveDetection {
   readonly detection: Detection;
   readonly pictureSize: Size;
+  /** Mean brightness inside the page. */
   readonly brightness?: number;
+  /** Mean brightness of the whole picture. */
+  readonly pictureBrightness?: number;
   readonly signature?: PageSignature;
   /** When it began, by `clock`. */
   readonly start: number;
@@ -122,8 +126,10 @@ export const createFinder = (
     if (!found.success) {
       return found;
     }
+    const pictureBrightness = measureBrightness(small, quadFromSize(small));
+    const light = pictureBrightness !== undefined && { pictureBrightness };
     if (!found.value.found) {
-      return succeed({ detection: found.value });
+      return succeed({ detection: found.value, ...light });
     }
     const [inFrame, inSmall] = detect
       ? [found.value.quad, scaleQuad(found.value.quad, frame, small)]
@@ -132,6 +138,7 @@ export const createFinder = (
     const signature = createPageSignature(small, inSmall);
     return succeed({
       detection: { ...found.value, quad: inFrame },
+      ...light,
       ...(brightness !== undefined && { brightness }),
       ...(signature && { signature }),
     });

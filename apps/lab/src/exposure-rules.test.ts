@@ -1,14 +1,12 @@
+import { readLimits, type ExposureLimits } from '@stillscan/camera/exposure';
 import {
   correctExposure,
   exposureFor,
   findChange,
   flicker,
-  hasFollowed,
   isSteady,
   judge,
-  readLimits,
   stripes,
-  type ExposureLimits,
   type LightSample,
 } from './exposure-rules';
 
@@ -22,23 +20,6 @@ const limits = readLimits(phone) as ExposureLimits;
 
 const samples = (...lights: readonly number[]): readonly LightSample[] =>
   lights.map((light, i) => ({ light, at: i * 33, presented: i }));
-
-describe('readLimits', () => {
-  it('reads the units of the specification', () => {
-    expect(limits.time.max).toBe(16000);
-    expect(limits.iso).toEqual({ min: 21, max: 5333 });
-    expect(limits.compensation).toEqual({ min: -4, max: 4 });
-  });
-
-  it('names what is missing', () => {
-    expect(readLimits({})).toEqual({
-      missing: ['exposureMode "manual"', 'exposureTime', 'iso'],
-    });
-    expect(
-      readLimits({ ...phone, exposureMode: ['continuous'], iso: undefined }),
-    ).toEqual({ missing: ['exposureMode "manual"', 'iso'] });
-  });
-});
 
 describe('the ISO for an exposure time', () => {
   it('keeps the product, inside the limits', () => {
@@ -102,13 +83,6 @@ it('tells a steady picture from one that still changes', () => {
   expect(isSteady(samples(0.9, 0.5, 0.5, 0.51, 0.5))).toBe(true);
   expect(isSteady(samples(0.5, 0.4, 0.3, 0.2))).toBe(false);
   expect(isSteady(samples(0.5, 0.5))).toBe(false);
-});
-
-it('accepts a change that a tone curve bends, and no smaller one', () => {
-  expect(hasFollowed(0.4, 0.25)).toBe(true);
-  expect(hasFollowed(1.02, 0.25)).toBe(false);
-  expect(hasFollowed(1.3, 0.25)).toBe(false);
-  expect(hasFollowed(2.5, 4)).toBe(true);
 });
 
 describe('stripes', () => {

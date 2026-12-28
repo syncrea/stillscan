@@ -31,7 +31,7 @@ describe('pageFacts', () => {
       origin: of,
       framesSeen: 9,
       timeline: [],
-      light: {},
+      light: { exposureMode: 'automatic' },
       taken: 700,
       total,
       steps: { collect: 700 },

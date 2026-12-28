@@ -693,3 +693,38 @@ describe('pages', () => {
     ).toThrow('already taken');
   });
 });
+
+describe('while the brightness changes', () => {
+  it('waits with the automatic capture, and takes the steady page right after', () => {
+    const scene = createRunningScene();
+    scene.send({ type: 'light-changing', isChanging: true });
+    scene.hold({ quad: pageAt(), brightness: undefined }, 10);
+    expect(scene.captures()).toEqual([]);
+    // Full would mean that the picture is being taken.
+    expect(scene.scanner().autoCapture.progress).toBe(0.9);
+    scene.send({ type: 'light-changing', isChanging: false });
+    scene.see({ quad: pageAt() });
+    expect(scene.captures()).toHaveLength(1);
+  });
+
+  it('still captures when somebody asks for it', () => {
+    const scene = createRunningScene();
+    scene.send({ type: 'light-changing', isChanging: true });
+    scene.see({ quad: pageAt() });
+    scene.send({ type: 'capture-requested' });
+    expect(scene.captures()).toHaveLength(1);
+  });
+
+  it('keeps a captured page captured, although it looks different', () => {
+    const scene = createRunningScene();
+    scene.hold({ quad: pageAt(), signature: FIRST_PAGE }, 5);
+    scene.takePicture();
+    scene.endCapture();
+    scene.send({ type: 'light-changing', isChanging: true });
+    // What the SDK leaves out of such an observation.
+    scene.hold({ quad: pageAt(), signature: undefined }, 5);
+    scene.send({ type: 'light-changing', isChanging: false });
+    scene.hold({ quad: pageAt(), signature: FIRST_PAGE }, 5);
+    expect(scene.captures()).toHaveLength(1);
+  });
+});

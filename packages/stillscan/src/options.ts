@@ -23,6 +23,18 @@ export interface CameraSettings {
    * @defaultValue `1080`
    */
   readonly minShortSide?: number;
+  /**
+   * The longest exposure of a frame, in milliseconds. A shorter one blurs less
+   * when the hand moves, and has more noise, which merging frames removes. The
+   * scanner makes up for the lost light with the ISO and follows the light. In
+   * dim light, where the ISO is not enough, it exposes longer than this. It
+   * needs a browser that offers a manual exposure mode, exposure time and ISO
+   * to the page. Safari does not today. Without them nothing changes.
+   * Multiples of 10 suit lamps on 50 Hz mains.
+   *
+   * Left out, the camera decides by itself.
+   */
+  readonly maxExposureTime?: number;
 }
 
 /**
@@ -60,10 +72,21 @@ export interface CaptureLight {
   readonly noise?: number;
   /** Mean brightness of the page, 0 to 1. */
   readonly brightness?: number;
-  /** The camera's sensitivity, if the browser tells it. Not to be relied on: the first measured phone always said 100. */
+  /**
+   * `manual` when the scanner set the exposure because of
+   * `CameraSettings.maxExposureTime`. In `automatic` mode nobody knows time and
+   * ISO: what browsers tell then is out of date.
+   */
+  readonly exposureMode: 'automatic' | 'manual';
+  /** The ISO that was set. Only in `manual` mode. */
   readonly iso?: number;
-  /** The camera's exposure time in milliseconds, with the same doubt. */
+  /** The exposure time that was set, in milliseconds. Only in `manual` mode. In dim light it can be longer than the limit. */
   readonly exposureTime?: number;
+  /**
+   * Whether the picture was seen to follow what was set. Only in `manual`
+   * mode. The scanner makes sure after the first page, when it disturbs nobody.
+   */
+  readonly isConfirmed?: boolean;
 }
 
 /** How a file got to the phone. */
@@ -101,6 +124,28 @@ export type ScannerDiagnostic =
       readonly milliseconds: number;
       /** From handing over the frame to having the result, with all waiting. */
       readonly roundTrip: number;
+    }
+  /** The scanner changed the exposure because of `CameraSettings.maxExposureTime`. */
+  | {
+      readonly type: 'exposure';
+      readonly mode: 'automatic' | 'manual';
+      /** In milliseconds. Only in `manual` mode, like `iso`. */
+      readonly exposureTime?: number;
+      readonly iso?: number;
+      /** Whether the picture was seen to follow the settings. Only in `manual` mode. */
+      readonly isConfirmed?: boolean;
+      /** The light measured before, as a share of the wanted light. Left out when nothing was compared. */
+      readonly light?: number;
+    }
+  /**
+   * The exposure cannot be limited on this camera and stays automatic, until
+   * another scanner is made. `refused`: the camera did not take the settings.
+   * `no-effect`: it took them, but the picture did not change.
+   */
+  | {
+      readonly type: 'exposure-given-up';
+      readonly reason: 'refused' | 'no-effect';
+      readonly detail?: string;
     }
   /** A picture was taken and made into a page. */
   | {

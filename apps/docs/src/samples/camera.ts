@@ -26,6 +26,13 @@ const lenientScanner = createScanner({
 });
 // #endregion
 
+// #region exposure
+const steadierScanner = createScanner({
+  model: docaligner(),
+  camera: { maxExposureTime: 10 },
+});
+// #endregion
+
 // #region switch
 const cameras = await scanner.listCameras();
 // Show the labels, let the person choose, then:
@@ -39,4 +46,4 @@ if (scanner.hasTorch) {
 await scanner.setTorch(true);
 // #endregion
 
-export { cameras, lenientScanner };
+export { cameras, lenientScanner, steadierScanner };

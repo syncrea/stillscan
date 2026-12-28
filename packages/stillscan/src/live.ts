@@ -39,6 +39,8 @@ const CHANGED_SIGHTINGS = 2;
 export interface LiveOptions {
   readonly link: WorkerLink;
   readonly settings: SessionSettings;
+  /** Frames for a picture are taken from this time on, by `performance.now()`. Those before it show another exposure. */
+  readonly framesFrom: () => number;
   readonly session: () => SessionState;
   readonly onDetection: (
     observation: Observation,
@@ -83,6 +85,8 @@ export interface Live {
   readonly setPaused: (isPaused: boolean) => void;
   /** Starts, keeps or throws away the collection after the session took in an observation. */
   readonly follow: () => void;
+  /** The exposure changed: frames from before it do not fit to those after it, nor does their noise. */
+  readonly dropFrames: () => void;
   /** The collection to finish. It takes frames until `endFrames`, also when no page is in view. */
   readonly beginCapture: (quad: Quad | undefined) => number;
   /** How far the frames for the page in view are. */
@@ -121,6 +125,7 @@ const cloneLiveFrame = (frame: Frame): Frame | undefined => {
 export const createLive = ({
   link,
   settings,
+  framesFrom,
   session,
   onDetection,
   onFailure,
@@ -150,6 +155,7 @@ export const createLive = ({
   const wantsFrames = (): boolean =>
     collection !== undefined &&
     !isOffering &&
+    performance.now() >= framesFrom() &&
     (!collection.isDone || performance.now() - lastOffer >= PAUSE_WHEN_DONE);
 
   const pause = (milliseconds: number): void => {
@@ -304,7 +310,19 @@ export const createLive = ({
       if (changes >= CHANGED_SIGHTINGS) {
         discard();
       } else {
-        collection = { ...collection, changes, quad: page.quad };
+        // One that began while the light changed has no signature yet.
+        const signature = collection.signature ?? page.signature;
+        collection = {
+          ...collection,
+          changes,
+          quad: page.quad,
+          ...(signature && { signature }),
+        };
+      }
+    },
+    dropFrames: () => {
+      if (!collection?.isCapturing) {
+        discard();
       }
     },
     beginCapture: (quad) => {

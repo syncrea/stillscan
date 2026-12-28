@@ -1,6 +1,6 @@
 /**
- * Our own page detector as the SDK's `ModelDefinition`. A test of the format
- * only: the model is not published, and nothing in packages/ uses this file.
+ * Our own page detector as the SDK's `ModelDefinition`. For testing
+ * a new training run in the browser: apps use `packages/model` instead.
  *
  * @param {string} url - Where the ONNX file is served.
  * @returns {import('../../packages/core/src/model').ModelDefinition}

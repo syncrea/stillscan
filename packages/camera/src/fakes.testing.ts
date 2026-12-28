@@ -120,6 +120,7 @@ export interface FakeEnvironment {
   grant: () => Promise<FakeStream>;
   copy: () => Promise<void>;
   readonly showPage: () => void;
+  readonly hidePage: () => void;
 }
 
 export const createFakeEnvironment = (
@@ -129,6 +130,7 @@ export const createFakeEnvironment = (
   const requests: MediaStreamConstraints[] = [];
   const streams: FakeStream[] = [];
   const visible = new Set<() => void>();
+  const hidden = new Set<() => void>();
   const picture = ({ width, height }: Size): object => {
     pictures.made++;
     return {
@@ -146,6 +148,7 @@ export const createFakeEnvironment = (
     grant: async () => new FakeStream({ width: 3840, height: 2160 }),
     copy: async () => undefined,
     showPage: () => visible.forEach((callback) => callback()),
+    hidePage: () => hidden.forEach((callback) => callback()),
     environment: {
       isSecureContext: true,
       canReadFrames: true,
@@ -161,6 +164,10 @@ export const createFakeEnvironment = (
       onPageVisible: (callback, signal) => {
         visible.add(callback);
         signal.addEventListener('abort', () => visible.delete(callback));
+      },
+      onPageHidden: (callback, signal) => {
+        hidden.add(callback);
+        signal.addEventListener('abort', () => hidden.delete(callback));
       },
       createVideoFrame: (video) =>
         picture({

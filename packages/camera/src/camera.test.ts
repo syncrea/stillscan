@@ -258,12 +258,132 @@ describe('torch', () => {
 });
 
 describe('exposure', () => {
-  it('is what the browser tells about the running camera, in milliseconds', async () => {
+  const manual = {
+    exposureMode: ['continuous', 'manual'],
+    exposureTime: { min: 1, max: 10_000 },
+    iso: { min: 50, max: 3200 },
+    torch: true,
+  };
+  const automatic = { advanced: [{ exposureMode: 'continuous' }] };
+  /** Starts a camera and measures until time and ISO are set. */
+  const startLimited = async (
+    deviceSettings: object = { deviceId: 'rear' },
+  ) => {
+    const events: string[] = [];
+    const parts = setUp({
+      maxExposureTime: 10,
+      onExposure: ({ type }) => events.push(type),
+    });
+    parts.fake.grant = async () => {
+      const stream = new FakeStream({ width: 3840, height: 2160 });
+      Object.assign(stream.track, {
+        capabilities: manual,
+        settings: deviceSettings,
+      });
+      return stream;
+    };
+    await parts.camera.start();
+    const measure = async (): Promise<void> => {
+      for (let i = 0; i < 2; i++) {
+        parts.camera.measureLight({ at: performance.now(), picture: 0.6 });
+        await settle();
+      }
+    };
+    await measure();
+    const { track } = parts.fake.streams[0];
+    return { ...parts, events, measure, track };
+  };
+
+  it('is automatic, and nothing is asked of the camera, without a limit', async () => {
     const { camera, fake } = setUp();
-    expect(camera.exposure()).toEqual({});
+    expect(camera.exposure()).toEqual({ mode: 'automatic' });
     await camera.start();
-    expect(camera.exposure()).toEqual({});
-    fake.streams[0].track.settings = { iso: 800, exposureTime: 333 };
-    expect(camera.exposure()).toEqual({ iso: 800, exposureTime: 33.3 });
+    const { track } = fake.streams[0];
+    track.capabilities = manual;
+    // What browsers tell in automatic mode is out of date.
+    track.settings = { iso: 100, exposureTime: 83 };
+    for (let i = 0; i < 3; i++) {
+      camera.measureLight({ at: performance.now(), picture: 0.6 });
+    }
+    expect(camera.exposure()).toEqual({ mode: 'automatic' });
+    expect(camera.isExposureChanging()).toBe(false);
+    expect(track.applied).toEqual([]);
+  });
+
+  it('is set in the units of the specification, all at once', async () => {
+    const { camera, track } = await startLimited();
+    expect(track.applied).toEqual([
+      {
+        advanced: [
+          {
+            exposureMode: 'manual',
+            exposureTime: 100,
+            iso: expect.any(Number),
+          },
+        ],
+      },
+    ]);
+    expect(camera.exposure()).toMatchObject({
+      mode: 'manual',
+      exposureTime: 10,
+    });
+    expect(camera.isExposureChanging()).toBe(true);
+    expect(camera.exposureValidFrom()).toBeGreaterThan(performance.now());
+  });
+
+  it('is automatic again before the camera is released', async () => {
+    const { camera, track } = await startLimited();
+    const states: string[] = [];
+    const apply = track.applyConstraints.bind(track);
+    track.applyConstraints = async (constraints) => {
+      states.push(track.readyState);
+      return apply(constraints);
+    };
+    camera.stop();
+    expect(states).toEqual(['live']);
+    expect(track.applied.at(-1)).toEqual(automatic);
+    expect(camera.exposure()).toEqual({ mode: 'automatic' });
+  });
+
+  it('is measured anew after the page was hidden, the phone was turned, and with the light on', async () => {
+    const { camera, fake, video, track, measure } = await startLimited();
+    fake.hidePage();
+    await settle();
+    expect(track.applied.at(-1)).toEqual(automatic);
+    await measure();
+    expect(camera.exposure().mode).toBe('automatic');
+    fake.showPage();
+    await measure();
+    expect(camera.exposure().mode).toBe('manual');
+
+    video.resize({ width: 2160, height: 3840 });
+    expect(camera.exposure().mode).toBe('automatic');
+    await settle();
+    expect(track.applied.at(-1)).toEqual(automatic);
+
+    await camera.setTorch(true);
+    expect(track.applied.at(-1)).toEqual({ advanced: [{ torch: true }] });
+    expect(camera.exposure().mode).toBe('automatic');
+  });
+
+  it('stays automatic for a camera that refused, also after another start', async () => {
+    const { camera, track, events, fake, measure } = await startLimited();
+    track.applyError = named('OverconstrainedError');
+    fake.hidePage();
+    fake.showPage();
+    await measure();
+    await settle();
+    expect(events.at(-1)).toBe('given-up');
+    await camera.start();
+    await measure();
+    expect(fake.streams[1].track.applied).toEqual([]);
+  });
+
+  it('forgets a request that the end of the camera came before', async () => {
+    const { camera, track, events } = await startLimited();
+    track.end();
+    expect(camera.exposure()).toEqual({ mode: 'automatic' });
+    await settle();
+    expect(events).not.toContain('given-up');
   });
 });

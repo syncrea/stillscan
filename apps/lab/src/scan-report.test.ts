@@ -15,6 +15,7 @@ describe('formatScanReport', () => {
     const text = formatScanReport({
       device: 'a phone',
       model: 'our own model',
+      exposureLimit: '10 ms',
       requested: '4x3',
       granted: { width: 3072, height: 4080 },
       diagnostics: [
@@ -53,11 +54,31 @@ describe('formatScanReport', () => {
             },
             { step: 'merge', worker: 'maker', start: 40, duration: 410 },
           ],
-          light: { noise: 0.0154, brightness: 0.31, iso: 800 },
+          light: {
+            noise: 0.0154,
+            brightness: 0.31,
+            exposureMode: 'manual',
+            exposureTime: 10,
+            iso: 912.4,
+            isConfirmed: true,
+          },
           held: 480,
           taken: 712.3,
           total: 1234.4,
           steps: { collect: 700, detect: 150, rectify: 200, enhance: 180 },
+        },
+        {
+          type: 'exposure',
+          mode: 'manual',
+          exposureTime: 20,
+          iso: 1500,
+          light: 0.334,
+        },
+        { type: 'exposure', mode: 'automatic' },
+        {
+          type: 'exposure-given-up',
+          reason: 'refused',
+          detail: 'OverconstrainedError',
         },
         { type: 'problem', step: 'align', detail: 'too dark' },
       ],
@@ -74,8 +95,14 @@ describe('formatScanReport', () => {
     expect(text).toContain('framesUsed: 6 of 9 looked at');
     expect(text).toContain('stillToShutter: 480 ms');
     expect(text).toContain('stillToPictureTaken: 1192 ms');
-    expect(text).toContain('iso: 800');
-    expect(text).toContain('exposureTime: not reported by this browser');
+    expect(text).toContain('exposureLimit: 10 ms');
+    expect(text).toContain('exposure: 10.0 ms at ISO 912');
+    expect(text).toContain('pictureFollowsExposure: yes');
+    expect(text).toContain(
+      '20.0 ms at ISO 1500, because the light was 33 % of the wanted light',
+    );
+    expect(text).toContain('- automatic, unknown');
+    expect(text).toContain('givenUp: refused: OverconstrainedError');
     expect(text).toContain(
       '-120 ms: score 35 ms (maker), sharpness 0.421, noise 0.0154',
     );
