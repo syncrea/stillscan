@@ -193,6 +193,12 @@ importers:
         specifier: workspace:*
         version: link:../session
 
+  packages/testing:
+    dependencies:
+      '@stillscan/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/ui:
     dependencies:
       lit:

@@ -1,0 +1,30 @@
+{
+  "name": "@stillscan/testing",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "nx": {
+    "name": "testing",
+    "tags": [
+      "scope:internal",
+      "layer:testing"
+    ],
+    "targets": {
+      "test-browser": {}
+    }
+  },
+  "dependencies": {
+    "@stillscan/core": "workspace:*"
+  },
+  "description": "Fictional documents and simulated bursts with known ground truth, for tests and the benchmark. Never bundled."
+}

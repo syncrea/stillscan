@@ -13,6 +13,9 @@
       "path": "./packages/runtime"
     },
     {
+      "path": "./packages/testing"
+    },
+    {
       "path": "./packages/camera"
     },
     {
