@@ -80,6 +80,11 @@ export type SessionEvent =
   | { readonly type: 'outline-changed'; readonly outline?: PageOutline }
   | { readonly type: 'auto-capture-set'; readonly isEnabled: boolean }
   /**
+   * No observations for a while. Where the page was says nothing about where
+   * it is afterwards, so a capture right after the pause must not use it.
+   */
+  | { readonly type: 'paused' }
+  /**
    * Observations go on after a pause, the next one with this time. The pause
    * does not count as absence, so a page that was captured before and is still
    * there stays captured.
@@ -301,6 +306,11 @@ const step = (
               tracking: { ...tracking, steadyRun: [] },
             },
       );
+    case 'paused':
+      return only({
+        ...state,
+        tracking: { ...tracking, page: undefined, steadyRun: [] },
+      });
     case 'resumed':
       return only({
         ...state,
