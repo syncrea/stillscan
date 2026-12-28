@@ -1,7 +1,10 @@
+import { copyFileSync, mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 const AXE_PATH = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
@@ -20,6 +23,24 @@ export const SAMPLE_CORNERS = {
 
 /** Making a page takes about a second on a desktop and many times that on a busy CI machine. */
 export const PATIENCE = { timeout: 90_000 };
+
+/**
+ * Chromium's arguments for a camera that always shows the sample picture. A
+ * JPEG is a film with one frame.
+ */
+export const simulateCamera = (): string[] => {
+  const film = join(mkdtempSync(join(tmpdir(), 'stillscan-')), 'camera.mjpeg');
+  copyFileSync(SAMPLE_PHOTO, film);
+  return [
+    // The small headless browser has no way to ask for the camera.
+    '--use-fake-ui-for-media-stream',
+    '--use-fake-device-for-media-stream',
+    `--use-file-for-fake-video-capture=${film}`,
+  ];
+};
+
+export const button = (page: Page, name: string): Locator =>
+  page.getByRole('button', { name, exact: true });
 
 export const collectErrors = (page: Page): readonly string[] => {
   const errors: string[] = [];

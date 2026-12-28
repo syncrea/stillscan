@@ -17,9 +17,11 @@ interface Props {
   readonly tone: 'desk' | 'page';
   /** Content security policy, for a page that promises what it loads. */
   readonly policy?: string;
+  /** Keeps the page out of search engines. */
+  readonly isHidden?: boolean;
 }
 
-const { title, description = SITE.description, tone, policy } = Astro.props;
+const { title, description = SITE.description, tone, policy, isHidden = false } = Astro.props;
 
 const fullTitle = title ? `${title} · ${SITE.name}` : SITE.title;
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -46,6 +48,7 @@ const ogImage = new URL('/og.png', Astro.site);
         }
       })();
     </script>
+    {isHidden && <meta name="robots" content="noindex, nofollow" />}
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />

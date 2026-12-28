@@ -16,6 +16,13 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone', use: { ...devices['Pixel 7'] } },
+    {
+      // Safari's engine, for the page that friends open on an iPhone. On Linux
+      // it has no camera, so it only shows how the page copes without one.
+      name: 'iphone',
+      use: { ...devices['iPhone 14'] },
+      testMatch: 'phone-test-problems.spec.ts',
+    },
   ],
   webServer: {
     command: 'node e2e/serve.mjs',

@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { measureDownloads } from '../lib/download-size';
 import { formatBytes } from '../lib/format';
+import { LOCAL_ONLY_POLICY } from '../lib/policy';
 import { createQrCode } from '../lib/qr-code';
 
 const { model, wasm } = await measureDownloads();
@@ -9,19 +10,13 @@ const firstLoad = Math.round((model.bytes + wasm.compressedBytes) / 1_000_000);
 
 const address = new URL('/try/', Astro.site);
 const qrCode = createQrCode(address.href);
-
-/**
- * The browser itself makes sure that this page talks to no other host. Blob
- * and data addresses are the worker, the pictures and small icons.
- */
-const policy = "default-src 'self' blob: data: 'unsafe-inline' 'wasm-unsafe-eval'; form-action 'none'";
 ---
 
 <BaseLayout
   title="Try it"
   description="Scan a page with the real scanner, on your own camera or from a photo. Everything happens in your browser."
   tone="page"
-  policy={policy}
+  policy={LOCAL_ONLY_POLICY}
 >
   <main id="main" class="try" data-try>
     <div class="intro">
@@ -126,39 +121,6 @@ const policy = "default-src 'self' blob: data: 'unsafe-inline' 'wasm-unsafe-eval
 
   .actions {
     margin-top: 28px;
-  }
-
-  .button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 48px;
-    padding: 0 20px;
-    border: 1px solid var(--muted);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--ink);
-    font-size: 16px;
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  .button:hover {
-    background: var(--raised);
-  }
-
-  .button.main {
-    border-color: var(--desk);
-    background: var(--desk);
-    color: var(--on-desk);
-  }
-
-  .button.main:hover {
-    background: var(--desk-deep);
-  }
-
-  .button:is(:disabled, [aria-disabled='true']) {
-    cursor: default;
   }
 
   /* Room for the longest message, so that nothing moves when it changes. */
@@ -362,10 +324,6 @@ const policy = "default-src 'self' blob: data: 'unsafe-inline' 'wasm-unsafe-eval
   @media (max-width: 680px) {
     .try {
       padding: 32px var(--gutter) 72px;
-    }
-
-    .button {
-      width: 100%;
     }
   }
 </style>
