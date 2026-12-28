@@ -81,3 +81,4 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [ ] 11.2 Try the scanner on the Android phone with printed fictional documents
 - [ ] 11.3 Run the device lab and the same scan test on a borrowed iPhone
 - [ ] 11.4 Prepare release 0.1.0; publish only after the owner's go-ahead
+- [x] 11.5 Tell taking the picture from making the page: status `processing`, frozen picture, no live work in between

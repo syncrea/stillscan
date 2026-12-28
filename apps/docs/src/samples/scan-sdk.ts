@@ -4,6 +4,7 @@ declare const video: HTMLVideoElement;
 declare const svg: SVGSVGElement;
 declare const polygon: SVGPolygonElement;
 declare const showHint: (hint: HintCode | undefined) => void;
+declare const showMessage: (text: string) => void;
 declare const showError: (code: ErrorCode) => void;
 declare const save: (image: Blob) => void;
 
@@ -55,6 +56,16 @@ if (captured.success) {
     save(file.value);
   }
 }
+// #endregion
+
+// #region status
+scanner.subscribe(({ status }) => {
+  if (status === 'capturing') {
+    showMessage('Keep holding still');
+  } else if (status === 'processing') {
+    showMessage('Picture taken. Preparing the page');
+  }
+});
 // #endregion
 
 // #region dispose

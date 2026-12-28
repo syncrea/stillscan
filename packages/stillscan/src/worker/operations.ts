@@ -457,6 +457,8 @@ export const createOperations = () => {
       if (!captured.success) {
         return captured;
       }
+      // From here on the phone may move, and live frames would only take time from the page.
+      void page?.call('taken', { collectionId: input.collectionId });
       const { frame, origin, quad } = captured.value;
       const { x: left, y: top } = frameArea(frame);
       const finished = await finishPicture(

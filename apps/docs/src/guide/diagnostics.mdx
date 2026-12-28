@@ -13,15 +13,15 @@ Nothing is sent anywhere. What happens with the messages is up to your app. They
 
 ## What is reported
 
-| `type`                             | When                                                                |
-| ---------------------------------- | ------------------------------------------------------------------- |
-| `model-loaded`                     | The model and the WebAssembly file are ready.                       |
-| `detection`                        | A live picture was searched for a page. Several times a second.     |
-| `capture`                          | A page was taken. Has the time of each step and the frames seen.    |
-| `import`, `corners`, `enhancement` | A page was made of a photo, or made again.                          |
-| `export`                           | A page was written to a file.                                       |
-| `memory`                           | How many bytes the pages take, after those not in use were packed.  |
-| `problem`                          | Something failed, whether or not the scanner found a way around it. |
+| `type`                             | When                                                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `model-loaded`                     | The model and the WebAssembly file are ready.                                                                                                          |
+| `detection`                        | A live picture was searched for a page. Several times a second.                                                                                        |
+| `capture`                          | A page was taken. Says when the picture was taken (`taken`), when the page was ready (`total`), how long each step took and how many frames were seen. |
+| `import`, `corners`, `enhancement` | A page was made of a photo, or made again.                                                                                                             |
+| `export`                           | A page was written to a file.                                                                                                                          |
+| `memory`                           | How many bytes the pages take, after those not in use were packed.                                                                                     |
+| `problem`                          | Something failed, whether or not the scanner found a way around it.                                                                                    |
 
 All times are in milliseconds. The [reference](/api/#ScannerDiagnostic) lists every field.
 

@@ -97,6 +97,8 @@ export class StillscanScanner extends StillscanElement {
   #work?: 'importing' | 'finishing';
   #knownPages: ReadonlySet<string> = new Set();
   #lastError?: ErrorCode;
+  /** The viewfinder has said that the picture is taken, so nobody has to say it again. */
+  #isTakenTold = false;
   #hasAutoStarted = false;
   #hasInteracted = false;
   #shouldMoveFocus = false;
@@ -145,7 +147,12 @@ export class StillscanScanner extends StillscanElement {
   }
 
   protected override onSnapshot(snapshot: ScannerSnapshot): void {
-    const { pages } = snapshot;
+    const { pages, status } = snapshot;
+    if (status === 'capturing') {
+      this.#isTakenTold = false;
+    } else if (status === 'processing' && this.#isViewfinderShown) {
+      this.#isTakenTold = true;
+    }
     const captured = pages.find(
       ({ id, source }) => source.type === 'camera' && !this.#knownPages.has(id),
     );
@@ -207,11 +214,15 @@ export class StillscanScanner extends StillscanElement {
     );
   }
 
+  get #isViewfinderShown(): boolean {
+    return this.#screen.name === 'camera' && !this.#waitingFor;
+  }
+
   // --- screens --------------------------------------------------------------
 
   /** Always there, because the camera keeps its video element while a page is reviewed. */
   #viewfinder(): TemplateResult {
-    const isCurrent = this.#screen.name === 'camera' && !this.#waitingFor;
+    const isCurrent = this.#isViewfinderShown;
     const { camera, common } = this.texts;
     const pages = this.scanner?.snapshot.pages ?? [];
     const retake = this.#retake;
@@ -506,7 +517,9 @@ export class StillscanScanner extends StillscanElement {
 
   /** Also called for a capture that was still running when the person left the camera. */
   #onCaptured({ id: pageId }: PageInfo): void {
-    this.announce(this.texts.camera.captured);
+    if (!this.#isTakenTold) {
+      this.announce(this.texts.camera.captured);
+    }
     const screen = this.#screen;
     if (screen.name === 'camera') {
       const origin = screen.retake?.origin ?? 'camera';
@@ -604,12 +617,13 @@ export class StillscanScanner extends StillscanElement {
     this.requestUpdate();
   };
 
-  /** A page that is just being taken belongs to the result. */
+  /** A page that is just being taken or made belongs to the result. */
   #captureEnded(scanner: Scanner): Promise<void> {
     return new Promise((resolve) => {
       const unsubscribe = scanner.subscribe(check);
       function check(): void {
-        if (scanner.snapshot.status !== 'capturing') {
+        const { status } = scanner.snapshot;
+        if (status !== 'capturing' && status !== 'processing') {
           unsubscribe();
           resolve();
         }

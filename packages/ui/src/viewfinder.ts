@@ -3,6 +3,7 @@ import type {
   Result,
   ScannerCamera,
   ScannerSnapshot,
+  ScannerStatus,
   Size,
 } from '@syncrea/stillscan';
 import {
@@ -26,8 +27,8 @@ import { cameraIcon, lightIcon } from './icons';
 import { sharedStyles } from './styles';
 
 /**
- * Longest time the shutter waits for the first look after a pause, in
- * milliseconds. Before it, the scanner does not know where the page is and
+ * Longest time the shutter waits for the first look after a pause or a
+ * capture, in milliseconds. Before it, the scanner does not know where the page is and
  * would take the whole picture, and the button that ends a pause can lie
  * where the shutter appears.
  */
@@ -58,7 +59,8 @@ const pointList = (quad: Quad): string =>
  * The live picture with the outline of the page, one hint, and the shutter.
  *
  * Starts the camera when `start()` is called and captures through the
- * scanner; the new page shows up in the scanner's snapshot.
+ * scanner; the new page shows up in the scanner's snapshot. Once a picture is
+ * taken, the live picture freezes until its page is ready.
  *
  * @slot start - Left of the shutter.
  * @slot end - Right of the shutter.
@@ -85,8 +87,10 @@ export class StillscanViewfinder extends StillscanElement {
   #chosenId?: string;
   /** Whether the scanner's pause is this element's doing. */
   #hasPaused = false;
-  /** Runs after a pause until a page is seen, at most for `LOOK_TIME`. */
+  /** Runs after a pause or a capture until a page is seen, at most for `LOOK_TIME`. */
   #lookTimer?: ReturnType<typeof setTimeout>;
+  /** The status of the last snapshot, to notice the moment a picture is taken. */
+  #status?: ScannerStatus;
   readonly #announcer = createHintAnnouncer((text) => this.announce(text));
 
   constructor() {
@@ -134,8 +138,25 @@ export class StillscanViewfinder extends StillscanElement {
     this.#endLook();
   }
 
+  protected override onSnapshot({ status }: ScannerSnapshot): void {
+    const wasProcessing = this.#status === 'processing';
+    this.#status = status;
+    if (wasProcessing && status !== 'processing') {
+      this.#release();
+      this.#startLook();
+    } else if (!wasProcessing && status === 'processing') {
+      this.#freeze();
+      if (!this.isPaused) {
+        // At once, unlike a hint: now the phone can be lowered.
+        this.announce(this.texts.camera.processing);
+      }
+    }
+  }
+
   protected override updated(): void {
-    this.#announcer.update(this.isPaused ? undefined : this.#hint());
+    this.#announcer.update(
+      this.isPaused || this.#isProcessing ? undefined : this.#hint(),
+    );
     this.#syncPause();
     this.#drawOutline();
   }
@@ -148,9 +169,13 @@ export class StillscanViewfinder extends StillscanElement {
     const { snapshot } = this.scanner ?? {};
     const isCapturing = snapshot?.status === 'capturing';
     const isOn = snapshot?.status === 'running' || isCapturing;
+    const isProcessing = this.#isProcessing;
+    const progress = isCapturing
+      ? snapshot.pictureProgress
+      : (snapshot?.autoCapture.progress ?? 0);
     const hint = this.#hint();
     return html`
-      <div class="view">
+      <div class="view" ?data-taken=${isProcessing}>
         <video
           part="video"
           class=${this.#fit()}
@@ -160,6 +185,8 @@ export class StillscanViewfinder extends StillscanElement {
           tabindex="-1"
           @resize=${() => this.requestUpdate()}
         ></video>
+        <canvas class="still ${this.#fit()}" aria-hidden="true"></canvas>
+        <div class="shade"></div>
         <svg class="outline" aria-hidden="true">
           ${SHAKES.map(() => svg`<polygon class="shake"/>`)}
           <polygon class="page" />
@@ -168,11 +195,16 @@ export class StillscanViewfinder extends StillscanElement {
         ${
           hint
             ? html`<div class="hint" part="hint">
+                ${isProcessing ? html`<span class="spinner"></span>` : nothing}
                 <span aria-hidden="true">${hint}</span>
-                <span
-                  class="quality"
-                  style="transform:scaleX(${isOn ? (snapshot?.pictureProgress ?? 0) : 0})"
-                ></span>
+                ${
+                  isProcessing
+                    ? nothing
+                    : html`<span
+                        class="quality"
+                        style="transform:scaleX(${isOn ? (snapshot?.pictureProgress ?? 0) : 0})"
+                      ></span>`
+                }
               </div>`
             : nothing
         }
@@ -186,6 +218,7 @@ export class StillscanViewfinder extends StillscanElement {
           aria-label=${this.texts.camera.shutter}
           aria-disabled=${String(!this.#canCapture)}
           ?data-busy=${isCapturing}
+          ?data-taken=${isProcessing}
           @click=${this.#capture}
         >
           <svg class="ring" aria-hidden="true">
@@ -193,7 +226,7 @@ export class StillscanViewfinder extends StillscanElement {
               x="2"
               y="2"
               pathLength="100"
-              style="stroke-dashoffset:${100 - 100 * (isCapturing ? 1 : (snapshot?.autoCapture.progress ?? 0))}"
+              style="stroke-dashoffset:${100 - 100 * progress}"
             />
           </svg>
           <span class="button"></span>
@@ -265,6 +298,9 @@ export class StillscanViewfinder extends StillscanElement {
     if (snapshot.status === 'capturing') {
       return camera.capturing;
     }
+    if (snapshot.status === 'processing') {
+      return camera.processing;
+    }
     const { hint, autoCapture, retakePageId } = snapshot;
     const isFine = hint === 'ready' || hint === 'hold-still';
     if (isFine && autoCapture.isEnabled && autoCapture.isWaitingForChange) {
@@ -286,6 +322,15 @@ export class StillscanViewfinder extends StillscanElement {
     }
   }
 
+  #startLook(): void {
+    this.#endLook();
+    this.#lookTimer = setTimeout(() => {
+      this.#endLook();
+      this.requestUpdate();
+    }, LOOK_TIME);
+    this.requestUpdate();
+  }
+
   #endLook(): void {
     clearTimeout(this.#lookTimer);
     this.#lookTimer = undefined;
@@ -305,12 +350,7 @@ export class StillscanViewfinder extends StillscanElement {
     if (this.#hasPaused) {
       this.#hasPaused = false;
       this.scanner?.resume();
-      this.#endLook();
-      this.#lookTimer = setTimeout(() => {
-        this.#endLook();
-        this.requestUpdate();
-      }, LOOK_TIME);
-      this.requestUpdate();
+      this.#startLook();
     }
   }
 
@@ -333,6 +373,44 @@ export class StillscanViewfinder extends StillscanElement {
     void this.start((event.target as HTMLSelectElement).value);
   };
 
+  // --- the taken picture ----------------------------------------------------
+
+  get #isProcessing(): boolean {
+    return this.scanner?.snapshot.status === 'processing';
+  }
+
+  /**
+   * Copies the live picture as it is now. The camera goes on below it, because
+   * a paused video takes a moment to come back.
+   */
+  #freeze(): void {
+    const video = this.renderRoot.querySelector('video');
+    const canvas = this.renderRoot.querySelector('canvas');
+    if (!video || !canvas) {
+      return;
+    }
+    const size = { width: video.videoWidth, height: video.videoHeight };
+    const { scale } = placePicture(size, this.#box(), this.#fit());
+    // No more pixels than the screen shows: the camera's own size takes 50 MB.
+    const share = Math.min(1, scale * devicePixelRatio);
+    // Without a picture yet the size is 0, and the canvas stays invisible.
+    canvas.width = Math.round(size.width * share) || 0;
+    canvas.height = Math.round(size.height * share) || 0;
+    if (canvas.width > 0 && canvas.height > 0) {
+      canvas
+        .getContext('2d')
+        ?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  #release(): void {
+    const canvas = this.renderRoot.querySelector('canvas');
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+
   // --- the outline ----------------------------------------------------------
 
   #box(): Size {
@@ -348,7 +426,10 @@ export class StillscanViewfinder extends StillscanElement {
 
   /** The scanner moves the outline smoothly itself, so it is drawn where it is. */
   #drawOutline(): void {
-    const outline = this.isPaused ? undefined : this.scanner?.snapshot.outline;
+    const outline =
+      this.isPaused || this.#isProcessing
+        ? undefined
+        : this.scanner?.snapshot.outline;
     this.renderRoot
       .querySelector('.outline')
       ?.classList.toggle('is-visible', outline !== undefined);
@@ -397,6 +478,9 @@ export class StillscanViewfinder extends StillscanElement {
         overflow: hidden;
       }
       video,
+      .still,
+      .shade,
+      .shade::before,
       .outline {
         position: absolute;
         top: 0;
@@ -404,11 +488,42 @@ export class StillscanViewfinder extends StillscanElement {
         width: 100%;
         height: 100%;
       }
-      video {
+      video,
+      .still {
         object-fit: cover;
       }
-      video.contain {
+      .contain {
         object-fit: contain;
+      }
+      .still,
+      .shade {
+        visibility: hidden;
+      }
+      .view[data-taken] .still,
+      .view[data-taken] .shade {
+        visibility: inherit;
+      }
+      .shade {
+        background: rgb(0 0 0 / 0.35);
+      }
+      /* The shutter: one short flash when the picture is taken. */
+      .shade::before {
+        content: '';
+        background: var(--_on-camera);
+        opacity: 0;
+      }
+      .view[data-taken] .shade::before {
+        animation: flash 320ms ease-out;
+      }
+      @keyframes flash {
+        from {
+          opacity: 0.85;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .view[data-taken] .shade::before {
+          animation: none;
+        }
       }
       .outline {
         fill: none;
@@ -450,6 +565,14 @@ export class StillscanViewfinder extends StillscanElement {
         font-weight: var(--_font-weight-control);
         line-height: 1.3;
         text-align: center;
+      }
+      .hint .spinner {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        margin-inline-end: calc(var(--_space) * 2);
+        border-width: 2px;
+        vertical-align: -0.125em;
       }
       .quality {
         position: absolute;
@@ -562,6 +685,10 @@ export class StillscanViewfinder extends StillscanElement {
         height: 100%;
         fill: none;
         stroke: var(--_outline-color);
+      }
+      /* Gone at once: running back to nothing would look like a cancelled picture. */
+      .shutter[data-taken] .ring {
+        visibility: hidden;
       }
       .ring rect {
         width: calc(100% - 4px);

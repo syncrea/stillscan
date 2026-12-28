@@ -67,6 +67,8 @@ The presets `original`, `colour`, `grey` and `black-white` are lists of steps wi
 
 One hint at a time: `no-page`, `too-dark`, `too-far`, `too-tilted`, `page-cut-off`, `hold-still`, `ready`. A hint has to last a moment before it replaces another, so the text does not flicker. Auto-capture fires after the corners have been steady for a set time. It can be turned off, and manual capture always works. Without a detected page, manual capture returns the whole picture, marked as such.
 
+A capture has two parts, and people have to know which one it is. While frames are needed the status is `capturing`; once the picture is taken it is `processing`. On the first phone the page appeared only 3 to 4 seconds after the ring was full, and nothing said that the picture was there. Nothing is detected or collected then, because that shares the worker with the page being made. The live picture freezes and says that it is taken, so nobody holds the phone still for nothing. The gap without observations counts as a pause, not as the page being away.
+
 ### D10 The UI is Lit components on public API only
 
 `<stillscan-scanner>` is the complete flow. The parts (`-viewfinder`, `-corner-editor`, `-review`, `-pages`) can be used alone. Theming has three layers: a few brand tokens, semantic tokens derived from them, and component tokens. `::part` covers the rest. Words come from a typed `labels` object. The package ships English defaults only; an app passes its own object, whole or in part, for any other language.

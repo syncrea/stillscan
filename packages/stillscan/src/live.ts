@@ -62,8 +62,10 @@ export interface Live {
   readonly setPaused: (isPaused: boolean) => void;
   /** Starts, keeps or throws away the collection after the session took in an observation. */
   readonly follow: () => void;
-  /** The collection to finish. It takes frames until `endCapture`, also when no page is in view. */
+  /** The collection to finish. It takes frames until `endFrames`, also when no page is in view. */
   readonly beginCapture: (quad: Quad | undefined) => number;
+  /** The picture is taken. Until `endCapture` no frame is wanted, and a detection still under way does not count. */
+  readonly endFrames: () => void;
   readonly endCapture: () => void;
   /** Takes progress from the worker, unless it is about an earlier collection. */
   readonly takeProgress: (collectionId: number, progress: number) => void;
@@ -101,6 +103,8 @@ export const createLive = ({
   let controller = new AbortController();
   let canDetect = false;
   let isPaused = false;
+  /** The worker makes a page of what was collected. */
+  let isMaking = false;
   let isLooking = false;
   let isOffering = false;
   let notBefore = 0;
@@ -108,7 +112,11 @@ export const createLive = ({
   let lastCollectionId = 0;
 
   const wantsDetection = (): boolean =>
-    canDetect && !isPaused && !isLooking && performance.now() >= notBefore;
+    canDetect &&
+    !isPaused &&
+    !isMaking &&
+    !isLooking &&
+    performance.now() >= notBefore;
   const wantsFrames = (): boolean => collection !== undefined && !isOffering;
 
   const pause = (milliseconds: number): void => {
@@ -175,6 +183,15 @@ export const createLive = ({
     if (!signal.aborted) {
       isOffering = false;
     }
+  };
+
+  /** Forgets the calls under way; what they return belongs to nobody. */
+  const abandonCalls = (): void => {
+    controller.abort();
+    controller = new AbortController();
+    isLooking = false;
+    isOffering = false;
+    notBefore = 0;
   };
 
   const discard = (): void => {
@@ -260,9 +277,16 @@ export const createLive = ({
       }
       return begin(quad && { quad }, true).id;
     },
-    endCapture: () => {
+    endFrames: () => {
+      abandonCalls();
       // The worker has finished this collection; there is nothing to throw away.
       collection = undefined;
+      isMaking = true;
+    },
+    endCapture: () => {
+      // Still there when the capture failed before the picture was taken. The worker has finished it as well.
+      collection = undefined;
+      isMaking = false;
       notBefore = 0;
     },
     takeProgress: (collectionId, progress) => {
@@ -274,11 +298,8 @@ export const createLive = ({
       isPaused = next;
     },
     reset: () => {
-      controller.abort();
-      controller = new AbortController();
-      isLooking = false;
-      isOffering = false;
-      notBefore = 0;
+      abandonCalls();
+      isMaking = false;
       discard();
     },
   };

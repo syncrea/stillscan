@@ -17,6 +17,8 @@ A single frame from a phone camera is noisy, above all indoors. stillscan theref
 
 The components show the progress as a line in the hint. In your own interface, use `pictureProgress` from the snapshot. It runs from 0 to 1.
 
+Until the capture ends, `status` is `capturing` and the phone has to be held still. Then it changes to `processing`: the page is straightened and enhanced, which needs no camera any more. The components freeze the picture at that moment and say that it is taken.
+
 ## What stacking does
 
 It removes noise. Merging four times as many frames halves the noise. Thin strokes and pale print then stand out from the paper.

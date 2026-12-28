@@ -173,10 +173,12 @@ const show = (snapshot: ScannerSnapshot): void => {
   startButton.textContent = status === 'idle' ? 'Start' : 'Stop';
   hintLine.textContent =
     status === 'capturing'
-      ? `capturing ... ${percent(pictureProgress)}`
-      : status === 'running'
-        ? (hint ?? 'loading the model ...')
-        : status;
+      ? `capturing, hold still ... ${percent(pictureProgress)}`
+      : status === 'processing'
+        ? 'picture taken, making the page ...'
+        : status === 'running'
+          ? (hint ?? 'loading the model ...')
+          : status;
   liveLine.textContent = `auto ${percent(autoCapture.progress)}, picture ${percent(pictureProgress)}${
     autoCapture.isWaitingForChange ? ', waiting for another page' : ''
   }, pages ${pages.length}`;

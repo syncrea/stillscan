@@ -30,7 +30,11 @@ export interface ScannerLabels {
   };
   readonly camera: {
     readonly starting: string;
+    /** Frames are still needed. */
     readonly capturing: string;
+    /** The picture is taken and the phone may move, but the page is not ready yet. */
+    readonly processing: string;
+    /** Only spoken, when a page arrives and `processing` was not on show. */
     readonly captured: string;
     /** Instead of the `ready` hint when auto-capture is off. */
     readonly readyToTap: string;
@@ -233,7 +237,8 @@ export const DEFAULT_LABELS: ScannerLabels = {
   },
   camera: {
     starting: 'Allow the camera if your browser asks',
-    capturing: 'Taking the picture',
+    capturing: 'Keep holding still',
+    processing: 'Picture taken. Preparing the page',
     captured: 'Picture taken',
     readyToTap: 'Ready. Tap the button',
     nextPage: 'Show the next page',

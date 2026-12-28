@@ -83,8 +83,9 @@ export const formatScanReport = ({
         ]
       : []),
     ...all('capture').map(
-      ({ trigger, origin, framesSeen, total, steps: times }, i) =>
+      ({ trigger, origin, framesSeen, taken, total, steps: times }, i) =>
         entry(`Capture ${i + 1}, ${trigger}`, {
+          shutterToPictureTaken: milliseconds(taken),
           shutterToPage: milliseconds(total),
           strategy: origin.strategy,
           framesUsed: `${origin.frameCount} of ${framesSeen} looked at`,

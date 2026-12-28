@@ -48,8 +48,10 @@ export type SimulatedCall =
 export interface SimulatedScannerOptions {
   /** Plays a person who points the phone at one page after the other. On by default. */
   readonly isPlaying?: boolean;
-  /** How long opening the camera, a capture and an import take, in milliseconds. */
+  /** How long opening the camera, taking a picture and an import take, in milliseconds. */
   readonly delay?: number;
+  /** How long it takes to make a page of a picture that was taken, in milliseconds. Twice the `delay` when left out. */
+  readonly processingDelay?: number;
   readonly hasTorch?: boolean;
   readonly cameras?: readonly ScannerCamera[];
 }
@@ -164,6 +166,7 @@ const fail = (code: ErrorCode): Result<never> => ({
 export const createSimulatedScanner = ({
   isPlaying: shouldPlay = true,
   delay = 500,
+  processingDelay = 2 * delay,
   hasTorch = true,
   cameras = DEFAULT_CAMERAS,
 }: SimulatedScannerOptions = {}): SimulatedScanner => {
@@ -227,7 +230,7 @@ export const createSimulatedScanner = ({
 
   /** Passes on what the camera sees, as a detection does. */
   const observe = (): void => {
-    if (snapshot.isPaused) {
+    if (snapshot.isPaused || snapshot.status === 'processing') {
       return;
     }
     const { isEnabled } = snapshot.autoCapture;
@@ -275,7 +278,9 @@ export const createSimulatedScanner = ({
       setInterval(() => {
         look();
         drawView();
-        update({ outline: outlineInView() });
+        if (snapshot.status !== 'processing') {
+          update({ outline: outlineInView() });
+        }
       }, FRAME_INTERVAL),
       setInterval(observe, DETECTION_INTERVAL),
     ];
@@ -337,15 +342,21 @@ export const createSimulatedScanner = ({
     if (run !== camera) {
       return fail('aborted');
     }
-    const failure = takeFailure('capture');
-    if (failure) {
-      update({ status: 'running', ...failed(failure.error) });
-      return failure;
-    }
     drawView();
     const source = createCanvas(picture);
     contextOf(source).drawImage(picture, 0, 0);
     const quad = pictureQuad();
+    update({ status: 'processing', hint: undefined, outline: undefined });
+    await wait(processingDelay);
+    if (run !== camera) {
+      return fail('aborted');
+    }
+    const failure = takeFailure('capture');
+    if (failure) {
+      update({ status: 'running', ...failed(failure.error) });
+      observe();
+      return failure;
+    }
     const page = addPage(
       describe(source, quad ?? wholePicture(source), 'colour', {
         source: {
@@ -368,6 +379,8 @@ export const createSimulatedScanner = ({
       if (!snapshot.isPaused) {
         play();
       }
+    } else {
+      observe();
     }
     return succeed(page);
   };
@@ -375,10 +388,11 @@ export const createSimulatedScanner = ({
   const capture: Scanner['capture'] = async ({
     replacePageId = snapshot.retakePageId,
   } = {}) => {
-    if (snapshot.status === 'capturing' && capturing) {
+    const { status } = snapshot;
+    if ((status === 'capturing' || status === 'processing') && capturing) {
       return capturing;
     }
-    if (snapshot.status !== 'running' || snapshot.isPaused) {
+    if (status !== 'running' || snapshot.isPaused) {
       return fail('not-running');
     }
     capturing = takePicture(replacePageId);

@@ -15,6 +15,10 @@ export const PAGE_IN_VIEW: Quad = {
 export const createStillScanner = (): SimulatedScanner =>
   createSimulatedScanner({ isPlaying: false, delay: 5 });
 
+/** Takes a picture at once and makes its page slowly, so that this can be looked at. */
+export const createSlowlyProcessingScanner = (): SimulatedScanner =>
+  createSimulatedScanner({ isPlaying: false, delay: 5, processingDelay: 1500 });
+
 /** Slow enough to do something else while it takes a picture. */
 export const createSlowScanner = (): SimulatedScanner =>
   createSimulatedScanner({ isPlaying: false, delay: 400 });

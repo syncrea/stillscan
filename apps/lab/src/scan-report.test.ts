@@ -28,6 +28,7 @@ describe('formatScanReport', () => {
             noise: 0.0028,
           },
           framesSeen: 9,
+          taken: 712.3,
           total: 1234.4,
           steps: { collect: 700, detect: 150, rectify: 200, enhance: 180 },
         },
@@ -35,6 +36,7 @@ describe('formatScanReport', () => {
       ],
       errors: ['Camera: camera-ended'],
     });
+    expect(text).toContain('shutterToPictureTaken: 712 ms');
     expect(text).toContain('shutterToPage: 1234 ms');
     expect(text).toContain('framesUsed: 6 of 9 looked at');
     expect(text).toContain('pageFound: 1 of 1');
