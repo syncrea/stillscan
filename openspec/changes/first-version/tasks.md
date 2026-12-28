@@ -82,7 +82,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.1 Full checks and a browser test of the whole flow with a fake camera
 - [ ] 11.2 Try the scanner on the Android phone with printed fictional documents
 - [ ] 11.3 Run the device lab and the same scan test on a borrowed iPhone
-- [ ] 11.4 Prepare release 0.1.0; publish only after the owner's go-ahead
+- [x] 11.4 Prepare release 0.1.0; publish only after the owner's go-ahead (released on 2026-12-28)
 - [x] 11.5 Tell taking the picture from making the page: status `processing`, frozen picture, no live work in between
 - [x] 11.6 Two workers, and the measured noise decides between one frame and a stack; `/speed.html` in the device lab
 - [x] 11.8 Tell whether pages can be found yet, load the model early, try again after a failure
@@ -98,6 +98,8 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
   - a content security policy outside Chromium
 - [ ] 11.7 Run `/speed.html` and `/scanner.html` on the Android phone, in good and in dim light; check the noise target and the limits against the numbers
 - [x] 11.13 Force a merge on the Android phone (sixth visit): 6 of 6 frames fitted
+- [x] 11.15 Phone test at `/phone-test/` for friends with other phones: three scans, the merging test, one result file; `pnpm phone-tests` compares the files
+- [ ] 11.16 Send the address of the phone test to people with other phones, iPhones first, and write what comes back into `docs/device-lab.md`
 - [ ] 11.14 Scan in really dim light on a phone and check that frames are merged
 
 ## Later, after the first version

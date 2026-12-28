@@ -38,8 +38,8 @@ jobs:
       - name: Lint, typecheck, test and build the docs
         run: pnpm nx run-many -t lint typecheck test build -p docs
 
-      - name: Install Chromium for the smoke tests
-        run: pnpm --dir apps/docs exec playwright install --with-deps chromium
+      - name: Install the browsers for the smoke tests
+        run: pnpm --dir apps/docs exec playwright install --with-deps chromium webkit
 
       - name: Smoke tests
         run: pnpm nx run docs:e2e

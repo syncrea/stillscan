@@ -1,0 +1,143 @@
+/** Asks the browser about the phone. No name, no place, no camera names. */
+import type {
+  CameraFacts,
+  PhoneFacts,
+  SupportFacts,
+} from '../lib/phone-test-report';
+import {
+  describeBrowser,
+  describeSystem,
+  findPhoneKind,
+  findSurroundingApp,
+} from '../lib/phone';
+
+interface ChromiumNavigator {
+  readonly deviceMemory?: number;
+  readonly userAgentData?: {
+    readonly getHighEntropyValues: (hints: readonly string[]) => Promise<{
+      readonly model?: string;
+      readonly platformVersion?: string;
+    }>;
+  };
+}
+
+/** The smallest module with a SIMD instruction. */
+const SIMD_MODULE = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8,
+  0, 65, 0, 253, 15, 253, 98, 11,
+]);
+
+export const readPhone = async (): Promise<PhoneFacts> => {
+  const { userAgent, maxTouchPoints, hardwareConcurrency } = navigator;
+  const { deviceMemory, userAgentData } = navigator as ChromiumNavigator;
+  const more = await userAgentData
+    ?.getHighEntropyValues(['model', 'platformVersion'])
+    .catch(() => undefined);
+  const kind = findPhoneKind(userAgent, maxTouchPoints);
+  const insideApp = findSurroundingApp(userAgent);
+  return {
+    ...(more?.model && { model: more.model }),
+    isModelTyped: false,
+    system: describeSystem(
+      kind,
+      userAgent,
+      kind === 'Android' ? more?.platformVersion : undefined,
+    ),
+    browser: describeBrowser(userAgent),
+    ...(insideApp && { insideApp }),
+    userAgent,
+    ...(hardwareConcurrency && { cores: hardwareConcurrency }),
+    ...(deviceMemory && { memoryGigabytes: deviceMemory }),
+    screen: {
+      width: screen.width,
+      height: screen.height,
+      pixelRatio: devicePixelRatio,
+    },
+  };
+};
+
+const readGraphics = (): Pick<SupportFacts, 'webgl2' | 'graphics'> => {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) {
+    return { webgl2: false };
+  }
+  const names = gl.getExtension('WEBGL_debug_renderer_info');
+  const graphics: unknown = names
+    ? gl.getParameter(names.UNMASKED_RENDERER_WEBGL)
+    : gl.getParameter(gl.RENDERER);
+  // Phones allow only a few contexts, and the scanner needs them.
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return { webgl2: true, ...(graphics ? { graphics: String(graphics) } : {}) };
+};
+
+/** Whether this file can be handed to another app. The browser may still refuse when it comes to it. */
+export const canShare = (file: File): boolean => {
+  try {
+    return navigator.canShare?.({ files: [file] }) ?? false;
+  } catch {
+    return false;
+  }
+};
+
+export const readSupport = (): SupportFacts => {
+  const hasWasm = typeof WebAssembly === 'object';
+  return {
+    isSecure: isSecureContext,
+    hasCameraAccess: Boolean(navigator.mediaDevices?.getUserMedia),
+    ...readGraphics(),
+    wasm: hasWasm,
+    wasmSimd: hasWasm && WebAssembly.validate(SIMD_MODULE),
+    videoFrame: 'VideoFrame' in globalThis,
+    offscreenCanvas: 'OffscreenCanvas' in globalThis,
+    canShareFile: canShare(new File([''], 'test.html', { type: 'text/html' })),
+  };
+};
+
+/** Only these leave the browser's answer: the others hold ids that tell people apart. */
+const CAMERA_FIELDS = [
+  'width',
+  'height',
+  'frameRate',
+  'aspectRatio',
+  'facingMode',
+  'resizeMode',
+  'zoom',
+  'torch',
+  'focusMode',
+  'exposureMode',
+  'exposureTime',
+  'iso',
+  'exposureCompensation',
+] as const;
+
+const pick = (facts: object): Readonly<Record<string, unknown>> =>
+  Object.fromEntries(
+    CAMERA_FIELDS.flatMap((name) => {
+      const value = (facts as Readonly<Record<string, unknown>>)[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+
+/** What the camera behind this video element offers. */
+export const readCamera = ({
+  srcObject,
+}: HTMLVideoElement): CameraFacts | undefined => {
+  const track =
+    srcObject instanceof MediaStream
+      ? srcObject.getVideoTracks().at(0)
+      : undefined;
+  return (
+    track && {
+      settings: pick(track.getSettings()),
+      capabilities: pick(track.getCapabilities?.() ?? {}),
+    }
+  );
+};
+
+/** JavaScript's own memory. Only Chromium tells, and pictures are not in it. */
+export const readHeap = (): number | undefined => {
+  const { memory } = performance as {
+    readonly memory?: { readonly usedJSHeapSize: number };
+  };
+  return memory && Math.round(memory.usedJSHeapSize / 1e6);
+};

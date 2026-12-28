@@ -71,6 +71,7 @@ Always run tasks through Nx with pnpm (`pnpm nx ...`), never the tools directly.
 | One project               | `pnpm nx test core` (or `lint`, `typecheck`) |
 | Tests in browsers         | `pnpm nx test-browser graphics`              |
 | Device lab for phones     | `pnpm lab`                                   |
+| Compare phone tests       | `pnpm phone-tests`                           |
 | Benchmark                 | `pnpm bench`                                 |
 | Sample apps (after build) | `pnpm samples`                               |
 | Build the packages        | `pnpm build`                                 |

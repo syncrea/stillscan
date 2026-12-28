@@ -15,6 +15,7 @@ export interface SiteConfig {
 }
 
 export const SITE: SiteConfig = {
+  repositoryUrl: 'https://github.com/syncrea/stillscan',
   name: 'stillscan',
   title: 'stillscan: a document scanner for the browser',
   description:

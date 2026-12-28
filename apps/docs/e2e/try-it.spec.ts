@@ -1,40 +1,26 @@
 /** The real scanner on the built site: the SDK, its worker, the model and the components. Only the camera is simulated. */
-import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
 
 import {
+  button,
   collectErrors,
   collectForeignRequests,
   findViolations,
   PATIENCE,
   SAMPLE_PHOTO,
+  simulateCamera,
 } from './helpers';
-
-/** A camera that always shows the sample picture. A JPEG is a film with one frame. */
-const film = join(mkdtempSync(join(tmpdir(), 'stillscan-')), 'camera.mjpeg');
-copyFileSync(SAMPLE_PHOTO, film);
 
 test.use({
   permissions: ['camera'],
-  launchOptions: {
-    args: [
-      // The small headless browser has no way to ask for the camera.
-      '--use-fake-ui-for-media-stream',
-      '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-video-capture=${film}`,
-    ],
-  },
+  launchOptions: { args: simulateCamera() },
 });
 
 test.setTimeout(240_000);
 
 const LARGE_FILES = /\.(wasm|onnx)$/;
-
-const button = (page: Page, name: string): ReturnType<Page['getByRole']> =>
-  page.getByRole('button', { name, exact: true });
 
 /** The size in the header of a JPEG file. */
 const jpegSize = (

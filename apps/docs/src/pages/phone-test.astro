@@ -1,0 +1,594 @@
+---
+/**
+ * For friends with a phone we do not have. One has to know the address: no
+ * other page links here, and search engines are told to stay away.
+ */
+import sdk from '@syncrea/stillscan/package.json';
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { measureDownloads } from '../lib/download-size';
+import { LOCAL_ONLY_POLICY } from '../lib/policy';
+
+const { model, wasm } = await measureDownloads();
+const megabytes = Math.round((model.bytes + wasm.compressedBytes) / 1_000_000);
+
+const questions = [
+  { name: 'edges', text: 'Are the edges right?' },
+  { name: 'reading', text: 'Can you read it well?' },
+];
+const answers = [
+  { value: 'yes', text: 'Yes' },
+  { value: 'partly', text: 'Partly' },
+  { value: 'no', text: 'No' },
+];
+---
+
+<BaseLayout
+  title="Phone test"
+  description="Scan one printed page a few times and help us test the scanner on your phone."
+  tone="page"
+  policy={LOCAL_ONLY_POLICY}
+  isHidden
+>
+  <main id="main" class="test" data-test data-sdk-version={sdk.version}>
+    <section data-screen="start">
+      <h1 tabindex="-1">Test the scanner on your phone</h1>
+      <p class="lead">You scan one page three times, then hold still once more. It takes about 3 minutes.</p>
+
+      <div class="note" data-inside-app hidden>
+        <h2 data-inside-app-title></h2>
+        <p>The camera may not work here. Better: open this page in <span data-real-browser>your browser</span>. Look for a menu with “Open in browser”, or copy the address.</p>
+        <button type="button" class="button" data-copy-address>Copy the address</button>
+        <p role="status" data-address-copied></p>
+      </div>
+
+      <h2>You need</h2>
+      <ul>
+        <li>A printed page, with nothing private on it</li>
+        <li>A table in normal light</li>
+        <li>A darker place for the end</li>
+      </ul>
+
+      <p class="promise">
+        <strong>This page sends nothing.</strong> The results go into a file on your phone. You decide if you send it.
+      </p>
+
+      <button type="button" class="button main" data-start disabled>Start the test</button>
+      <p class="small">It loads about {megabytes} MB.</p>
+      <noscript><p>This test needs JavaScript. Please switch it on, or open the page in another browser.</p></noscript>
+    </section>
+
+    <section data-screen="resume" hidden>
+      <h1 tabindex="-1">Welcome back</h1>
+      <p class="lead">The page was closed or loaded again. Your results are still here.</p>
+      <div class="buttons">
+        <button type="button" class="button main" data-resume>Go on</button>
+        <button type="button" class="button" data-restart>Start again</button>
+      </div>
+    </section>
+
+    <section data-screen="step" hidden>
+      <div class="progress">
+        <progress max="4" value="0" aria-label="Steps" data-progress></progress>
+        <span data-progress-text></span>
+      </div>
+      <h1 tabindex="-1" data-step-title></h1>
+      <p class="lead" data-step-text></p>
+      <p class="note" role="status" data-step-problem hidden></p>
+      <div class="buttons">
+        <button type="button" class="button main" data-open>Open the camera</button>
+        <button type="button" class="button" data-skip hidden>Skip this step</button>
+        <button type="button" class="button" data-to-file hidden>Go to the results</button>
+      </div>
+      <p class="small" data-camera-hint>Your phone may ask if this page can use the camera. Tap “Allow”.</p>
+    </section>
+
+    <section data-screen="page" hidden>
+      <h1 tabindex="-1">Your page</h1>
+      <p class="small" data-not-found hidden>No page was found, so this is the whole picture.</p>
+      <div class="pictures">
+        <figure>
+          <img alt="The scanned page" data-whole />
+        </figure>
+        <figure>
+          <img alt="A part of the scanned page, larger" data-detail />
+          <figcaption>A part of it, larger</figcaption>
+        </figure>
+      </div>
+      {
+        questions.map(({ name, text }) => (
+          <fieldset>
+            <legend>{text}</legend>
+            <div class="answers">
+              {answers.map(({ value, text: answer }) => (
+                <label>
+                  <input type="radio" name={name} value={value} />
+                  <span>{answer}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))
+      }
+      <button type="button" class="button main" data-next>Next</button>
+    </section>
+
+    <section data-screen="file" hidden>
+      <h1 tabindex="-1">Thank you!</h1>
+      <p class="lead">Last thing: send the results to the person who gave you the link.</p>
+
+      <div class="field" data-model-field>
+        <label for="phone-model">Which phone is this?</label>
+        <input id="phone-model" type="text" maxlength="80" autocomplete="off" placeholder="For example iPhone 14" data-model />
+      </div>
+      <div class="field">
+        <label for="remarks">Did something go wrong, or look strange? <span class="optional">You can leave this empty.</span></label>
+        <textarea id="remarks" rows="3" maxlength="2000" data-remarks></textarea>
+      </div>
+
+      <div class="field" data-pictures-field hidden>
+        <label class="tick">
+          <input type="checkbox" data-with-pictures />
+          <span>Also include my scanned pages</span>
+        </label>
+        <p class="small">This helps a lot. The person who gets the file will then see these pictures:</p>
+        <ul class="previews" data-previews></ul>
+      </div>
+
+      <div class="buttons">
+        <button type="button" class="button main" data-share hidden>Send the file</button>
+        <button type="button" class="button" data-save>Save the file</button>
+      </div>
+      <p class="small" data-size></p>
+      <p class="outcome" role="status" data-outcome></p>
+
+      <details data-copy-box>
+        <summary>Sending and saving do not work?</summary>
+        <p class="small">Copy the results as text, without pictures. Then paste them into a message.</p>
+        <button type="button" class="button" data-copy>Copy as text</button>
+        <textarea rows="5" readonly aria-label="The results as text" data-copy-text hidden></textarea>
+      </details>
+      <p><button type="button" class="quiet" data-restart>Start the test again</button></p>
+    </section>
+
+    <details class="contents" data-contents>
+      <summary>What is in the file</summary>
+      <ul>
+        <li>Your phone: model, system, browser, screen size, memory and graphics chip</li>
+        <li>What the camera can do, for example its picture size. Not its name or number.</li>
+        <li>For each step: times, light, sharpness, errors, and your answers</li>
+        <li>What you write in the two fields</li>
+        <li>Your scanned pages, only if you tick the box</li>
+        <li>The date, and which version of this page you used</li>
+      </ul>
+      <p>Not in the file: your name, your place, or anything else from your phone.</p>
+    </details>
+
+    <dialog aria-label="Camera" data-dialog>
+      <div class="strip">
+        <p role="status" data-strip-text></p>
+        <button type="button" data-strip-skip>Skip this step</button>
+      </div>
+      <div class="stage">
+        <stillscan-scanner></stillscan-scanner>
+        <video playsinline muted aria-label="Camera picture" data-video hidden></video>
+        <p class="cover" data-cover hidden>Picture taken. One moment.</p>
+      </div>
+    </dialog>
+  </main>
+</BaseLayout>
+
+<style>
+  .test {
+    flex: 1;
+    width: 100%;
+    max-width: calc(560px + 2 * var(--gutter));
+    margin: 0 auto;
+    padding: 40px var(--gutter) 72px;
+  }
+
+  h1 {
+    font-size: clamp(32px, 9vw, 42px);
+  }
+
+  h1:focus {
+    outline: none;
+  }
+
+  h2 {
+    margin-top: 32px;
+    font-size: 21px;
+  }
+
+  .lead {
+    margin-top: 16px;
+    font-size: 19px;
+    line-height: 1.45;
+  }
+
+  ul {
+    display: grid;
+    gap: 6px;
+    margin: 12px 0 0;
+    padding-left: 1.2em;
+  }
+
+  .promise {
+    margin: 28px 0;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  .small {
+    margin-top: 12px;
+    color: var(--soft);
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  .button {
+    width: 100%;
+  }
+
+  .buttons {
+    display: grid;
+    gap: 12px;
+    margin-top: 28px;
+  }
+
+  .note {
+    margin-top: 24px;
+    padding: 16px;
+    border-radius: var(--radius);
+    background: var(--raised);
+  }
+
+  .note h2 {
+    margin: 0;
+  }
+
+  .note h2 + p {
+    margin: 8px 0 14px;
+  }
+
+  .note [role='status']:not(:empty) {
+    margin-top: 10px;
+  }
+
+  /* ---------- steps ---------- */
+
+  .progress {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 28px;
+    color: var(--soft);
+    font-size: 15.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  progress {
+    appearance: none;
+    flex: 1;
+    width: 100%;
+    height: 6px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 3px;
+    background: var(--line);
+  }
+
+  progress::-webkit-progress-bar {
+    background: var(--line);
+  }
+
+  progress::-webkit-progress-value {
+    background: var(--link);
+  }
+
+  progress::-moz-progress-bar {
+    background: var(--link);
+  }
+
+  /* ---------- a scanned page ---------- */
+
+  .pictures {
+    display: grid;
+    gap: 16px;
+    margin-top: 20px;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  figure img {
+    max-height: 62vh;
+    margin: 0 auto;
+    border: 1px solid var(--line);
+  }
+
+  figcaption {
+    margin-top: 6px;
+    color: var(--soft);
+    font-size: 15px;
+  }
+
+  fieldset {
+    margin: 28px 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    padding: 0;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .answers {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .answers label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 48px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .answers label:has(:checked) {
+    border-color: var(--desk);
+    background: var(--desk);
+    color: var(--on-desk);
+  }
+
+  .answers label:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  .answers input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  fieldset + .button {
+    margin-top: 32px;
+  }
+
+  /* ---------- the file ---------- */
+
+  .field {
+    display: grid;
+    gap: 8px;
+    margin-top: 26px;
+  }
+
+  .field label {
+    font-weight: 600;
+  }
+
+  .optional {
+    color: var(--soft);
+    font-weight: 400;
+  }
+
+  .field .small {
+    margin: 0;
+  }
+
+  input[type='text'],
+  textarea {
+    width: 100%;
+    min-height: 48px;
+    padding: 11px 14px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+    /* Below 16 pixels an iPhone zooms in. */
+    font: inherit;
+    line-height: 1.45;
+    caret-color: var(--link);
+    resize: vertical;
+  }
+
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  .tick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .tick input {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--desk);
+  }
+
+  .previews {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Added by the script. */
+  .previews :global(img) {
+    width: 100%;
+    height: 92px;
+    object-fit: contain;
+    object-position: left top;
+  }
+
+  .outcome:not(:empty) {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    background: var(--raised);
+  }
+
+  details {
+    margin-top: 28px;
+  }
+
+  summary {
+    display: flow-root list-item;
+    padding: 10px 0;
+    color: var(--link);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  details :is(.button, textarea) {
+    margin-top: 14px;
+  }
+
+  .contents {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .contents p {
+    margin-top: 14px;
+  }
+
+  .quiet {
+    min-height: 44px;
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* ---------- the camera ---------- */
+
+  dialog {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #10132b;
+    color: #fff;
+  }
+
+  dialog[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .strip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .strip p {
+    flex: 1;
+  }
+
+  .strip button {
+    --focus: #fff;
+
+    flex: none;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid #fff;
+    border-radius: var(--radius);
+    background: transparent;
+    font-size: 15.5px;
+    font-weight: 500;
+  }
+
+  /* Its place is kept, so that the picture does not jump. */
+  .strip button[data-waiting] {
+    visibility: hidden;
+  }
+
+  .stage {
+    position: relative;
+  }
+
+  stillscan-scanner,
+  video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  video {
+    object-fit: contain;
+  }
+
+  .cover {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    background: #10132b;
+    font-size: 19px;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  :global(html:has(dialog[open])) {
+    overflow: hidden;
+  }
+
+  @media (min-width: 861px) and (min-height: 600px) {
+    dialog {
+      width: 480px;
+      height: min(860px, calc(100vh - 48px));
+      margin: auto;
+      overflow: hidden;
+      border-radius: 20px;
+    }
+
+    dialog::backdrop {
+      background: rgb(5 8 50 / 0.6);
+    }
+  }
+</style>
+
+<script>
+  import { initPhoneTest } from '../scripts/phone-test-page';
+
+  initPhoneTest(import.meta.url);
+</script>
