@@ -166,7 +166,7 @@ test('says why the camera cannot work', async ({ page }) => {
     Object.defineProperty(window, 'isSecureContext', { value: false });
   });
   await page.reload();
-  await expect(page.getByText(/not opened over HTTPS/)).toBeVisible();
+  await expect(page.getByText(/^Without HTTPS/)).toBeVisible();
 });
 
 test('may not talk to another host', async ({ page }) => {

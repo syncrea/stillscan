@@ -65,7 +65,7 @@ const policy = "default-src 'self' blob: data: 'unsafe-inline' 'wasm-unsafe-eval
 
     <section class="results" aria-labelledby="results-title" data-results hidden>
       <h2 id="results-title" tabindex="-1" data-results-title>Your pages</h2>
-      <p class="small">They are only in this tab. Closing it removes them.</p>
+      <p class="small">Finished pages are only in this tab. Closing it removes them.</p>
       <ol data-pages></ol>
       <button type="button" class="button" data-clear>Remove these pages</button>
     </section>
@@ -165,7 +165,7 @@ const policy = "default-src 'self' blob: data: 'unsafe-inline' 'wasm-unsafe-eval
   .state {
     max-width: 560px;
     min-height: 4.8em;
-    margin-top: 16px;
+    margin: 16px 0;
   }
 
   .small {
@@ -330,6 +330,21 @@ const policy = "default-src 'self' blob: data: 'unsafe-inline' 'wasm-unsafe-eval
 
   :global(html:has(dialog[open])) {
     overflow: hidden;
+  }
+
+  /* Where there is room, the scanner keeps the shape it is made for. */
+  @media (min-width: 861px) and (min-height: 600px) {
+    dialog {
+      width: 480px;
+      height: min(860px, calc(100vh - 48px));
+      margin: auto;
+      overflow: hidden;
+      border-radius: 20px;
+    }
+
+    dialog::backdrop {
+      background: rgb(5 8 50 / 0.6);
+    }
   }
 
   @media (max-width: 860px) {

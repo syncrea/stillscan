@@ -8,10 +8,13 @@ const api = await loadApi();
 const groups = fillGroups(api);
 const findLink = createLinks(api);
 
+/** Lets long constants break after an underscore. */
+const withBreaks = (name: string) => name.replaceAll('_', '_\u200b');
+
 const sidebar = [
   ...API_GROUPS.map(({ title, names }) => ({
     title,
-    items: names.map((name) => ({ href: `#${name}`, label: name })),
+    items: names.map((name) => ({ href: `#${name}`, label: withBreaks(name) })),
   })),
   { title: 'Components', items: [{ href: '/components/#elements', label: 'Elements, events, tokens' }] },
 ];

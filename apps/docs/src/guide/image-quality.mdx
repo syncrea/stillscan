@@ -9,11 +9,11 @@ A single frame from a phone camera is noisy, above all indoors. stillscan theref
 
 ## How a picture is taken
 
-1. **Collect.** As soon as a page is held in view, the scanner looks at the frames. It crops them to the page, measures how sharp they are and drops the blurry ones. This starts before the shutter, so a capture often only waits for what is missing.
+1. **Collect.** As soon as a page is held in view, the scanner looks at the frames, at least eight if there is time. It crops them to the page, measures how sharp they are and drops the blurry ones. This starts before the shutter, so a capture often only waits for what is missing.
 2. **Align.** Each good frame is laid exactly over the sharpest one. Frames that do not fit are dropped.
 3. **Merge.** The frame is added to the running picture. Where it disagrees with the others, for example because of a finger or a moving shadow, that part is left out.
 4. **Stop.** The capture ends when little noise is left, when more frames would hardly help, or when the time is up. By default it waits two seconds at most.
-5. **Check.** If the result is clearly less sharp than the best single frame, or fewer than three frames fit together, you get the best single frame instead.
+5. **Check.** If fewer than three frames fit together, or the result is clearly less sharp than the best single frame, you get that frame instead. In dim light the scanner accepts a softer result, because there the noise costs more.
 
 The components show the progress as a line in the hint. In your own interface, use `pictureProgress` from the snapshot. It runs from 0 to 1.
 
@@ -59,4 +59,6 @@ The scanner takes the picture once the page has been steady for a little under a
 
 <Sample file="capture" region="auto" />
 
-`capture()` always works, with or without automatic capture. When no page is found, it takes the whole picture and sets `isDetected` to `false`.
+`capture()` works with or without automatic capture. If an automatic one is already running, it returns that one. When no page is found, it takes the whole picture and sets `isDetected` to `false`.
+
+While a person looks at a finished page, [pause the scanner](/guide/pages/#pause-while-a-page-is-checked). The limits behind steadiness and hints can be changed with [`session`](/api/#SessionSettingsOverrides).

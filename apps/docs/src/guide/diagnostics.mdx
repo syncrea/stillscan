@@ -1,0 +1,32 @@
+---
+title: Diagnostics
+description: Timings and problems for your own log, and what each kind of message tells you.
+group: In production
+order: 4
+---
+
+A phone in someone's hand has no console you can look at. `onDiagnostic` tells your app how long each step took and what went wrong on the way.
+
+<Sample file="diagnostics" region="log" />
+
+Nothing is sent anywhere. What happens with the messages is up to your app. They hold no pictures and nothing that was read from one, but `detail` can contain the addresses of your files.
+
+## What is reported
+
+| `type`                             | When                                                                |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `model-loaded`                     | The model and the WebAssembly file are ready.                       |
+| `detection`                        | A live picture was searched for a page. Several times a second.     |
+| `capture`                          | A page was taken. Has the time of each step and the frames seen.    |
+| `import`, `corners`, `enhancement` | A page was made of a photo, or made again.                          |
+| `export`                           | A page was written to a file.                                       |
+| `memory`                           | How many bytes the pages take, after those not in use were packed.  |
+| `problem`                          | Something failed, whether or not the scanner found a way around it. |
+
+All times are in milliseconds. The [reference](/api/#ScannerDiagnostic) lists every field.
+
+## Read the problems
+
+A `problem` is not always an error for people. An example: if one corner of a captured page is clearly wrong, the scanner puts it where the live picture showed it and reports the step `corners`.
+
+What people should hear about comes back from the call, or as `lastError` in the snapshot. Use [hints and errors](/guide/hints-and-errors/) for your interface, and diagnostics only for your log.

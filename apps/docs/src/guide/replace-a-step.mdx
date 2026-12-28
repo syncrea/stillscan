@@ -22,14 +22,22 @@ This scanner finds the page with your own code and leaves everything else as it 
 
 <Sample file="own-stage" region="detect" />
 
+`model` is still required, but with your own `detect` neither the model nor the WebAssembly file is loaded. Your step gets the live pictures, and once more the finished picture before it is straightened. The scanner uses your corners as they are and does not move them onto the edges of the paper.
+
 ## The rules
 
 - **Frames you get are borrowed.** Do not close them, and do not use them after your function has returned.
 - **Frames you return are new.** They belong to the scanner from then on. If your step fails, close what you made.
-- **Expected failures are results** with one of the [error codes](/guide/hints-and-errors/#errors). Do not throw.
+- **Expected failures are results** with one of the [error codes](/guide/hints-and-errors/#errors). If your step throws, the scanner goes on: it reports a [`problem`](/guide/diagnostics/) and treats the step as failed.
+- **A stack is more than a function.** `fuse` returns an object that takes frames until it is closed. See [`FrameStack`](/api/#FrameStack).
 - **Watch the signal.** When it is aborted, nobody needs the result any more. Return `aborted` as soon as you can.
 - **Corners are in pixels of the frame you got.** The origin is its top left corner.
 
 ## Where it runs
 
-The built-in steps run in a worker. A function cannot be sent there, so yours runs on the page and gets copies of the frames. While it computes, the page does not react. Hand long work to a worker of your own.
+The built-in steps run in a worker. A function cannot be sent there, so yours runs on the page. That has a price:
+
+- **The page does not react while your step computes.** Hand long work to a worker of your own.
+- **Frames are copied for it,** up to 50 MB each at the largest camera size. `detect` is the exception: its live frames arrive without a copy of their pixels.
+
+The [reference](/api/#stages) has the types of all steps.

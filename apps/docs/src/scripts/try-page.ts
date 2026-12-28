@@ -10,13 +10,12 @@ interface Loaded extends Tools {
   readonly scanner: Scanner;
 }
 
-const NO_CAMERA_ADVICE =
-  'You can still choose a photo in the scanner, or use the sample picture.';
+const NO_CAMERA_ADVICE = 'You can still use a photo or the sample picture.';
 
 /** Why the camera cannot work here, as far as a page can tell without asking for it. */
 const findCameraProblem = async (): Promise<string | undefined> => {
   if (!isSecureContext) {
-    return `This page was not opened over HTTPS, so your browser keeps the camera closed. ${NO_CAMERA_ADVICE}`;
+    return `Without HTTPS, your browser keeps the camera closed. ${NO_CAMERA_ADVICE}`;
   }
   if (!navigator.mediaDevices?.getUserMedia) {
     return `This browser cannot open a camera. ${NO_CAMERA_ADVICE}`;

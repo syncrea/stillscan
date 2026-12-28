@@ -29,6 +29,7 @@ const ROUTES = [
   },
   { path: '/guide/privacy/', heading: 'Privacy' },
   { path: '/guide/browser-support/', heading: 'Browser support' },
+  { path: '/guide/diagnostics/', heading: 'Diagnostics' },
   { path: '/guide/own-model/', heading: 'Use another model' },
   { path: '/guide/replace-a-step/', heading: 'Replace a step' },
 ] as const;
