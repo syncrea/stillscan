@@ -28,13 +28,13 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 4. Burst
 
-- [ ] 4.1 Burst buffer with crop and memory limit
-- [ ] 4.2 Sharpness scoring and rejection
-- [ ] 4.3 Feature tracking and RANSAC homography in TypeScript
-- [ ] 4.4 Robust merge in WebGL2
-- [ ] 4.5 Fallback to the sharpest frame, with the reason
-- [ ] 4.6 Turn the burst into a progressive stack: live picking, one frame at a time, stop at a noise target, new reference when a sharper frame arrives
-- [ ] 4.7 Compare the progressive stack with the fixed burst on the same simulated frames
+- [x] 4.1 Burst buffer with crop and memory limit
+- [x] 4.2 Sharpness scoring and rejection
+- [x] 4.3 Feature tracking and RANSAC homography in TypeScript
+- [x] 4.4 Robust merge in WebGL2
+- [x] 4.5 Fallback to the sharpest frame, with the reason
+- [x] 4.6 Turn the burst into a progressive stack: live picking, one frame at a time, stop at a noise target, new reference when a sharper frame arrives
+- [x] 4.7 Compare the progressive stack with the fixed burst on the same simulated frames
 
 ## 5. Page image
 
