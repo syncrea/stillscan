@@ -19,6 +19,8 @@ export const browserTests = (name: string, root: string): ViteUserConfig => ({
     include: ['src/**/*.browser.test.ts'],
     reporters: ['default'],
     testTimeout: 30_000,
+    // Drawing simulated pictures takes several times as long on CI machines.
+    hookTimeout: 180_000,
     browser: {
       enabled: true,
       headless: true,
