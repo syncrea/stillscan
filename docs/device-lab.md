@@ -214,7 +214,7 @@ The same phone and size, `/scanner.html` under a lamp. **The exposure limit burn
 - **Between the pages the scanner took dark surroundings for less light,** 5 to 31 % of what it wanted, and went up to 30 ms at ISO 5333. The next page then came into view in that exposure, and its brightness became the new target, up to 0.85. Twice the log shows exactly the 1.43 and 1.44 that a white picture has against that target. With half a stop allowed on top, a page at 0.97 counted as right.
 - **The phone squeezes highlights.** 1.6 times the light of automatic mode still counted in full, 2.4 times came out as 0.95 and 3.4 times as 0.97.
 
-The rules were changed after this visit, see D6b in the design. In a simulated visit with ten pages the old rules burn out most pages at 30 ms, as the phone did. The new ones keep all of them between 0.46 and 0.74 at the limit, the darkest being a coloured page at 5 ms. **The new rules have not been tried on a phone yet.**
+The rules were changed after this visit, see D6b in the design. In a simulated visit with ten pages the old rules burn out most pages at 30 ms, as the phone did. The new ones keep all of them between 0.46 and 0.74 at the limit, the darkest being a coloured page at 5 ms. The sixth visit tried them.
 
 ## The first capture that wanted to merge, 2026-12-28
 
@@ -224,4 +224,21 @@ The same phone at 3072 x 4080. One of nine captures was noisy (0.015 to 0.019, a
 - **That first frame came 3 s before the shutter, most likely before the page was at rest.** A page at rest is taken after about half a second. In simulations a page that is turned by up to 4 degrees, tilted by up to 5 and up to 9 % further away failed the same way in 4 of 12 tries, all of them against the first frame. Noise, blotches, a fixed pattern, low contrast, little print, a changing focus and a trembling hand alone did not cause a single failure. A strong shadow edge caused one in three.
 - **The noise may not be noise.** The other pages in the same minutes had 0.003 to 0.004, and less light explains about 0.006. In the fourth visit even ISO 3640 gave only 0.007. A printed or structured surface measures as noise too, and merging does not remove it.
 
-Since then alignment starts from the page's corners, and an odd reference is given up after two frames. The half-size pictures for it come from the camera's planes instead of a canvas. None of this has run on the phone yet.
+Since then alignment starts from the page's corners, and an odd reference is given up after two frames. The half-size pictures for it come from the camera's planes instead of a canvas. The sixth visit tried it.
+
+## Sixth visit: both fixes, 2026-12-28
+
+The same phone and size, our own model, under a lamp. `/scanner.html` with 10 ms and with the limit off, then "Only test merging" on `/speed.html`.
+
+| Median                          | 10 ms, 9 pages         | Off, 7 pages           |
+| ------------------------------- | ---------------------- | ---------------------- |
+| Brightness of the page          | 0.62 (0.57 to 0.75)    | 0.73 (0.70 to 0.75)    |
+| Noise of one frame              | 0.0036                 | 0.0031                 |
+| Sharpness of the sharpest frame | 0.060 (0.053 to 0.073) | 0.062 (0.035 to 0.065) |
+| At rest until the shutter       | 0.52 s                 | 0.45 s                 |
+| Shutter until the page          | 1.4 s                  | 1.1 s                  |
+
+- **No page burns out any more,** and all nine were taken at 10 ms, with 7 changes of the exposure.
+- **The limit gains little in this light.** Two pages without it were less sharp (0.035 and 0.042). That may be movement or a page with little print; the numbers do not tell. The pages were not all the same in both rounds. So the limit stays an option that is off.
+- **Frames fit over each other.** In a forced merge of 4 s, in normal light, 6 of 6 frames fitted, and the noise went from 0.0046 to 0.0023. `align` took 44 to 352 ms and `merge` 306 to 732 ms, so about 0.7 s for each frame. The 1.5 s of a noisy capture are enough for about two more frames, not for the four that the simulation promised.
+- A capture in really dim light has not been merged on a phone yet.

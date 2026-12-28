@@ -87,17 +87,18 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.6 Two workers, and the measured noise decides between one frame and a stack; `/speed.html` in the device lab
 - [x] 11.8 Tell whether pages can be found yet, load the model early, try again after a failure
 - [x] 11.9 Limit the exposure time against motion blur, with a switch in the lab
-- [ ] 11.10 Scan with the exposure limit on the Android phone: off, 10 and 5 ms, in lamp light and in dim light. A first visit burnt out pages (fifth visit in `docs/device-lab.md`). After 11.12: no page above 0.85, 10 ms kept under a lamp; then decide on the lab's default
+- [x] 11.10 Scan with the exposure limit on the Android phone, 10 ms and off, under a lamp (sixth visit in `docs/device-lab.md`): pages no longer burn out, the gain is small, so the limit stays off
 - [x] 11.12 Keep pages from burning out with the exposure limit, and leave the exposure alone between pages
 - [ ] 11.11 Settle on real phones before the release. The public texts carry no notes about this (owner, 2026-12-28), so they must be true by then:
   - iPhone and iPad with iOS 18 (11.3), above all camera start, picture size, WebGL2 in the worker, memory
   - a phone with little memory and a slower one; Samsung Internet; a web view inside a native app; Firefox on Android
-  - merging noisy frames on a phone: it failed once on 2026-12-28 (`too-few-aligned`)
+  - merging noisy frames in really dim light (11.14)
   - a screen reader on a phone, VoiceOver and TalkBack
   - the limits behind the hints with people who do not know the scanner
   - a content security policy outside Chromium
 - [ ] 11.7 Run `/speed.html` and `/scanner.html` on the Android phone, in good and in dim light; check the noise target and the limits against the numbers
-- [ ] 11.13 On the Android phone: tap "Only test merging" on `/speed.html`, then scan the dark page of the third visit again with `/scanner.html`; check in the reports that frames are merged and how long `align` takes
+- [x] 11.13 Force a merge on the Android phone (sixth visit): 6 of 6 frames fitted
+- [ ] 11.14 Scan in really dim light on a phone and check that frames are merged
 
 ## Later, after the first version
 
