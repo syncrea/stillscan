@@ -48,7 +48,7 @@ agent working in the repo. Read it fully before changing code.
 | `apps/docs`                 | `@stillscan/docs` (private app)               | Astro documentation site                                       |
 | `apps/lab`                  | `@stillscan/lab` (private app)                | Device lab: measures a real phone, see its README              |
 | `apps/example`              | `@stillscan/example` (private app)            | The scanner component in two looks, on the simulated scanner   |
-| `docs/`                     |                                               | TypeScript guidelines and, later, the architecture             |
+| `docs/`                     |                                               | Architecture, TypeScript guidelines, device lab results        |
 | `openspec/`                 |                                               | Requirements (`specs/`) and changes in progress (`changes/`)   |
 
 ## Planning
