@@ -79,6 +79,12 @@ export type SessionEvent =
   /** The smoothed corners moved. */
   | { readonly type: 'outline-changed'; readonly outline?: PageOutline }
   | { readonly type: 'auto-capture-set'; readonly isEnabled: boolean }
+  /**
+   * Observations go on after a pause, the next one with this time. The pause
+   * does not count as absence, so a page that was captured before and is still
+   * there stays captured.
+   */
+  | { readonly type: 'resumed'; readonly time: number }
   /** What is in view may be captured again, for example for a retake. */
   | { readonly type: 'rearmed' }
   | { readonly type: 'capture-requested' }
@@ -295,6 +301,16 @@ const step = (
               tracking: { ...tracking, steadyRun: [] },
             },
       );
+    case 'resumed':
+      return only({
+        ...state,
+        tracking: {
+          ...tracking,
+          lastSeen: event.time,
+          misses: 0,
+          steadyRun: [],
+        },
+      });
     case 'rearmed':
       return only({ ...state, tracking: rearm(tracking) });
     case 'capture-requested':

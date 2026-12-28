@@ -374,6 +374,18 @@ describe('automatic capture', () => {
     expect(scene.captures()).toHaveLength(1);
   });
 
+  it('does not take a pause for the page being away', () => {
+    const scene = createRunningScene();
+    scene.hold({ quad: pageAt() }, 6);
+    scene.endCapture();
+    // A minute later the phone still moves for two detections.
+    scene.send({ type: 'resumed', time: 1000 + 6 * INTERVAL + 60_000 });
+    scene.see({}, 60_000);
+    scene.see({});
+    scene.hold({ quad: pageAt() }, 10);
+    expect(scene.captures()).toHaveLength(1);
+  });
+
   it('captures the same page again when asked to', () => {
     const scene = createRunningScene();
     scene.hold({ quad: pageAt() }, 6);
