@@ -10,14 +10,20 @@ type CaptureDiagnostic = Extract<
   { readonly type: 'capture' }
 >;
 
-/** What a picture that is finished before the shutter may still wait, on a slow computer without a GPU. */
-const NO_WAIT = 400;
+/**
+ * What a finished picture may still wait after the shutter, as a share of the
+ * time this computer took to collect it. A fixed time would only measure the
+ * computer.
+ */
+const MAX_WAIT_SHARE = 0.5;
 
 describe.runIf(canScan)('frames from before the shutter', () => {
   let model: ModelDefinition;
   let form: Scene;
   let bench: Bench;
   let snapshots: ScannerSnapshot[];
+  /** When each snapshot came. */
+  let times: number[];
 
   beforeAll(async () => {
     model = await loadModel();
@@ -34,7 +40,11 @@ describe.runIf(canScan)('frames from before the shutter', () => {
       ...options,
     });
     snapshots = [];
-    bench.scanner.subscribe((snapshot) => snapshots.push(snapshot));
+    times = [];
+    bench.scanner.subscribe((snapshot) => {
+      snapshots.push(snapshot);
+      times.push(performance.now());
+    });
     valueOf(await bench.scanner.start(bench.video));
   };
 
@@ -53,8 +63,20 @@ describe.runIf(canScan)('frames from before the shutter', () => {
           : found,
       -1,
     );
+    const isDone = ({ pictureProgress }: ScannerSnapshot): boolean =>
+      pictureProgress === 1;
+    // The last stretch before the shutter in which the picture grew from nothing to finished.
+    const done = snapshots.findIndex(
+      (snapshot, i) =>
+        isDone(snapshot) && snapshots.slice(i, shutter).every(isDone),
+    );
+    const begun = snapshots
+      .slice(0, done)
+      .map(({ pictureProgress }) => pictureProgress)
+      .lastIndexOf(0);
+    const collecting = times[done] - times[begun];
     console.log(
-      `${capture?.trigger}: ${capture?.origin.frameCount} of ${capture?.framesSeen} frames, waited ${capture?.steps.collect.toFixed()} ms, ${capture?.total.toFixed()} ms from the shutter to the page`,
+      `collecting took ${collecting.toFixed()} ms; ${capture?.trigger}: ${capture?.origin.frameCount} of ${capture?.framesSeen} frames, waited ${capture?.steps.collect.toFixed()} ms, ${capture?.total.toFixed()} ms from the shutter to the page`,
     );
     expect(snapshots[shutter - 1].pictureProgress).toBe(1);
     const during = snapshots
@@ -67,7 +89,7 @@ describe.runIf(canScan)('frames from before the shutter', () => {
       strategy: 'stacked',
       stopReason: 'target-reached',
     });
-    expect(capture?.steps.collect).toBeLessThan(NO_WAIT);
+    expect(capture?.steps.collect).toBeLessThan(collecting * MAX_WAIT_SHARE);
   };
 
   /** Longer than the stack needs here, so that it is finished first. */
