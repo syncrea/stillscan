@@ -4,7 +4,7 @@ Trains stillscan's own model that finds the four corners of a page. It starts fr
 uses only material we may use: pages this project draws, CC0 surfaces and environments, fonts under the
 Open Font License. This folder is a Python project of its own and not part of the pnpm workspace.
 
-Results: [reports/pilot.md](reports/pilot.md). Taking photos: [docs/photo-guide.md](docs/photo-guide.md).
+Results: [reports/full.md](reports/full.md) and, before it, [reports/pilot.md](reports/pilot.md). Taking photos: [docs/photo-guide.md](docs/photo-guide.md).
 
 ## Running it
 
@@ -19,6 +19,7 @@ uv run stillscan-training train
 uv run stillscan-training export             # ONNX in fp32 and fp16, compared with the checkpoint
 uv run stillscan-training fetch-evaluation   # SmartDoc and DocAligner, for scoring only
 uv run stillscan-training report
+uv run stillscan-training band-report   # needs all three runs
 uv run pytest
 ```
 

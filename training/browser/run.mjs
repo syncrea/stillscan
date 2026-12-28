@@ -62,6 +62,18 @@ const server = await createServer({
         replacement: join(root, 'packages/graphics/src/index.ts'),
       },
       {
+        find: '@stillscan/testing',
+        replacement: join(root, 'packages/testing/src/index.ts'),
+      },
+      {
+        find: '@stillscan/detection-scenes',
+        replacement: join(root, 'packages/detection/src/scenes.testing.ts'),
+      },
+      {
+        find: '@stillscan/model-docaligner-source',
+        replacement: join(root, 'packages/model-docaligner/src/index.ts'),
+      },
+      {
         find: '@stillscan/detection/worker',
         replacement: join(root, 'packages/detection/src/worker.ts'),
       },
@@ -109,6 +121,7 @@ const answer = await page.evaluate(
   ([count, n]) => window.run(count, n),
   [cases.length, rounds],
 );
+const simulated = await page.evaluate(() => window.simulated(400, 134));
 await browser.close();
 await server.close();
 
@@ -171,6 +184,7 @@ const summary = {
       },
     ]),
   ),
+  simulated,
   milliseconds: answer.milliseconds,
   threads: answer.threads,
   browser: answer.browser,

@@ -7,6 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .build import PACKS
 from .evaluate import (
     Predictor,
     docaligner_predictor,
@@ -16,9 +17,10 @@ from .evaluate import (
     onnx_predictor,
     smartdoc_frames,
     summarise,
+    top_edge_shift,
 )
 from .fetch import DOCALIGNER, RAW
-from .render import Batch
+from .render import Batch, Renderer, load_pack
 from .train import held_out_scenes
 
 OURS, THEIRS = (30, 120, 255), (255, 160, 0)  # BGR: orange and blue
@@ -179,3 +181,57 @@ def browser_cases(config: dict, run: Path) -> None:
     (folder / "cases.bin").write_bytes(np.stack(pictures).tobytes())
     (folder / "cases.json").write_text(json.dumps(answers))
     print(f"{len(answers)} cases in {folder}")
+
+
+def band_report(config: dict, runs: list[Path], count: int = 1000) -> None:
+    """A bar along the top edge on a desk of the same colour: is the bar taken for the desk?
+
+    IoU cannot answer that: a page without its narrow bar still overlaps by more than 0.9.
+    """
+    predictors = {run.name: onnx_predictor(run / "page-detector-256-fp32.onnx") for run in runs}
+    baseline = RAW / "docaligner-lcnet100" / Path(DOCALIGNER).name
+    predictors["docaligner"] = docaligner_predictor(baseline)
+    scene = {**TEST_SCENE, "page_free": 0, "cropped": 0, "banded": 1.0, "band_on_top": True}
+    pack = load_pack(PACKS / "holdout", "cuda")
+    renderer = Renderer(pack, scene, config["evaluation"]["seed"] + 12000)
+    rows: dict[str, list[tuple[float, float, float]]] = {name: [] for name in predictors}
+    kept: list[tuple[np.ndarray, np.ndarray, float]] = []
+    for _ in range(count // 50):
+        batch = renderer.batch(50)
+        images, visible = batch.image.cpu().numpy(), batch.visible.all(1).cpu().numpy()
+        truths = renderer.last_content_corners.cpu().numpy()
+        widths = renderer.last_band_width.cpu().numpy()
+        kept += [(images[i], truths[i], widths[i]) for i in np.flatnonzero(visible)]
+    found = {
+        name: predict(np.stack([image for image, _, _ in kept]))
+        for name, predict in predictors.items()
+    }
+    for name, detections in found.items():
+        for detection, (_, truth, width) in zip(detections, kept, strict=True):
+            result = judge(detection, truth, np.ones(4, bool), "")
+            shift = top_edge_shift(detection.corners, truth) if detection.found else np.nan
+            rows[name].append((result.iou, shift, width))
+    summary = {}
+    for name, values in rows.items():
+        iou, shift, width = np.array(values).T
+        cut = shift > 0.5 * width
+        summary[name] = {
+            "pages": len(iou),
+            "found": round(float(np.isfinite(shift).mean()), 4),
+            "iou_over_90": round(float((iou > 0.9).mean()), 4),
+            "top_edge_right": round(float((np.abs(shift) < 0.015).mean()), 4),
+            "bar_cut_off": round(float(cut.mean()), 4),
+            "bar_cut_off_narrow": round(float(cut[width < 0.08].mean()), 4),
+            "bar_cut_off_wide": round(float(cut[width >= 0.08].mean()), 4),
+            "bar_cut_off_of_found": round(float(cut.sum() / np.isfinite(shift).sum()), 4),
+        }
+    print(json.dumps(summary, indent=2))
+    last = runs[-1]
+    (last / "bands.json").write_text(json.dumps(summary, indent=2))
+    tiles = []
+    for index in range(24):
+        tile = (kept[index][0].transpose(1, 2, 0)[:, :, ::-1] * 255).astype(np.uint8).copy()
+        _outline(tile, found["docaligner"][index], THEIRS)
+        _outline(tile, found[last.name][index], OURS)
+        tiles.append(tile)
+    cv2.imwrite(str(last / "pictures" / "top-bands.jpg"), _sheet(tiles, 8))

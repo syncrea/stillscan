@@ -33,6 +33,7 @@ package = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+cache_dir = "runs/.pytest_cache"  # ignored by git and by Prettier
 
 [tool.ruff]
 line-length = 100

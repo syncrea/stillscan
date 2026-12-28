@@ -1,6 +1,8 @@
 /** Runs inside the browser. `run.mjs` bundles and starts it. */
-import { createFrame } from '@stillscan/core';
+import { createFrame, quadIoU } from '@stillscan/core';
 import { createDetector } from '@stillscan/detection/worker';
+import { docaligner } from '@stillscan/model-docaligner-source';
+import { createScene } from '@stillscan/detection-scenes';
 import * as ort from 'onnxruntime-web/wasm';
 import { decode } from './decode.mjs';
 import { pageDetector } from './model-definition.mjs';
@@ -104,4 +106,58 @@ window.run = async (count, rounds) => {
     threads: ort.env.wasm.numThreads,
     browser: navigator.userAgent,
   };
+};
+
+/**
+ * Both models on the scenes the SDK's own tests use. Another renderer drew
+ * them than our training data, so neither model has seen their like.
+ */
+window.simulated = async (pages, empties) => {
+  const wasmUrl = new URL('/ort-wasm-simd-threaded.wasm', location.href).href;
+  const url = (path) => new URL(path, location.href).href;
+  const answer = {};
+  for (const [name, model] of [
+    ['ours', pageDetector(url('/ours-fp16.onnx'))],
+    ['docaligner', docaligner({ url: url('/docaligner-fp16.onnx') })],
+  ]) {
+    const loaded = await createDetector({ model, wasmUrl });
+    if (!loaded.success) throw new Error(loaded.error.detail);
+    const rows = [];
+    for (let seed = 0; seed < pages + empties; seed++) {
+      const { frame, truth, surface } = createScene(seed, seed < pages);
+      const result = await loaded.value.detect({ frame }, { signal });
+      frame.close();
+      if (!result.success) throw new Error(result.error.detail);
+      const quad = result.value.found ? result.value.quad : undefined;
+      rows.push({
+        surface,
+        page: Boolean(truth),
+        found: Boolean(quad),
+        iou: quad && truth ? quadIoU(quad, truth) : 0,
+      });
+    }
+    await loaded.value.dispose();
+    const share = (list, test) => list.filter(test).length / list.length;
+    const withPage = rows.filter(({ page }) => page);
+    answer[name] = {
+      pages: withPage.length,
+      good: share(withPage, ({ iou }) => iou > 0.9),
+      medianIou: median(withPage.map(({ iou }) => iou)),
+      goodBySurface: Object.fromEntries(
+        [...new Set(withPage.map(({ surface }) => surface))].map((surface) => [
+          surface,
+          share(
+            withPage.filter((row) => row.surface === surface),
+            ({ iou }) => iou > 0.9,
+          ),
+        ]),
+      ),
+      empties: rows.length - withPage.length,
+      falseAlarms: share(
+        rows.filter(({ page }) => !page),
+        ({ found }) => found,
+      ),
+    };
+  }
+  return answer;
 };

@@ -220,3 +220,18 @@ def evaluate_smartdoc(
                 detections[name].append(detection)
         start += len(images)
     return results, detections
+
+
+def top_edge_shift(found: np.ndarray, truth: np.ndarray) -> float:
+    """How far the found top edge lies inside the page, as a share of the page's height.
+
+    `truth` starts at the content's top left. 0 is right, 0.1 means that the top tenth is cut off.
+    """
+    square = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], np.float32)
+    to_page = cv2.getPerspectiveTransform(truth.astype(np.float32), square)
+    on_page = cv2.perspectiveTransform(found[None].astype(np.float32), to_page)[0]
+    nearest = min(
+        (np.roll(on_page, shift, 0) for shift in range(4)),
+        key=lambda corners: float(np.linalg.norm(corners - square, axis=1).sum()),
+    )
+    return float(nearest[:2, 1].mean())

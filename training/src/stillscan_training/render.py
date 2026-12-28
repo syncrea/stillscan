@@ -71,6 +71,10 @@ class Renderer:
         self.crossed = scene.get("crossed", 0)
         self.framed = scene.get("framed", 0)
         self.banded = scene.get("banded", 0)
+        # For tests: always along the content's top edge, on a desk of a similar colour.
+        self.band_on_top = bool(scene.get("band_on_top", False))
+        self.last_band_width: Tensor | None = None
+        self.last_content_corners: Tensor | None = None
         self.close = scene.get("close", 0)
         self.diamond = scene.get("diamond", 0)
         self.dark = scene.get("dark", 0.07)
@@ -144,7 +148,8 @@ class Renderer:
         flat = bent
         for _ in range(4):
             bent = flat + self._displace(bent[:, None], bend)[:, 0]
-        corners = order_corners(project(cameras.homography, bent))
+        self.last_content_corners = project(cameras.homography, bent)
+        corners = order_corners(self.last_content_corners)
 
         square = (
             grid[None, ..., :2]
@@ -202,8 +207,12 @@ class Renderer:
         dark = self._u(0.01, 0.22, b, 1) + 0.03 * self._n(b, 3)
         colour = torch.where(self._chance(0.6, b, 1), dark, self._u(0.02, 0.6, b, 3)).clamp(0, 1)
         side = self._index(4, b)
+        if self.band_on_top:
+            side = torch.zeros_like(side)
         reach = torch.stack([y, 1 - y, x, 1 - x])[side]
-        bar = (reach < self._u(0.03, 0.22, b)[:, None, None])[:, None]
+        width = self._u(0.03, 0.22, b)
+        self.last_band_width = width
+        bar = (reach < width[:, None, None])[:, None]
         text = (paper[:, :, None, None] - documents).mean(1, keepdim=True).abs()
         text = text * self._chance(0.6, b)[:, None, None, None]
         printed = torch.lerp(colour[:, :, None, None], torch.ones_like(documents), text)
@@ -275,7 +284,7 @@ class Renderer:
                 :, None, None, None
             ]  # noqa: E501
             alike = (near[:, :, None, None] + texture).clamp(0.01, 1)
-            similar = use & self._chance(0.75, b)
+            similar = use & self._chance(1.0 if self.band_on_top else 0.75, b)
             table = torch.where(similar[:, None, None, None], alike, table)
         # A second surface behind a straight edge: the floor beside the table, a desk mat.
         angle = self._u(0, 2 * math.pi, b)
