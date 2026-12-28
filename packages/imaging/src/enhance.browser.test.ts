@@ -250,7 +250,7 @@ describe('enhance', () => {
       },
     });
     const { data } = await run(frame, []);
-    const reds = data.filter((_, i) => i % 4 === 0);
+    const reds = [...data].filter((_, i) => i % 4 === 0);
     expect(new Set(reds)).toEqual(new Set([100, 101]));
     expect(reds.reduce((sum, v) => sum + v, 0) / reds.length).toBeCloseTo(
       100.5,
