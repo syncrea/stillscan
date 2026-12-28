@@ -15,6 +15,12 @@ import {
 import type { LabOperations } from './lab.worker';
 import source from './lab.worker.ts?inline-worker';
 import { formatReport, type Outcome, type ReportEntry } from './report';
+import {
+  describeScaling,
+  RESOLUTION_NAMES,
+  toResolution,
+  type Resolution,
+} from './resolution';
 
 const element = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id);
@@ -28,6 +34,7 @@ const video = element<HTMLVideoElement>('video');
 const startButton = element<HTMLButtonElement>('start');
 const copyButton = element<HTMLButtonElement>('copy');
 const cameraSelect = element<HTMLSelectElement>('camera');
+const resolutionSelect = element<HTMLSelectElement>('resolution');
 const status = element('status');
 const output = element<HTMLTextAreaElement>('output');
 
@@ -96,11 +103,32 @@ const send = async (report: unknown): Promise<string> => {
   }
 };
 
-const runLab = async (deviceId: string | undefined): Promise<void> => {
+const runLab = async (
+  deviceId: string | undefined,
+  resolution: Resolution,
+): Promise<void> => {
   const entries: ReportEntry[] = [];
+  let granted: string | undefined;
   let client: WorkerClient<LabOperations> | undefined;
   let stream: MediaStream | undefined;
   let cropped: readonly Frame[] = [];
+
+  let scaling: string | undefined;
+  /** Puts what tells runs apart at the top. */
+  const withSummary = (): readonly ReportEntry[] => [
+    {
+      name: 'Resolution',
+      outcome: {
+        status: 'ok',
+        value: {
+          requested: RESOLUTION_NAMES[resolution],
+          granted: granted ?? 'nothing',
+          scaling: scaling ?? 'not known',
+        },
+      },
+    },
+    ...entries,
+  ];
 
   const step = async (
     name: string,
@@ -118,7 +146,7 @@ const runLab = async (deviceId: string | undefined): Promise<void> => {
       };
     }
     entries.push({ name, outcome });
-    output.value = formatReport(entries);
+    output.value = formatReport(withSummary());
   };
 
   const inWorker = (): WorkerClient<LabOperations> => {
@@ -148,7 +176,13 @@ const runLab = async (deviceId: string | undefined): Promise<void> => {
           'no camera access: the page has to be opened over https',
         );
       }
-      stream = await openCamera(video, deviceId);
+      stream = await openCamera(video, deviceId, resolution);
+      granted = `${video.videoWidth}x${video.videoHeight}`;
+      // Not in TypeScript's DOM types.
+      const settings = stream.getVideoTracks()[0].getSettings() as {
+        readonly resizeMode?: string;
+      };
+      scaling = describeScaling(settings.resizeMode);
       await fillCameraList(stream);
       return describeCamera(stream, video);
     });
@@ -234,13 +268,16 @@ const runLab = async (deviceId: string | undefined): Promise<void> => {
     client?.close();
   }
   status.textContent = 'Done. Saving ...';
-  status.textContent = `Done. ${await send({ entries, text: output.value })}`;
+  status.textContent = `Done. ${await send({ resolution, granted, entries: withSummary(), text: output.value })}`;
 };
 
 startButton.addEventListener('click', async () => {
   startButton.disabled = true;
   try {
-    await runLab(cameraSelect.value || undefined);
+    await runLab(
+      cameraSelect.value || undefined,
+      toResolution(resolutionSelect.value),
+    );
   } catch (error) {
     status.textContent = `Stopped: ${String(error)}`;
   } finally {

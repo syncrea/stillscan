@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
+import { reportName } from './report-name.mts';
 
 interface LabFolders {
   readonly models: string;
@@ -36,11 +37,12 @@ const saveReport = async (
   body: string,
   userAgent = '',
 ): Promise<string> => {
-  const report = JSON.parse(body) as { readonly text?: unknown };
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const device =
-    /Android|iPhone|iPad|Macintosh|Windows|Linux(?!; Android)/.exec(userAgent);
-  const name = `${stamp}-${(device?.[0] ?? 'unknown').toLowerCase()}`;
+  const report = JSON.parse(body) as {
+    readonly text?: unknown;
+    readonly resolution?: unknown;
+    readonly granted?: unknown;
+  };
+  const name = reportName(report, userAgent, new Date());
   await mkdir(folder, { recursive: true });
   await writeFile(
     join(folder, `${name}.json`),
