@@ -37,6 +37,34 @@ It saves by itself, as `...-speed-...`. The stopwatch makes the GPU finish
 after every part, so the parts together take a little longer than in the
 scanner.
 
+## Find out whether the exposure can be limited
+
+`/exposure.html` takes one tap and less than a minute. In dim light a phone
+exposes for long, and a moving hand blurs the picture. The page finds out
+whether a web page can prevent that:
+
+1. Lay a printed page under a lamp, best in the evening. Let it fill the picture.
+2. Tap **Start** and hold still.
+3. After about half a minute the page asks you to move the phone slowly from side
+   to side. Go on until it says "Hold still again".
+4. Wait for the verdict: works, works in part, has no effect, or not offered. It
+   saves by itself, as `...-exposure-...`.
+
+How to read the numbers:
+
+- **Light** is what the frames show, not what the browser says about its
+  settings. The camera's tone curve bends it, so 337 % instead of 400 % is fine.
+- **Still** compares exposure times at the same light. The noise rises with the
+  ISO, and is the figure the scanner decides by.
+- **Moving** shows the blur: compare the sharpness of 10 and 33 ms.
+- **Stripes** come from lamps that flicker at 100 Hz. Compare with 10 and 20 ms,
+  which cannot have any. On an upright phone they mostly run along the width,
+  because the sensor lies on its side. At exactly 20 or 25 frames per second they
+  stand still and are not seen.
+
+The camera goes back to automatic at the end, also after an error or when you
+leave the page.
+
 ## Scan with it
 
 The same server has two pages that scan with the published packages, like an
@@ -60,6 +88,21 @@ app would:
   the time without the network.
 - `/scan.html` is a bare page that shows every hint, code and timing while it
   scans, and lets you choose the resolution.
+
+## Choosing the model
+
+Both pages have a switch between DocAligner, the default, and our own model from
+`training/`. On `/scanner.html` it is above the scanner before the camera starts,
+and above the results. Changing it reloads the page, so download pages you want
+to keep first. The choice stays in the address (`?model=own`), and every saved
+report names the model.
+
+The file of our own model is not in the repository. Copy
+`training/runs/pilot/full/page-detector-256-fp16.onnx` (made by the full training
+run, see `training/README.md`) to `apps/lab/models/page-detector-256-fp16.onnx`.
+Without it the page says so and uses DocAligner. A running server finds the file
+without a restart. It is downloaded on every visit, while DocAligner comes from
+the browser's cache, so do not compare their loading times.
 
 ## Choosing the resolution
 

@@ -20,7 +20,8 @@ export const reportName = (
     now.toISOString().replace(/[:.]/g, '-'),
     ...(report.page === 'scan' ||
     report.page === 'scanner' ||
-    report.page === 'speed'
+    report.page === 'speed' ||
+    report.page === 'exposure'
       ? [report.page]
       : []),
     (device?.[0] ?? 'unknown').toLowerCase(),

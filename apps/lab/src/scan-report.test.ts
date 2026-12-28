@@ -14,6 +14,7 @@ describe('formatScanReport', () => {
   it('lists what was measured and what went wrong', () => {
     const text = formatScanReport({
       device: 'a phone',
+      model: 'our own model',
       requested: '4x3',
       granted: { width: 3072, height: 4080 },
       diagnostics: [
@@ -62,6 +63,7 @@ describe('formatScanReport', () => {
       ],
       errors: ['Camera: camera-ended'],
     });
+    expect(text).toContain('model: our own model');
     expect(text).toContain('modelFile: 300 ms, 2.4 MB, from the cache');
     expect(text).toContain(
       'wasmFile: 1500 ms, 14.8 MB, 3.8 MB over the network',

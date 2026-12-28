@@ -36,6 +36,9 @@ import { clock } from './clock';
  * simulated photos it found 98.5 % of the pages with an IoU above 0.9 instead
  * of 79.5 %, and 97.5 instead of 59.5 % where the picture ended close to the
  * page, with as many false finds.
+ *
+ * That was DocAligner. Our own model (`training/`) needs it as much: 99.5
+ * instead of 82 % of the same photos, and 98 instead of 82 % of the close ones.
  */
 const ROOM_AROUND = 0.15;
 
