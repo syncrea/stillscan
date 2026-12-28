@@ -21,10 +21,10 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 3. Detection and model package
 
-- [ ] 3.1 Run a model definition with ONNX Runtime Web in the worker
-- [ ] 3.2 Decode corner heatmaps with sub-pixel precision and a confidence
-- [ ] 3.3 Package DocAligner LCNet100 with its licence and a note on its data
-- [ ] 3.4 Smooth the corners over time for the overlay
+- [x] 3.1 Run a model definition with ONNX Runtime Web in the worker
+- [x] 3.2 Decode corner heatmaps with sub-pixel precision and a confidence
+- [x] 3.3 Package DocAligner LCNet100 with its licence and a note on its data
+- [x] 3.4 Smooth the corners over time for the overlay
 
 ## 4. Burst
 

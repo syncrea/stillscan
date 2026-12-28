@@ -12,4 +12,6 @@ export default defineConfig({
   outDir: 'dist',
   // Match "type": "module": .js and .d.ts instead of .mjs.
   fixedExtension: false,
+  // The code looks for the model next to itself.
+  copy: ['src/*.onnx'],
 });

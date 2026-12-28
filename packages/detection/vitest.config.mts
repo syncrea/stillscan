@@ -7,8 +7,6 @@ export default defineConfig(() => ({
     name: 'detection',
     watch: false,
     globals: true,
-    // Scaffold only: remove with the package's first test.
-    passWithNoTests: true,
     environment: 'node',
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     // These run in real browsers, see vitest.browser.config.mts.
