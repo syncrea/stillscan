@@ -126,10 +126,10 @@ describe('opening a photo', () => {
 
   it('refuses one that would not fit into memory', async () => {
     // Only the header of a PNG that claims 20000 x 10000 pixels.
-    const small = await new OffscreenCanvas(1, 1)
-      .getContext('2d')
-      ?.canvas.convertToBlob();
-    const bytes = new Uint8Array((await small?.arrayBuffer()) ?? 0);
+    const canvas = new OffscreenCanvas(1, 1);
+    canvas.getContext('2d');
+    const small = await canvas.convertToBlob({ type: 'image/png' });
+    const bytes = new Uint8Array(await small.arrayBuffer());
     const view = new DataView(bytes.buffer);
     view.setUint32(16, 20_000);
     view.setUint32(20, 10_000);
@@ -145,6 +145,6 @@ describe('opening a photo', () => {
     };
     view.setUint32(29, crc(bytes.subarray(12, 29)));
     const result = await openPicture(new Blob([bytes], { type: 'image/png' }));
-    expect(result.success).toBe(false);
+    expect(result).toMatchObject({ error: { code: 'image-too-large' } });
   });
 });
