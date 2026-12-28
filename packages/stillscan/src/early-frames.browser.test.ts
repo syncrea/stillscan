@@ -46,9 +46,12 @@ describe.runIf(canScan)('frames from before the shutter', () => {
 
   /** The picture was good enough at the shutter, and nothing of it was thrown away. */
   const expectNoWait = (capture: CaptureDiagnostic | undefined): void => {
-    const shutter = snapshots.findLastIndex(
-      ({ status }, i) =>
-        status === 'capturing' && snapshots[i - 1]?.status !== 'capturing',
+    const shutter = snapshots.reduce(
+      (found, { status }, i) =>
+        status === 'capturing' && snapshots[i - 1]?.status !== 'capturing'
+          ? i
+          : found,
+      -1,
     );
     console.log(
       `${capture?.trigger}: ${capture?.origin.frameCount} of ${capture?.framesSeen} frames, waited ${capture?.steps.collect.toFixed()} ms, ${capture?.total.toFixed()} ms from the shutter to the page`,
