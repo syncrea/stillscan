@@ -78,7 +78,7 @@ export interface FinishedPicture extends PageImages {
 }
 
 /** Small copies that are kept, at 1.2 MB each. The picture is hardly ever older. */
-const MAX_SMALL_COPIES = 12;
+const MAX_SMALL_COPIES = 8;
 
 /** Steps that are remembered. A page that stays in view for minutes must not fill the memory. */
 const MAX_TIMELINE = 500;
