@@ -83,7 +83,10 @@ export const formatScanReport = ({
         ]
       : []),
     ...all('capture').map(
-      ({ trigger, origin, framesSeen, taken, total, steps: times }, i) =>
+      (
+        { trigger, origin, framesSeen, taken, total, steps: times, timeline },
+        i,
+      ) =>
         entry(`Capture ${i + 1}, ${trigger}`, {
           shutterToPictureTaken: milliseconds(taken),
           shutterToPage: milliseconds(total),
@@ -94,6 +97,10 @@ export const formatScanReport = ({
             ? { noise: origin.noise.toFixed(4) }
             : { fallbackReason: origin.reason }),
           steps: steps(times),
+          timeline: timeline.map(
+            ({ step, start, duration, sharpness }) =>
+              `${Math.round(start)} ms: ${step} ${Math.round(duration)} ms${sharpness === undefined ? '' : `, sharpness ${sharpness.toFixed(3)}`}`,
+          ),
         }),
     ),
     ...work.map(({ type, total, steps: times }) =>

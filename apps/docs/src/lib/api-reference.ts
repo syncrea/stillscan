@@ -84,6 +84,7 @@ export const API_GROUPS: readonly ApiGroup[] = [
       'validateQuad',
       'isValidQuad',
       'ScannerDiagnostic',
+      'CaptureStep',
       'PictureTimings',
     ],
   },

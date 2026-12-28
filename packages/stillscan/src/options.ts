@@ -25,6 +25,26 @@ export interface CameraSettings {
   readonly minShortSide?: number;
 }
 
+/**
+ * One piece of work on the live picture. The steps share a thread, so the time
+ * of one that waits in between holds some of the others.
+ */
+export interface CaptureStep {
+  /**
+   * `detect` finds the page, `look` is everything that happens to a new frame,
+   * and `score` its part that measures the sharpness. `open` starts a stack,
+   * `align` and `merge` add a frame to it, `read` takes the picture out.
+   */
+  readonly step:
+    'detect' | 'look' | 'score' | 'open' | 'align' | 'merge' | 'read';
+  /** Milliseconds from the shutter. Negative for what was done before. */
+  readonly start: number;
+  /** In milliseconds, with everything it waited for. */
+  readonly duration: number;
+  /** Only for `score`: the sharper the frame, the higher. */
+  readonly sharpness?: number;
+}
+
 /** Something worth knowing for a developer's log. Times are in milliseconds. */
 export type ScannerDiagnostic =
   /** The model and the ONNX Runtime are loaded and warm. */
@@ -55,6 +75,8 @@ export type ScannerDiagnostic =
         /** Waiting for frames and reading the stack. */
         readonly collect: number;
       };
+      /** What the worker did for this page, one entry per frame and step, in the order it ended. */
+      readonly timeline: readonly CaptureStep[];
     }
   /** A page was made of a photo, or made again with other corners or another look. */
   | {

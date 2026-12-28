@@ -90,6 +90,14 @@ describe.runIf(canScan)('frames from before the shutter', () => {
       stopReason: 'target-reached',
     });
     expect(capture?.steps.collect).toBeLessThan(collecting * MAX_WAIT_SHARE);
+    // The work is in the timeline, and most of it was done before the shutter.
+    const { timeline = [] } = capture ?? {};
+    const startsOf = (wanted: string): readonly number[] =>
+      timeline.filter(({ step }) => step === wanted).map(({ start }) => start);
+    expect(startsOf('score').length).toBeGreaterThanOrEqual(8);
+    expect(startsOf('open')[0]).toBeLessThan(0);
+    expect(startsOf('merge').length).toBeGreaterThanOrEqual(2);
+    expect(startsOf('read')[0]).toBeGreaterThanOrEqual(0);
   };
 
   /** Longer than the stack needs here, so that it is finished first. */

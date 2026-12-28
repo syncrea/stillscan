@@ -423,7 +423,8 @@ export const createScanner = ({
       if (!taken.success) {
         return taken;
       }
-      const { origin, framesSeen, collectTime, ...picture } = taken.value;
+      const { origin, framesSeen, collectTime, timeline, ...picture } =
+        taken.value;
       const added = addPage(
         picture,
         { type: 'camera', capture: origin },
@@ -445,6 +446,7 @@ export const createScanner = ({
         taken: (capture.takenAt ?? performance.now()) - start,
         total: performance.now() - start,
         steps: { collect: collectTime, ...picture.timings },
+        timeline,
       });
       return added;
     };

@@ -23,6 +23,8 @@ Nothing is sent anywhere. What happens with the messages is up to your app. They
 | `memory`                           | How many bytes the pages take, after those not in use were packed.                                                                                     |
 | `problem`                          | Something failed, whether or not the scanner found a way around it.                                                                                    |
 
+A capture that took long explains itself in `timeline`: every step of the worker on that page, from before the shutter on, with its start and duration.
+
 All times are in milliseconds. The [reference](/api/#ScannerDiagnostic) lists every field.
 
 ## Read the problems

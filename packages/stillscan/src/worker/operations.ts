@@ -41,7 +41,7 @@ import {
 } from '@stillscan/imaging';
 import { connect, type WorkerClient } from '@stillscan/runtime';
 import { createPageSignature, type PageSignature } from '@stillscan/session';
-import type { PictureTimings } from '../options';
+import type { CaptureStep, PictureTimings } from '../options';
 import type { PageOperations } from '../page-operations';
 import {
   createRemoteStages,
@@ -96,6 +96,9 @@ export interface FinishedPicture extends PageImages {
   readonly isDetected: boolean;
 }
 
+/** Steps that are remembered. A page that stays in view for minutes must not fill the memory. */
+const MAX_TIMELINE = 500;
+
 type Answer<T> = Promise<Result<T, ErrorCode>>;
 
 const timed = async <T>(
@@ -143,6 +146,57 @@ export const createOperations = () => {
     | { readonly id: number; readonly collector: Collector; framesSeen: number }
     | undefined;
 
+  /** What was done since the collection began, by `performance.now()`. */
+  let timeline: readonly CaptureStep[] = [];
+
+  /** Does a step and remembers how long it took. */
+  const note = async <T>(
+    step: CaptureStep['step'],
+    work: () => Promise<T>,
+    describe?: (value: T) => Pick<CaptureStep, 'sharpness'>,
+  ): Promise<T> => {
+    const start = performance.now();
+    const value = await work();
+    timeline = [
+      ...timeline.slice(1 - MAX_TIMELINE),
+      {
+        step,
+        start,
+        duration: performance.now() - start,
+        ...describe?.(value),
+      },
+    ];
+    return value;
+  };
+
+  /** The stages a collection needs, with every call remembered. */
+  const notedStages = ({
+    score,
+    align,
+    fuse,
+  }: typeof stages): Pick<Stages, 'score' | 'align' | 'fuse'> => ({
+    score: (input, context) =>
+      note(
+        'score',
+        () => score(input, context),
+        (scored) =>
+          scored.success ? { sharpness: scored.value.sharpness } : {},
+      ),
+    align: (input, context) => note('align', () => align(input, context)),
+    fuse: async (input, context) => {
+      const opened = await note('open', () => fuse(input, context));
+      if (!opened.success) {
+        return opened;
+      }
+      const { add, read, close } = opened.value;
+      return succeed({
+        add: (addition, inner) => note('merge', () => add(addition, inner)),
+        read: (inner) => note('read', () => read(inner)),
+        close,
+      });
+    },
+  });
+
   const endCollection = (): void => {
     collection?.collector.discard();
     remote?.release();
@@ -151,11 +205,12 @@ export const createOperations = () => {
   const collectorFor = (id: number): NonNullable<typeof collection> => {
     if (collection?.id !== id) {
       endCollection();
+      timeline = [];
       const created = {
         id,
         framesSeen: 0,
         collector: createCollector({
-          stages,
+          stages: notedStages(stages),
           settings: captureSettings,
           onState: ({ progress }) =>
             void page?.call('progress', { collectionId: id, progress }),
@@ -402,7 +457,9 @@ export const createOperations = () => {
       context: StageContext,
     ): Answer<LiveDetection> => {
       const { width, height } = frame;
-      const [seen, milliseconds] = await timed(() => look(frame, context));
+      const [seen, milliseconds] = await timed(() =>
+        note('detect', () => look(frame, context)),
+      );
       return seen.success
         ? succeed({
             ...seen.value,
@@ -424,7 +481,7 @@ export const createOperations = () => {
     }): Answer<undefined> => {
       const target = collectorFor(collectionId);
       target.framesSeen++;
-      await target.collector.offer(moveFrame(frame), quad);
+      await note('look', () => target.collector.offer(moveFrame(frame), quad));
       return succeed(undefined);
     },
 
@@ -447,13 +504,19 @@ export const createOperations = () => {
         readonly origin: CaptureOrigin;
         readonly framesSeen: number;
         readonly collectTime: number;
+        readonly timeline: readonly CaptureStep[];
       }
     > => {
       const target = collectorFor(input.collectionId);
+      const shutter = performance.now();
       const [captured, collectTime] = await timed(() =>
         target.collector.finish(context),
       );
       remote?.release();
+      const steps = timeline.map((entry) => ({
+        ...entry,
+        start: entry.start - shutter,
+      }));
       if (!captured.success) {
         return captured;
       }
@@ -477,6 +540,7 @@ export const createOperations = () => {
             origin,
             framesSeen: target.framesSeen,
             collectTime,
+            timeline: steps,
           })
         : finished;
     },

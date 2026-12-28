@@ -28,6 +28,10 @@ describe('formatScanReport', () => {
             noise: 0.0028,
           },
           framesSeen: 9,
+          timeline: [
+            { step: 'score', start: -120.4, duration: 35.2, sharpness: 0.4212 },
+            { step: 'merge', start: 40, duration: 410 },
+          ],
           taken: 712.3,
           total: 1234.4,
           steps: { collect: 700, detect: 150, rectify: 200, enhance: 180 },
@@ -39,6 +43,8 @@ describe('formatScanReport', () => {
     expect(text).toContain('shutterToPictureTaken: 712 ms');
     expect(text).toContain('shutterToPage: 1234 ms');
     expect(text).toContain('framesUsed: 6 of 9 looked at');
+    expect(text).toContain('-120 ms: score 35 ms, sharpness 0.421');
+    expect(text).toContain('40 ms: merge 410 ms');
     expect(text).toContain('pageFound: 1 of 1');
     expect(text).toContain('- align: too dark');
     expect(text).toContain('- Camera: camera-ended');
