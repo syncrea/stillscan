@@ -46,6 +46,8 @@ This table and the ones below were measured with DocAligner. What our own model 
 | 3072 x 4080 | good light | 3     | 99.5 %         | 99.5 %     | 99.5 % | 0 / 0          | 3             |                   | 0.00 s                 |
 | 3072 x 4080 | dim light  | 3     | 85.4 %         | 96.9 %     | 98.9 % | 2 / 1          | 0             | 6 to 7            | 1.50 s                 |
 
+`BENCH=dark` reads a dark page: noise of 0.016 in soft blotches, and first frames from before the phone rests. With DocAligner as the page model, the sharpest frame and the scanner read 94.7 % and 94.5 % at 1080 x 1920 (12 pages, stacks of 3 and 4), and 99.0 % and 96.0 % at 3072 x 4080 (3 pages, stacks of 3). So at this noise merging helps nobody to read, which fits the noise curve below.
+
 - **Pages** are letters, invoices and forms with different content.
 - **Sharpest frame** and **As shipped** are the words that Tesseract reads exactly, digits included, from the exported JPEG. The sharpest frame is chosen from all 13; the scanner only sees those that come before its limit.
 - **Before** is the version that always merged, run on the same computer. It had time for practically every frame, which no person would have held still for.
