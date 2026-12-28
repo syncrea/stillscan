@@ -272,6 +272,10 @@ For everything else, use `::part()`:
 
 Parts inside the four building blocks are only reachable when you use those elements directly.
 
+## Content security policy
+
+The components set a few inline `style` attributes. A strict `style-src 'self'` blocks them; allow them with `style-src-attr 'unsafe-inline'`.
+
 ## Accessibility
 
 - Everything works with a keyboard. Corners move with the arrow keys, in larger steps with Shift, and their position is spoken. Pages move with the menu below each one.
