@@ -1,0 +1,79 @@
+/* Long-form content: the guide. */
+
+.prose {
+  color: var(--soft);
+}
+
+.prose > * {
+  margin: 0;
+}
+
+.prose > * + * {
+  margin-top: 16px;
+}
+
+.prose h2,
+.prose h3 {
+  color: var(--ink);
+}
+
+.prose h2 {
+  margin-top: 42px;
+  font-size: 27px;
+}
+
+.prose h2 + * {
+  margin-top: 12px;
+}
+
+.prose h3 {
+  margin-top: 28px;
+  font-size: 21px;
+}
+
+.prose strong,
+.prose code {
+  color: var(--ink);
+}
+
+.prose strong {
+  font-weight: 600;
+}
+
+.prose pre.astro-code,
+.prose table {
+  margin-top: 20px;
+}
+
+.prose pre code {
+  color: inherit;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.3em;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: 15.5px;
+}
+
+.prose th,
+.prose td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose th {
+  font-weight: 600;
+}
+
+.prose td code {
+  font-size: 14px;
+  white-space: nowrap;
+}

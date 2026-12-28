@@ -1,0 +1,36 @@
+export interface NavItem {
+  readonly href: string;
+  readonly label: string;
+  /** Every path below this belongs to the item, for `aria-current`. */
+  readonly section: string;
+}
+
+export interface SiteConfig {
+  readonly name: string;
+  readonly title: string;
+  readonly description: string;
+  readonly installCommand: string;
+  /** Links to the source are only rendered once the repository is public. */
+  readonly repositoryUrl?: string;
+}
+
+export const SITE: SiteConfig = {
+  name: 'stillscan',
+  title: 'stillscan: a document scanner for the browser',
+  description:
+    'A headless document scanner for the browser. It runs the phone camera, finds the page, stacks the sharpest frames and returns a straight, clean image. Nothing leaves the device.',
+  installCommand: 'npm i @syncrea/stillscan',
+};
+
+export const FIRST_GUIDE_PAGE = '/guide/your-first-scan/';
+
+/**
+ * The main navigation. Components, API and Try it join once their pages
+ * exist, so there is never a link to nowhere.
+ */
+export const NAV: readonly NavItem[] = [
+  { href: FIRST_GUIDE_PAGE, label: 'Guide', section: '/guide/' },
+];
+
+export const isCurrent = ({ section }: NavItem, pathname: string): boolean =>
+  pathname.startsWith(section);
