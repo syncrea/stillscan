@@ -1,8 +1,9 @@
 /**
  * Stands in for the part of `@syncrea/stillscan` that is not merged yet, so
  * that the samples can be checked. Delete this file as soon as the package
- * exports `createScanner`: from then on the samples compile against the real
- * thing, and what no longer fits shows up as a type error.
+ * exports `createScanner` (`src/lib/pending-sdk.spec.ts` then fails): without
+ * it the samples compile against the real thing, and what no longer fits shows
+ * up as a type error.
  */
 import type {
   Enhancement,
