@@ -1,5 +1,5 @@
 import { createScanner, type Scanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
 declare const scanner: Scanner;
 
@@ -18,12 +18,12 @@ if (captured.success && captured.value.source.type === 'camera') {
 
 // #region settings
 const quickScanner = createScanner({
-  model: docaligner(),
+  model: pageDetector(),
   capture: { noisyTimeLimit: 500 },
 });
 
 const singleFrameScanner = createScanner({
-  model: docaligner(),
+  model: pageDetector(),
   capture: { strategy: 'sharpest' },
 });
 // #endregion

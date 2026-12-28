@@ -160,12 +160,51 @@ The same phone at 3072 x 4080, eight automatic captures in two visits, the secon
 - In dimmer light this phone exposes longer instead of getting noisier. The risk there is motion blur, which merging does not remove; choosing the sharpest frame helps.
 - The exposure time is read when the camera starts and does not change during a visit, and ISO is always 100.
 
+## Our own model against DocAligner, 2026-12-28
+
+The same phone at 3072 x 4080, one visit to `/scanner.html` per model. With our own model all ten pages were found and taken automatically, and no corner had to be corrected by hand. One look for the page took 166 ms, against 291 ms with DocAligner, and the shutter fired 0.52 s after the page came to rest, against 0.77 s. These are medians: of the looks shortly before each picture (65 and 45), and of the time from rest to the shutter in the automatic captures (10 and 8; DocAligner's ninth capture was by hand, with no page in view). The pages were not the same in both visits, so this compares the speed and not how well pages are found.
+
+## Fourth visit: setting the exposure by hand, 2026-12-28
+
+The same phone and size, two runs of `/exposure.html` under a lamp in the evening. **A page can set exposure time and ISO.** They work given together and one after the other.
+
+| What                                       | Result                            |
+| ------------------------------------------ | --------------------------------- |
+| A new exposure shows after                 | 290 to 490 ms, 9 to 15 frames     |
+| Back to automatic shows after              | 250 to 330 ms                     |
+| As bright as automatic                     | 10 ms at ISO 907 and 913          |
+| A quarter of the time                      | 20 to 21 % of the light           |
+| Four times the ISO, from about 910 to 3650 | 2.85 to 2.89 times the light      |
+| What the browser says in automatic mode    | 8.3 ms at ISO 100, which is wrong |
+| What it says right after setting           | what was set                      |
+| Exposure compensation of -2 stops          | works, 26 % of the light          |
+
+| Exposure, lying still | Light of automatic | Noise of one frame | Sharpness      | Stripes      |
+| --------------------- | ------------------ | ------------------ | -------------- | ------------ |
+| 33 ms at ISO 276      | 95 to 99 %         | 0.0025, 0.0026     | 0.0217, 0.0225 | 0.2 to 0.3 % |
+| 20 ms at ISO 456      | 95 to 99 %         | 0.0025, 0.0026     | 0.0225, 0.0230 | 0.2 to 0.3 % |
+| 10 ms at ISO 910      | 95 to 99 %         | 0.0027, 0.0028     | 0.0226, 0.0241 | 0.2 to 0.4 % |
+| 8.3 ms at ISO 1100    | 96 to 100 %        | 0.0028, 0.0029     | 0.0222, 0.0234 | 0.3 to 0.4 % |
+| 5 ms at ISO 1820      | 94 to 98 %         | 0.0041, 0.0041     | 0.0216, 0.0233 | 0.3 to 0.4 % |
+| 2.5 ms at ISO 3640    | 60 %               | 0.0072, 0.0071     | 0.0217, 0.0243 | 0.6 to 0.8 % |
+
+| Moving from side to side | Sharpness, first run   | Second run, more movement |
+| ------------------------ | ---------------------- | ------------------------- |
+| 33 ms                    | 0.0212 (lowest 0.0181) | 0.0177 (lowest 0.0122)    |
+| 10 ms                    | 0.0225 (lowest 0.0216) | 0.0216 (lowest 0.0181)    |
+
+- **10 ms costs practically nothing here,** and is half a period of 50 Hz mains, so lamps leave no stripes.
+- **Above ISO 1800 or so the light no longer keeps up.** The scanner goes to ISO 2000 before it exposes longer.
+- The exposure time the browser tells may be that of the moment the camera opened: 1.5 ms in good light, 8.3 ms here, 33 ms in dim light. The scanner uses it for a first guess only, and then measures.
+
+The scanner's own exposure limit came out of these numbers. In a simulation with the delays above, a page that lies still from the first moment waits 0.6 s longer for its first picture, and 1.2 s when the first guess is far off. Once the camera has run for a moment, the limit adds no time.
+
 ## The first capture that wanted to merge, 2026-12-28
 
 The same phone at 3072 x 4080. One of nine captures was noisy (0.015 to 0.019, at a brightness of 0.46) and was to be merged. One frame of five fitted, so the page is a single frame (`too-few-aligned`).
 
 - **All four failures had the first frame in them.** Replaying the queue with the sharpness from the report gives the pairs: the first frame against three later ones, a new start from the third, one success without the first frame, then the first frame once more. The report does not name the pairs, so this is worked out, not read off.
-- **That first frame was taken about 2 s before the page came to rest.** In simulations a page that is turned by up to 4 degrees, tilted by up to 5 and up to 9 % further away failed the same way in 4 of 12 tries, all of them against the first frame. Noise, blotches, a fixed pattern, low contrast, little print, a changing focus and a trembling hand alone did not cause a single failure. A strong shadow edge caused one in three.
-- **The noise may not be noise.** The other pages in the same minutes had 0.003 to 0.004, and less light explains about 0.006. A printed or structured surface measures as noise too, and merging does not remove it.
+- **That first frame came 3 s before the shutter, most likely before the page was at rest.** A page at rest is taken after about half a second. In simulations a page that is turned by up to 4 degrees, tilted by up to 5 and up to 9 % further away failed the same way in 4 of 12 tries, all of them against the first frame. Noise, blotches, a fixed pattern, low contrast, little print, a changing focus and a trembling hand alone did not cause a single failure. A strong shadow edge caused one in three.
+- **The noise may not be noise.** The other pages in the same minutes had 0.003 to 0.004, and less light explains about 0.006. In the fourth visit even ISO 3640 gave only 0.007. A printed or structured surface measures as noise too, and merging does not remove it.
 
 Since then alignment starts from the page's corners, and an odd reference is given up after two frames. The half-size pictures for it come from the camera's planes instead of a canvas. None of this has run on the phone yet.

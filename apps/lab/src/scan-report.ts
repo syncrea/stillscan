@@ -13,6 +13,8 @@ export interface ScanLog {
   readonly device: unknown;
   /** Name of the model that looks for pages. */
   readonly model?: string;
+  /** The chosen limit of the exposure time, in words. */
+  readonly exposureLimit?: string;
   readonly requested?: Resolution;
   readonly granted?: Size;
   /** Milliseconds from the tap on Start to the running picture. */
@@ -98,10 +100,26 @@ export const describeMerging = (
       ].join(', ');
 };
 
+/** Time and ISO, but only when the scanner set them: what browsers tell in automatic mode is out of date. */
+export const describeExposure = ({
+  exposureTime,
+  iso,
+}: {
+  readonly exposureTime?: number;
+  readonly iso?: number;
+}): string =>
+  exposureTime === undefined || iso === undefined
+    ? 'automatic, unknown'
+    : `${exposureTime.toFixed(1)} ms at ISO ${Math.round(iso)}`;
+
+/** Changes that are listed. More would be a sign of pumping, which their number shows. */
+const MAX_CHANGES = 40;
+
 /** The numbers of a run as text. */
 export const formatScanReport = ({
   device,
   model,
+  exposureLimit,
   requested,
   granted,
   firstPicture,
@@ -117,6 +135,8 @@ export const formatScanReport = ({
       (diagnostic): diagnostic is Diagnostic<T> => diagnostic.type === type,
     );
   const detections = all('detection');
+  const changes = all('exposure');
+  const givenUp = all('exposure-given-up').at(-1);
   const memory = all('memory').at(-1);
   const work = diagnostics.filter(
     (
@@ -131,6 +151,7 @@ export const formatScanReport = ({
   const entries: readonly ReportEntry[] = [
     entry('Scan', {
       ...(model && { model }),
+      ...(exposureLimit && { exposureLimit }),
       requested: requested ? RESOLUTION_NAMES[requested] : 'nothing yet',
       granted: granted ? `${granted.width} x ${granted.height}` : 'nothing',
       firstPictureAfter: milliseconds(firstPicture),
@@ -198,11 +219,12 @@ export const formatScanReport = ({
           light: {
             noiseOfOneFrame: light.noise?.toFixed(4) ?? 'not measured',
             brightness: light.brightness?.toFixed(2) ?? 'not measured',
-            iso: light.iso ?? 'not reported by this browser',
-            exposureTime:
-              light.exposureTime === undefined
-                ? 'not reported by this browser'
-                : `${light.exposureTime.toFixed(1)} ms`,
+            exposure: describeExposure(light),
+            ...(light.exposureMode === 'manual' && {
+              pictureFollowsExposure: light.isConfirmed
+                ? 'yes'
+                : 'not checked yet',
+            }),
           },
           steps: steps(times),
           timeline: timeline.map(
@@ -226,6 +248,30 @@ export const formatScanReport = ({
           ),
         }),
     ),
+    ...(changes.length > 0 || givenUp
+      ? [
+          entry('Exposure limit', {
+            changes: changes.length,
+            ...(givenUp && {
+              givenUp: [givenUp.reason, givenUp.detail]
+                .filter(Boolean)
+                .join(': '),
+            }),
+            list: changes
+              .slice(-MAX_CHANGES)
+              .map((change) =>
+                [
+                  describeExposure(change),
+                  ...(change.light === undefined
+                    ? []
+                    : [
+                        `because the light was ${Math.round(change.light * 100)} % of the wanted light`,
+                      ]),
+                ].join(', '),
+              ),
+          }),
+        ]
+      : []),
     ...work.map(({ type, total, steps: times }) =>
       entry(type, { total: milliseconds(total), ...steps(times) }),
     ),

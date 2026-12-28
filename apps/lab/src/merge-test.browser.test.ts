@@ -1,5 +1,5 @@
 /** The forced merge of the speed page with the real SDK in good light. Only the camera is simulated. */
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 import wasmFile from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { runMergeTest } from './merge-test';
 import { describeMerging } from './scan-report';
@@ -21,7 +21,7 @@ describe.runIf(navigator.userAgent.includes('Chrome'))('runMergeTest', () => {
     try {
       const { capture, granted } = await runMergeTest(
         video,
-        { model: docaligner(), wasmUrl: new URL(wasmFile, location.href) },
+        { model: pageDetector(), wasmUrl: new URL(wasmFile, location.href) },
         (step) => steps.push(step),
       );
       expect(granted).toEqual({ width: 1080, height: 1440 });

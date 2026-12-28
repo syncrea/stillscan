@@ -17,6 +17,9 @@
       "path": "../../packages/model-docaligner/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/model/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/stillscan/tsconfig.lib.json"
     },
     {
@@ -33,6 +36,9 @@
     },
     {
       "path": "../../packages/graphics/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/camera/tsconfig.lib.json"
     },
     {
       "path": "../../packages/core/tsconfig.lib.json"

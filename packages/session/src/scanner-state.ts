@@ -84,6 +84,8 @@ export interface SessionState {
   readonly captureCount: number;
   /** Single frames of the page in view have too much noise, so a capture takes longer. */
   readonly isNoisy: boolean;
+  /** The brightness of the picture is changing, so nothing is captured by itself. */
+  readonly isLightChanging: boolean;
 }
 
 export type SessionEvent =
@@ -111,6 +113,8 @@ export type SessionEvent =
   | { readonly type: 'resumed'; readonly time: number }
   /** Whether single frames have too much noise, as far as anybody knows. While that is so, a capture says `hold-longer`. */
   | { readonly type: 'noise-measured'; readonly isNoisy: boolean }
+  /** Whether the camera is on its way to another exposure. A picture taken then would be too dark or too bright. */
+  | { readonly type: 'light-changing'; readonly isChanging: boolean }
   /** What is in view may be captured again, for example for a retake. */
   | { readonly type: 'rearmed' }
   | { readonly type: 'capture-requested' }
@@ -184,6 +188,7 @@ export const createSessionState = ({
   tracking: INITIAL_TRACKING,
   captureCount: 0,
   isNoisy: false,
+  isLightChanging: false,
 });
 
 /** Applies changes, but returns the same object when nothing differs, so subscribers are only told news. */
@@ -193,6 +198,9 @@ const patch = <T extends object>(target: T, changes: Partial<T>): T =>
   )
     ? { ...target, ...changes }
     : target;
+
+/** Progress of a page that is steady while the light still changes. */
+const ALMOST = 0.9;
 
 /** Whether the live picture is looked at. */
 const isLooking = (status: ScannerStatus): boolean =>
@@ -220,7 +228,11 @@ const refresh = (
       autoCapture: patch(autoCapture, {
         isWaitingForChange,
         progress: canCapture
-          ? steadyProgress(tracking.steadyRun, settings.autoCapture)
+          ? Math.min(
+              steadyProgress(tracking.steadyRun, settings.autoCapture),
+              // Full means that the picture is being taken.
+              state.isLightChanging ? ALMOST : 1,
+            )
           : 0,
       }),
     }),
@@ -260,6 +272,17 @@ const startCapture = (
     ],
   };
 };
+
+/** Whether a steady page would be captured by itself if its brightness did not change. */
+export const isHeldByLight = (
+  { scanner, tracking, isLightChanging }: SessionState,
+  settings: SessionSettings = DEFAULT_SESSION_SETTINGS,
+): boolean =>
+  isLightChanging &&
+  scanner.status === 'running' &&
+  scanner.autoCapture.isEnabled &&
+  tracking.captured === undefined &&
+  steadyProgress(tracking.steadyRun, settings.autoCapture) === 1;
 
 /** Changes the page list and releases the pages that are no longer in it. */
 const withPages = (
@@ -327,6 +350,7 @@ const step = (
         status === 'running' &&
         scanner.autoCapture.isEnabled &&
         !tracked.captured &&
+        !state.isLightChanging &&
         tracked.lastSeen === event.time &&
         tracked !== tracking &&
         steadyProgress(tracked.steadyRun, settings.autoCapture) === 1;
@@ -369,6 +393,8 @@ const step = (
       });
     case 'noise-measured':
       return only(patch(state, { isNoisy: event.isNoisy }));
+    case 'light-changing':
+      return only(patch(state, { isLightChanging: event.isChanging }));
     case 'rearmed':
       return only({ ...state, tracking: rearm(tracking) });
     case 'capture-requested':

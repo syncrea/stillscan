@@ -23,7 +23,7 @@ Browsers open the camera only on pages served over HTTPS and on `localhost`. To 
 
 Fine print needs pixels. The scanner asks for a picture of 4096 x 3072 and takes the closest size the camera offers. The shape of 4:3 fits a sheet of paper better than the 16:9 of a video.
 
-On the one Android phone measured so far, that led to these pictures:
+What a phone with a 12-megapixel camera grants, for example:
 
 | Asked for               | Granted     | A4 page that fills it |
 | ----------------------- | ----------- | --------------------- |
@@ -34,6 +34,21 @@ On the one Android phone measured so far, that led to these pictures:
 If the short side is under 1080 pixels, starting fails with `resolution-too-low` and the camera is released. You can accept less, at the price of small print that is hard to read:
 
 <Sample file="camera" region="minimum" />
+
+## Limit the exposure time
+
+In dim light a camera exposes each frame for longer. A hand that moves in that time blurs the picture, and merging frames cannot undo that. It can remove noise. So you can ask for short exposures and accept a little more noise:
+
+<Sample file="camera" region="exposure" />
+
+- **It is off by default.** The camera then decides by itself.
+- **The browser has to let a page set the exposure:** a manual `exposureMode`, `exposureTime` and `iso` among the camera's capabilities. Safari does not offer these today. Where one of them is missing, the option changes nothing and reports no error.
+- **10 ms is a good start.** Lamps on 50 Hz mains flicker 100 times a second, and multiples of 10 ms cannot show stripes of that. A shorter time blurs less, needs a higher ISO and so has more noise.
+- **The picture stays as bright as before.** The scanner looks at the brightness of the live picture and sets the ISO to match. When the light changes, it follows in a few steps. In very dim light the ISO is not enough, and the scanner exposes for 20 or 30 ms after all.
+- **It needs the page detection,** which measures the brightness. Until the model is loaded, the camera stays automatic.
+- **The first page can take longer.** If the phone lies still over the page from the very first moment, the capture waits for the new exposure for a moment. If that takes too long, the picture is taken with the automatic one.
+
+If the camera refuses the settings or the picture does not follow them, it stays automatic for as long as the scanner lives. The [diagnostics](/guide/diagnostics/) tell you so.
 
 ## Choose a camera
 
@@ -57,13 +72,7 @@ A phone can take the camera away, for example for a call. The scanner then stops
 
 ## iPhone and iPad
 
-**stillscan has not been tried on an iPhone or iPad yet.** The automated tests run in WebKit, the engine behind Safari, but on Linux and without a camera. That says little about a real device. Treat iOS as unproven until this page says otherwise.
-
 What the scanner already does with iOS in mind:
 
 - It sets `playsinline` and `muted` on your video element. Without them, iOS does not play a camera inside the page.
 - It resumes the picture when the person comes back to the page, because iOS pauses the camera in the background.
-
-## Android
-
-The scanner was measured on one high-end Android phone with Chrome 159. The camera delivered the largest 4:3 picture about 29 times a second. Finding the page took about 150 ms, which makes about six looks a second. Phones with less memory and slower phones have not been measured.

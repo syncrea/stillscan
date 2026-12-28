@@ -48,13 +48,16 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 6.2 Steadiness and auto-capture
 - [x] 6.3 Pages: order, replace, remove, release
 
-## 7. Our own model (runs alongside, does not block the release)
+## 7. Our own model (runs alongside; only 7.7 has to be done before the release)
 
 - [x] 7.1 Python project with `uv`, data manifest with sources and licences
 - [x] 7.2 Renderer for fictional documents on CC0 surfaces
 - [x] 7.3 Pilot training and a report: does training from scratch work?
 - [x] 7.4 Photo guide for the owner: what to photograph, how many, how to label
-- [ ] 7.5 Full training and comparison with DocAligner on the photo test set
+- [x] 7.5 Full training and comparison with DocAligner on SmartDoc and simulated scenes
+- [x] 7.6 Package our own model and make it the default, with DocAligner as the alternative (D14)
+- [ ] 7.7 Compare both models on the owner's photos, the final check before the release
+- [ ] 7.8 Scan with our own model on an iPhone and on a slower Android phone; so far it ran on one high-end Android phone
 
 ## 8. Public SDK (after 2 to 6)
 
@@ -84,5 +87,14 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.5 Tell taking the picture from making the page: status `processing`, frozen picture, no live work in between
 - [x] 11.6 Two workers, and the measured noise decides between one frame and a stack; `/speed.html` in the device lab
 - [x] 11.8 Tell whether pages can be found yet, load the model early, try again after a failure
+- [x] 11.9 Limit the exposure time against motion blur, with a switch in the lab
+- [ ] 11.10 Scan with the exposure limit on the Android phone: off, 10 and 5 ms, in lamp light and in dim light
+- [ ] 11.11 Settle on real phones before the release. The public texts carry no notes about this (owner, 2026-12-28), so they must be true by then:
+  - iPhone and iPad with iOS 18 (11.3), above all camera start, picture size, WebGL2 in the worker, memory
+  - a phone with little memory and a slower one; Samsung Internet; a web view inside a native app; Firefox on Android
+  - merging noisy frames on a phone: it failed once on 2026-12-28 (`too-few-aligned`)
+  - a screen reader on a phone, VoiceOver and TalkBack
+  - the limits behind the hints with people who do not know the scanner
+  - a content security policy outside Chromium
 - [ ] 11.7 Run `/speed.html` and `/scanner.html` on the Android phone, in good and in dim light; check the noise target and the limits against the numbers
 - [ ] 11.9 On the Android phone: tap "Only test merging" on `/speed.html`, then scan the dark page of the third visit again with `/scanner.html`; check in the reports that frames are merged and how long `align` takes

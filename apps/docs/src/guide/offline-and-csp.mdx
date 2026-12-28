@@ -12,7 +12,7 @@ Scanning itself needs no network. Only the files have to be there.
 stillscan brings no service worker. If your app has one, add these to the files it keeps:
 
 - your app's own scripts, which contain the SDK
-- the model, `lcnet100-256-fp16.onnx`
+- the model, `page-detector-256-fp16.onnx`
 - the WebAssembly file, `ort-wasm-simd-threaded.wasm`
 - the worker file, if you set `workerUrl`. It is started twice, so the browser may ask for it twice
 
@@ -32,7 +32,7 @@ If your site sends a `Content-Security-Policy` header, it has to allow the follo
 
 If you would rather not allow inline styles everywhere, `style-src-attr 'unsafe-inline'` is enough for the components.
 
-The automated tests run the built SDK in Chromium under such a policy, once with the worker inside the SDK and once with a hosted one. Other browsers have not been tried.
+The automated tests run the built SDK in Chromium under such a policy, once with the worker inside the SDK and once with a hosted one.
 
 The codes tell what is missing: without `'wasm-unsafe-eval'` you get `model-load-failed` and pages are no longer found, and a blocked worker gives `worker-failed`.
 

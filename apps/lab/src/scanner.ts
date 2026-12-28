@@ -5,10 +5,14 @@ import {
   type ScannerSnapshot,
   type Size,
 } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
 import '@syncrea/stillscan-ui';
 import type { ScannedPage } from '@syncrea/stillscan-ui';
-import { MODEL_NAMES, ownModel, setUpModelChoice } from './model-choice';
+import {
+  EXPOSURE_NAMES,
+  exposureOptions,
+  setUpExposureChoice,
+} from './exposure-choice';
+import { MODEL_NAMES, modelFor, setUpModelChoice } from './model-choice';
 import {
   copyText,
   describeDevice,
@@ -17,7 +21,11 @@ import {
   sendReport,
 } from './page';
 import { formatPageFacts, lookOf, pageFacts, type Facts } from './page-facts';
-import { formatScanReport, type ScanLog } from './scan-report';
+import {
+  describeExposure,
+  formatScanReport,
+  type ScanLog,
+} from './scan-report';
 
 const MAX_DETECTIONS = 2000;
 
@@ -32,9 +40,10 @@ const list = element('pages');
 const saved = element('saved');
 const output = element<HTMLTextAreaElement>('output');
 
-const choice = await setUpModelChoice(
-  element<HTMLSelectElement>('model'),
-  element('model-note'),
+const choice = setUpModelChoice(element<HTMLSelectElement>('model'));
+
+const exposureChoice = setUpExposureChoice(
+  element<HTMLSelectElement>('exposure'),
 );
 
 type Detection = Extract<ScannerDiagnostic, { readonly type: 'detection' }>;
@@ -45,6 +54,7 @@ let others: readonly ScannerDiagnostic[] = [];
 let log: Omit<ScanLog, 'diagnostics'> = {
   device: describeDevice(),
   model: MODEL_NAMES[choice],
+  exposureLimit: EXPOSURE_NAMES[exposureChoice],
   requested: '4x3',
   errors: [],
 };
@@ -83,9 +93,22 @@ const save = async (): Promise<void> => {
 
 // --- what happens while scanning ---------------------------------------------
 
+const active = element('active');
+/** What was chosen, and what the camera does right now. Small, over the live picture. */
+const showActive = (exposure: string): void => {
+  active.textContent = `${MODEL_NAMES[choice]} · limit ${EXPOSURE_NAMES[exposureChoice]} · now ${exposure}`;
+};
+showActive('automatic');
+
 const scanner = createScanner({
-  model: choice === 'own' ? ownModel() : docaligner(),
+  model: modelFor(choice),
+  camera: exposureOptions(exposureChoice),
   onDiagnostic: (diagnostic) => {
+    if (diagnostic.type === 'exposure') {
+      showActive(describeExposure(diagnostic));
+    } else if (diagnostic.type === 'exposure-given-up') {
+      showActive(`automatic, ${diagnostic.reason}`);
+    }
     if (diagnostic.type === 'detection') {
       detections = [...detections, diagnostic].slice(-MAX_DETECTIONS);
     } else {

@@ -1,10 +1,10 @@
 import { createScanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
 const video = document.querySelector('video')!;
 const state = document.querySelector('#state')!;
 
-const scanner = createScanner({ model: docaligner() });
+const scanner = createScanner({ model: pageDetector() });
 scanner.subscribe(({ status, hint, pages, lastError }) => {
   state.textContent = `${status}, ${pages.length} pages, ${lastError ?? hint ?? ''}`;
 });

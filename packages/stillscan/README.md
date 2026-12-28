@@ -8,9 +8,9 @@ Headless document scanner SDK for the browser: camera, page detection, burst sta
 
 ```ts
 import { createScanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
-const scanner = createScanner({ model: docaligner() });
+const scanner = createScanner({ model: pageDetector() });
 
 const unsubscribe = scanner.subscribe(({ hint, outline, pages }) => {
   // Draw from the snapshot. It is plain data and the same object until something changes.
@@ -39,30 +39,33 @@ Expected failures are results with a `code`, never exceptions. Every member is d
 
 ## Options
 
-| Option                 | Default                             | What it does                                                      |
-| ---------------------- | ----------------------------------- | ----------------------------------------------------------------- |
-| `model`                | required                            | The page detection model                                          |
-| `wasmUrl`              | next to the SDK's file              | Where the ONNX Runtime's WASM file is                             |
-| `workerUrl`            | the worker inside the SDK           | For a content security policy that forbids `blob:` workers        |
-| `camera.idealSize`     | 4096 x 3072                         | What the camera is asked for                                      |
-| `camera.minShortSide`  | 1080                                | Below it, starting fails with `resolution-too-low`                |
-| `capture`              | noise 0.012, 0.5 s or 1.5 s, 305 MB | Strategy, noise target, time limits, least frames, memory         |
-| `session`              | see `SessionSettingsOverrides`      | When hints show and when a capture starts by itself               |
-| `enhancement`          | `{ preset: 'colour' }`              | The look of new pages                                             |
-| `isAutoCaptureEnabled` | `true`                              | Whether a steady page is captured by itself                       |
-| `stages`               | the built-in ones                   | Replaces `detect`, `score`, `align`, `fuse`, `rectify`, `enhance` |
-| `onDiagnostic`         | none                                | Timings and problems, for logs                                    |
+| Option                   | Default                             | What it does                                                                                                                  |
+| ------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `model`                  | required                            | The page detection model                                                                                                      |
+| `wasmUrl`                | next to the SDK's file              | Where the ONNX Runtime's WASM file is                                                                                         |
+| `workerUrl`              | the worker inside the SDK           | For a content security policy that forbids `blob:` workers                                                                    |
+| `camera.idealSize`       | 4096 x 3072                         | What the camera is asked for                                                                                                  |
+| `camera.minShortSide`    | 1080                                | Below it, starting fails with `resolution-too-low`                                                                            |
+| `camera.maxExposureTime` | off                                 | Longest exposure of a frame in ms, against motion blur. No effect where a page cannot set exposure time and ISO, as in Safari |
+| `capture`                | noise 0.012, 0.5 s or 1.5 s, 305 MB | Strategy, noise target, time limits, least frames, memory                                                                     |
+| `session`                | see `SessionSettingsOverrides`      | When hints show and when a capture starts by itself                                                                           |
+| `enhancement`            | `{ preset: 'colour' }`              | The look of new pages                                                                                                         |
+| `isAutoCaptureEnabled`   | `true`                              | Whether a steady page is captured by itself                                                                                   |
+| `stages`                 | the built-in ones                   | Replaces `detect`, `score`, `align`, `fuse`, `rectify`, `enhance`                                                             |
+| `onDiagnostic`           | none                                | Timings and problems, for logs                                                                                                |
+
+`@syncrea/stillscan-model` is the model to start with. [`@syncrea/stillscan-model-docaligner`](../model-docaligner/README.md) is the alternative, and says when to choose it.
 
 ## Files your app serves
 
 The SDK requests three files at most and nothing else: the model, the WASM file, and the worker if you pass `workerUrl`. The worker file is started twice, once to find pages and once to make them. The model is loaded once.
 
-| File                                                         | Size    | With gzip |
-| ------------------------------------------------------------ | ------- | --------- |
-| The SDK with its worker, before your bundler minifies it     | 264 KB  | 87 KB     |
-| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`             | 14.8 MB | 3.8 MB    |
-| `@syncrea/stillscan-model-docaligner/lcnet100-256-fp16.onnx` | 2.4 MB  | 2.2 MB    |
-| `@syncrea/stillscan/worker`, only for `workerUrl`            | 163 KB  | 57 KB     |
+| File                                                     | Size    | With gzip |
+| -------------------------------------------------------- | ------- | --------- |
+| The SDK with its worker, before your bundler minifies it | 264 KB  | 87 KB     |
+| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`         | 14.8 MB | 3.8 MB    |
+| `@syncrea/stillscan-model/page-detector-256-fp16.onnx`   | 2.4 MB  | 2.2 MB    |
+| `@syncrea/stillscan/worker`, only for `workerUrl`        | 163 KB  | 57 KB     |
 
 Serve the WASM file compressed: it saves 11 MB per first visit. It has to come from the same version of the SDK, because it belongs to the exact version of the ONNX Runtime inside.
 
@@ -72,7 +75,7 @@ Vite and webpack copy the WASM file and the model on their own. With another bun
 
 ```ts
 createScanner({
-  model: docaligner({ url: '/scanner/lcnet100-256-fp16.onnx' }),
+  model: pageDetector({ url: '/scanner/page-detector-256-fp16.onnx' }),
   wasmUrl: '/scanner/ort-wasm-simd-threaded.wasm',
 });
 ```
@@ -87,7 +90,7 @@ createScanner({
 
 ```ts
 createScanner({
-  model: docaligner(),
+  model: pageDetector(),
   stages: {
     enhance: async ({ frame }, { signal }) => myLook(frame, signal),
   },
@@ -104,4 +107,4 @@ An exception in your stage becomes a problem in `onDiagnostic` and a code. It do
 
 ## Tested on
 
-[`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested. Phones and iOS are still to be tried.
+[`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested.

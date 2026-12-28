@@ -1,14 +1,14 @@
 /** Everything large behind the try-it page. It is only loaded after a click. */
 import '@syncrea/stillscan-ui';
 import { createScanner, type Scanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 import {
   DEFAULT_LABELS,
   type ScannedPage,
 } from '@syncrea/stillscan-ui/elements';
 
 export const makeScanner = (): Scanner =>
-  createScanner({ model: docaligner() });
+  createScanner({ model: pageDetector() });
 
 export type PhotoResult =
   | {

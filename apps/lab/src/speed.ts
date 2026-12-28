@@ -9,7 +9,7 @@ import {
 } from '@stillscan/core';
 import { resolveModelUrl } from '@stillscan/detection';
 import { startWorker, type WorkerClient } from '@stillscan/runtime';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 import wasmPath from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { describeCamera, openCamera, pageCrop } from './camera';
 import {
@@ -189,7 +189,7 @@ const measureAll = async (): Promise<void> => {
       }
       const { modelFile, wasmFile, compile, session, firstRun } = unwrap(
         await clients[0].call('load', {
-          model: resolveModelUrl(docaligner(), location.href),
+          model: resolveModelUrl(pageDetector(), location.href),
           wasmUrl: new URL(wasmPath, location.href).href,
         }),
       );
@@ -323,7 +323,7 @@ const measureAll = async (): Promise<void> => {
 const testMerging = async (): Promise<void> => {
   const { granted, diagnostics } = await runMergeTest(
     video,
-    { model: docaligner() },
+    { model: pageDetector() },
     (text) => {
       status.textContent = text;
     },

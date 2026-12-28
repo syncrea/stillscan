@@ -1,6 +1,6 @@
 # Benchmark
 
-How well does the SDK find a page, and when is a stack easier to read than the sharpest single frame? `pnpm bench` answers both with the real SDK in headless Chromium: worker, model, collector, straightening and the default look. It takes two to three minutes. `BENCH=full pnpm bench` runs the longer version that these tables come from, in about 25 minutes, and `BENCH=noise pnpm bench` the noise curve and the hold table, in about 45.
+How well does the SDK find a page, and when is a stack easier to read than the sharpest single frame? `pnpm bench` answers both with the real SDK in headless Chromium: worker, model, collector, straightening and the default look. It takes two to three minutes. `BENCH=full pnpm bench` runs the longer version that these tables come from, in about 25 minutes, and `BENCH=noise pnpm bench` the noise curve and the hold table, in about 45. The benchmark takes our own page detection model; `MODEL=docaligner` in front of it takes DocAligner instead.
 
 ## Conclusions
 
@@ -8,7 +8,7 @@ How well does the SDK find a page, and when is a stack easier to read than the s
 2. **In good light one frame is enough, so nobody waits.** All 15 captures took a single frame, held for less than 0.1 s, and read as well as a stack.
 3. **With a shaky hand in medium light it makes little difference.** 93 % for the sharpest frame, 96 % as shipped, with as many pages better as worse.
 4. **The time limit costs a little in dim light.** 88 % against 92 % when nearly every frame was merged, however long that took. Holding for longer than 1.5 s did not win it back, see below.
-5. **Pages are found reliably, on simulated photos.** 98.5 % with an overlap above 0.9.
+5. **Pages are found reliably, on simulated photos.** 99.5 % with an overlap above 0.9.
 
 ## What the numbers do not say
 
@@ -19,18 +19,24 @@ How well does the SDK find a page, and when is a stack easier to read than the s
 
 ## Finding the page
 
-| Picture                           | IoU above 0.9 | Median IoU | Median corner error | 90 % below |
-| --------------------------------- | ------------- | ---------- | ------------------- | ---------- |
-| Whole                             | 98.5 %        | 0.998      | 0.06 %              | 1.48 %     |
-| Cut to the page and 5 % around it | 97.5 %        | 0.997      | 0.15 %              | 1.52 %     |
+| Model            | Picture                           | IoU above 0.9 | Median IoU | Median corner error | 90 % below | Not found |
+| ---------------- | --------------------------------- | ------------- | ---------- | ------------------- | ---------- | --------- |
+| Our own, default | Whole                             | 99.5 %        | 0.998      | 0.04 %              | 1.20 %     | 1 of 200  |
+| Our own, default | Cut to the page and 5 % around it | 98.0 %        | 0.999      | 0.04 %              | 0.87 %     | 4 of 200  |
+| DocAligner       | Whole                             | 98.5 %        | 0.998      | 0.06 %              | 1.48 %     | 0 of 200  |
+| DocAligner       | Cut to the page and 5 % around it | 97.5 %        | 0.997      | 0.15 %              | 1.52 %     | 0 of 200  |
 
-200 pages of four kinds on four surfaces, up to 25 degrees tilted, bright to dim, at 720 x 960. They go through `importImage`, so nothing helps the model, and the corners are moved onto the paper's edges. The corner error is the mean of the four corners as a share of the page's diagonal. The second row shows pictures that end close to the page.
+200 pages of four kinds on four surfaces, up to 25 degrees tilted, bright to dim, at 720 x 960. They go through `importImage`, so nothing helps the model, and the corners are moved onto the paper's edges. The corner error is the mean of the four corners as a share of the page's diagonal. The rows "Cut" show pictures that end close to the page.
 
-On 50 pictures without a page it claimed to see one twice.
+On 50 pictures without a page our model claimed to see none, DocAligner two.
 
-The live picture is made smaller in another way, straight from the planes the camera delivers. The same pages through that path: 99.0 % and 98.0 %, and three false finds in 50. No page is lost by it.
+**The coloured bar along the upper edge** is still a problem. The letters and invoices have one, 3 % of the page's height. Our model took its lower side for the edge of the page in 52 of the 103 such pages it found, DocAligner in 85 of 104. A page counts when at least half of the bar is cut off.
+
+The live picture is made smaller in another way, straight from the planes the camera delivers. The same pages through that path, measured with DocAligner only: 99.0 % and 98.0 %, and three false finds in 50. No page is lost by it.
 
 ## Reading the page
+
+This table and the ones below were measured with DocAligner. What our own model changes comes right after it.
 
 | Camera      | Condition  | Pages | Sharpest frame | As shipped | Before | Better / worse | Single frames | Frames in a stack | Held after the shutter |
 | ----------- | ---------- | ----- | -------------- | ---------- | ------ | -------------- | ------------- | ----------------- | ---------------------- |
@@ -45,6 +51,17 @@ The live picture is made smaller in another way, straight from the planes the ca
 - **Before** is the version that always merged, run on the same computer. It had time for practically every frame, which no person would have held still for.
 - **Better / worse** counts pages on which the scanner beats the sharpest frame, and the other way round.
 - **Single frames** counts captures that took one frame, because it had little noise or because too few others were sharp enough.
+
+Both models in one more run each, on the same pages and the same computer, words read as shipped:
+
+| Camera      | Condition  | Our own model | DocAligner |
+| ----------- | ---------- | ------------- | ---------- |
+| 1080 x 1920 | good light | 97.6 %        | 97.6 %     |
+| 1080 x 1920 | dim light  | 89.3 %        | 90.0 %     |
+| 1080 x 1920 | shaky hand | 94.2 %        | 93.0 %     |
+| 3072 x 4080 | good light | 99.5 %        | 99.5 %     |
+
+That is no difference: two runs with the same model differ as much. Dim light at 3072 x 4080 is missing, because the simulator ran out of memory there with either model.
 
 Drawn without any camera, the same kinds of documents reach 99.5 %. That is the ceiling.
 
@@ -102,10 +119,10 @@ Found with these simulations and fixed:
 
 - In good light people held still for a stack that nobody can tell from a single frame. Now the noise decides.
 - In dim light nearly every stack was thrown away, because it was a little less sharp than the best frame. Now noisy frames allow more loss.
-- Without room around the picture the model did not find one page in five closely enough, and two in five when the picture ended close to the page. Now it always gets some.
-- The model's corners were 3 to 10 pixels off at 1080 x 1440. Now they end on the paper's edges, mostly less than one pixel off.
+- Without room around the picture DocAligner did not find one page in five closely enough, and two in five when the picture ended close to the page. Now it always gets some.
+- DocAligner's corners were 3 to 10 pixels off at 1080 x 1440. Now they end on the paper's edges, mostly less than one pixel off.
 
-Still open: except on a white table, the model takes a dark band at the top of a page for a part of the desk. The simulated letters and invoices have such a band, and about 1 cm is cut off there. They cause most of the larger corner errors.
+Still open: a dark band at the top of a page is often taken for a part of the desk, see [above](#finding-the-page). About 1 cm is cut off there. Such pages cause most of the larger corner errors. Our own model does it less often than DocAligner, but still in half of them.
 
 ## How exactly frames are aligned
 

@@ -60,6 +60,7 @@
     }
   },
   "dependencies": {
+    "@stillscan/camera": "workspace:*",
     "@stillscan/core": "workspace:*",
     "@stillscan/detection": "workspace:*",
     "@stillscan/fusion": "workspace:*",
@@ -68,6 +69,7 @@
     "@stillscan/runtime": "workspace:*",
     "onnxruntime-web": "1.31.1",
     "@syncrea/stillscan": "workspace:*",
+    "@syncrea/stillscan-model": "workspace:*",
     "@syncrea/stillscan-model-docaligner": "workspace:*",
     "@syncrea/stillscan-ui": "workspace:*"
   },

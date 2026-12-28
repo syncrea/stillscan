@@ -17,6 +17,7 @@
     "vitest.config.ts",
     "vitest.config.mts",
     "src/**/*.test.ts",
+    "src/**/*.testing.ts",
     "src/**/*.spec.ts",
     "src/**/*.test.tsx",
     "src/**/*.spec.tsx",
@@ -29,6 +30,9 @@
   "references": [
     {
       "path": "./tsconfig.lib.json"
+    },
+    {
+      "path": "../testing/tsconfig.lib.json"
     }
   ]
 }

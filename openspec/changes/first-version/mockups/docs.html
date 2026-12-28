@@ -146,7 +146,7 @@
           Create a scanner with a model and hand it a video element. Starting
           asks for permission.
         </p>
-        <pre><i>const</i> scanner = createScanner({ model: docaligner() });
+        <pre><i>const</i> scanner = createScanner({ model: pageDetector() });
 <i>const</i> started = <i>await</i> scanner.start(video);
 
 <i>if</i> (!started.success) show(started.error.code);</pre>

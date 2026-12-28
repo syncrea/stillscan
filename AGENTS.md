@@ -23,7 +23,7 @@ agent working in the repo. Read it fully before changing code.
 6. **Respect the dependency direction** (enforced by
    `@nx/enforce-module-boundaries`): `core` ← `graphics`, `runtime` ← stages
    (`camera`, `detection`, `fusion`, `imaging`); `core` ← `session`; all of
-   them ← `stillscan` ← `model-docaligner`, `ui` ← `docs`. Stages never import
+   them ← `stillscan` ← `model`, `model-docaligner`, `ui` ← `docs`. Stages never import
    each other. `testing` depends on `core` only and is a `devDependency` of
    stages and `stillscan`, for tests; no published code imports it.
 7. **No private material.** Only fictional documents, openly licensed data
@@ -43,7 +43,8 @@ agent working in the repo. Read it fully before changing code.
 | `packages/imaging`          | `@stillscan/imaging` (internal)               | Straightening and enhancement                                       |
 | `packages/session`          | `@stillscan/session` (internal)               | Hints, auto-capture and multiple pages                              |
 | `packages/stillscan`        | `@syncrea/stillscan` (published)              | The public SDK; bundles the internal packages                       |
-| `packages/model-docaligner` | `@syncrea/stillscan-model-docaligner` (publ.) | The temporary page detection model                                  |
+| `packages/model`            | `@syncrea/stillscan-model` (published)        | Our own page detection model, the default                           |
+| `packages/model-docaligner` | `@syncrea/stillscan-model-docaligner` (publ.) | DocAligner's page detection model, the alternative                  |
 | `packages/ui`               | `@syncrea/stillscan-ui` (published)           | Themeable web components (Lit), also the example app                |
 | `apps/docs`                 | `@stillscan/docs` (private app)               | Astro documentation site                                            |
 | `apps/lab`                  | `@stillscan/lab` (private app)                | Device lab: measures a phone and scans with it, see its README      |

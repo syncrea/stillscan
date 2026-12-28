@@ -72,7 +72,7 @@
     }
   },
   "release": {
-    "projects": ["stillscan", "ui", "model-docaligner"],
+    "projects": ["stillscan", "ui", "model", "model-docaligner"],
     "projectsRelationship": "fixed",
     "releaseTag": {
       "pattern": "v{version}"

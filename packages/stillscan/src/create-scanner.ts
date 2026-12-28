@@ -1,7 +1,9 @@
 import {
   createCamera,
   type Camera,
+  type CameraExposure,
   type CameraInfo,
+  type ExposureEvent,
   type StartFailureCode,
 } from '@stillscan/camera';
 import {
@@ -23,7 +25,9 @@ import {
   createSessionSettings,
   createSessionState,
   findPage,
+  isHeldByLight,
   reduceSession,
+  type Observation,
   type SessionEffect,
   type SessionEvent,
   type ScannerState,
@@ -70,6 +74,8 @@ interface RunningCapture {
   /** The page waiting for a retake when it began. */
   readonly retakePageId?: string;
   replacePageId?: string;
+  /** How its frames were exposed. */
+  exposure: CameraExposure;
 }
 
 /** Milliseconds after the start when the light is looked for again. Chrome on Android learns of it late. */
@@ -115,7 +121,7 @@ const abortCode = ({ reason }: AbortSignal): ErrorCode =>
  *
  * @example
  * ```ts
- * const scanner = createScanner({ model: docaligner() });
+ * const scanner = createScanner({ model: pageDetector() });
  * scanner.subscribe(({ hint, pages }) => draw(hint, pages));
  * await scanner.start(video);
  * ```
@@ -290,12 +296,18 @@ export const createScanner = ({
   const live = createLive({
     link,
     settings,
+    framesFrom: () => camera?.exposureValidFrom() ?? -Infinity,
     session: () => session,
-    onDetection: (observation, { start, milliseconds }, roundTrip) => {
+    onDetection: (
+      observation,
+      { start, milliseconds, pictureBrightness },
+      roundTrip,
+    ) => {
       if (extras.isPaused) {
         return;
       }
-      clockOffset = clock() - roundTrip - observation.time;
+      const takenAt = clock() - roundTrip;
+      clockOffset = takenAt - observation.time;
       detections = [
         ...detections.slice(1 - MAX_DETECTIONS),
         { step: 'detect', worker: 'finder', start, duration: milliseconds },
@@ -316,7 +328,13 @@ export const createScanner = ({
         milliseconds,
         roundTrip,
       });
-      dispatch({ type: 'observed', ...observation });
+      const isTrueLight = followLight(takenAt, observation, pictureBrightness);
+      dispatch({
+        type: 'observed',
+        ...observation,
+        // A picture on its way to another exposure looks too dark, or like another page.
+        ...(!isTrueLight && { brightness: undefined, signature: undefined }),
+      });
       live.follow();
     },
     onFailure: (code, detail) => {
@@ -337,12 +355,67 @@ export const createScanner = ({
     },
   });
 
+  /**
+   * Lets the exposure limit follow the light, and holds the automatic capture
+   * while it does. Not during a capture: all its frames are exposed alike.
+   *
+   * @param takenAt - When the frame was handed out, by `clock`.
+   * @returns Whether the frame shows the exposure that is set.
+   */
+  function followLight(
+    takenAt: number,
+    { brightness }: Observation,
+    picture: number | undefined,
+  ): boolean {
+    if (!camera) {
+      return true;
+    }
+    if (!running && picture !== undefined) {
+      const { isWaitingForChange } = session.scanner.autoCapture;
+      camera.measureLight({
+        at: takenAt,
+        picture,
+        demand: isWaitingForChange
+          ? 'none'
+          : isHeldByLight(session, settings)
+            ? 'waiting'
+            : 'aiming',
+        ...(brightness !== undefined && { page: brightness }),
+      });
+    }
+    const isChanging = camera.isExposureChanging();
+    if (session.isLightChanging !== isChanging) {
+      dispatch({ type: 'light-changing', isChanging });
+    }
+    return takenAt >= camera.exposureValidFrom();
+  }
+
+  const onExposure = (event: ExposureEvent): void => {
+    if (event.type === 'given-up') {
+      const { reason, detail } = event;
+      tell({
+        type: 'exposure-given-up',
+        reason,
+        ...(detail !== undefined && { detail }),
+      });
+    } else {
+      const { exposure, light } = event;
+      tell({
+        type: 'exposure',
+        ...exposure,
+        ...(light !== undefined && { light }),
+      });
+    }
+    live.dropFrames();
+  };
+
   /** The person need not hold still any more. The worker and the page's own clock may both say so. */
   function markTaken(capture: RunningCapture): void {
     if (running !== capture || capture.takenAt !== undefined) {
       return;
     }
     capture.takenAt = clock();
+    capture.exposure = camera?.exposure() ?? capture.exposure;
     live.endFrames();
     isAfterPause = true;
     dispatch({ type: 'picture-taken', captureId: capture.captureId });
@@ -401,12 +474,15 @@ export const createScanner = ({
       }
       return;
     }
+    // Before the first frame of it is taken.
+    camera?.settleExposure();
     const controller = new AbortController();
     const replacePageId = nextReplacePageId ?? extras.retakePageId;
     const capture: RunningCapture = {
       captureId: effect.captureId,
       controller,
       shutter: clock(),
+      exposure: camera?.exposure() ?? { mode: 'automatic' },
       // Starts in a later task, when `running` is set and the subscribers know.
       promise: Promise.resolve().then(() => takePicture(effect, capture)),
       ...(extras.retakePageId !== undefined && {
@@ -546,7 +622,6 @@ export const createScanner = ({
   ): Promise<Result<PageInfo>> => {
     const { signal } = capture.controller;
     const { shutter } = capture;
-    const exposure = camera?.exposure();
     const size = camera?.size;
     const focalLength = size && lens.focalLength(size);
     const optional = focalLength !== undefined && { focalLength };
@@ -593,12 +668,17 @@ export const createScanner = ({
         stillSince === undefined ? shutter : stillSince + clockOffset,
       );
       const scores = timeline.filter(({ step }) => step === 'score');
+      const { mode: exposureMode, ...exposure } = capture.exposure;
       tell({
         type: 'capture',
         trigger,
         origin,
         framesSeen,
-        light: { ...middleOf(scores.slice(-LIGHT_FRAMES)), ...exposure },
+        light: {
+          ...middleOf(scores.slice(-LIGHT_FRAMES)),
+          exposureMode,
+          ...exposure,
+        },
         ...(stillSince !== undefined && {
           held: shutter - (stillSince + clockOffset),
         }),
@@ -682,6 +762,7 @@ export const createScanner = ({
     const created = createCamera({
       video,
       ...cameraSettings,
+      onExposure,
       onEnded: () => {
         endLive('camera-ended');
         dispatch({ type: 'stopped', error: 'camera-ended' });

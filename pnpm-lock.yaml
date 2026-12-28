@@ -86,6 +86,9 @@ importers:
       '@syncrea/stillscan':
         specifier: workspace:*
         version: link:../../packages/stillscan
+      '@syncrea/stillscan-model':
+        specifier: workspace:*
+        version: link:../../packages/model
       '@syncrea/stillscan-model-docaligner':
         specifier: workspace:*
         version: link:../../packages/model-docaligner
@@ -114,6 +117,9 @@ importers:
       '@syncrea/stillscan':
         specifier: workspace:*
         version: link:../../packages/stillscan
+      '@syncrea/stillscan-model':
+        specifier: workspace:*
+        version: link:../../packages/model
       '@syncrea/stillscan-model-docaligner':
         specifier: workspace:*
         version: link:../../packages/model-docaligner
@@ -160,6 +166,9 @@ importers:
 
   apps/lab:
     dependencies:
+      '@stillscan/camera':
+        specifier: workspace:*
+        version: link:../../packages/camera
       '@stillscan/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -181,6 +190,9 @@ importers:
       '@syncrea/stillscan':
         specifier: workspace:*
         version: link:../../packages/stillscan
+      '@syncrea/stillscan-model':
+        specifier: workspace:*
+        version: link:../../packages/model
       '@syncrea/stillscan-model-docaligner':
         specifier: workspace:*
         version: link:../../packages/model-docaligner
@@ -203,6 +215,10 @@ importers:
       '@stillscan/graphics':
         specifier: workspace:*
         version: link:../graphics
+    devDependencies:
+      '@stillscan/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/core: {}
 
@@ -256,6 +272,12 @@ importers:
       '@stillscan/testing':
         specifier: workspace:*
         version: link:../testing
+
+  packages/model:
+    devDependencies:
+      '@syncrea/stillscan':
+        specifier: workspace:*
+        version: link:../stillscan
 
   packages/model-docaligner:
     devDependencies:
