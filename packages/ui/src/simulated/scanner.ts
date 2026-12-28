@@ -5,6 +5,7 @@ import type {
   HintCode,
   PageInfo,
   Point,
+  PageOutline,
   Quad,
   Result,
   Scanner,
@@ -142,6 +143,14 @@ const wait = (time: number): Promise<void> =>
 
 const succeed = <T>(value: T): Result<T> => ({ success: true, value });
 
+/** The fields of a snapshot that tell of a failure, or that there is none. */
+const failed = (
+  lastFailure?: ScannerError,
+): Pick<ScannerSnapshot, 'lastError' | 'lastFailure'> => ({
+  lastError: lastFailure?.code,
+  lastFailure,
+});
+
 const fail = (code: ErrorCode): Result<never> => ({
   success: false,
   error: { code } as ScannerError,
@@ -177,6 +186,7 @@ export const createSimulatedScanner = ({
   let pageCount = 0;
   let playStart = 0;
   let camera = 0;
+  let capturing: Promise<Result<PageInfo>> | undefined;
   let timers: readonly ReturnType<typeof setInterval>[] = [];
 
   const update = (changes: Partial<ScannerSnapshot>): void => {
@@ -205,18 +215,27 @@ export const createSimulatedScanner = ({
     drawDesk(picture, quad && { image: sheetImage, quad });
   };
 
+  const outlineInView = (): PageOutline | undefined => {
+    const quad = pictureQuad();
+    return (
+      quad && {
+        quad,
+        pictureSize: { width: picture.width, height: picture.height },
+      }
+    );
+  };
+
   /** Passes on what the camera sees, as a detection does. */
   const observe = (): void => {
+    if (snapshot.isPaused) {
+      return;
+    }
     const { isEnabled } = snapshot.autoCapture;
     const isRunning = snapshot.status === 'running';
-    const quad = pictureQuad();
     const isWaitingForChange = view.isWaitingForChange ?? false;
     update({
       hint: view.hint,
-      outline: quad && {
-        quad,
-        pictureSize: { width: picture.width, height: picture.height },
-      },
+      outline: outlineInView(),
       pictureProgress: view.pictureProgress ?? 0,
       autoCapture: {
         isEnabled,
@@ -256,6 +275,7 @@ export const createSimulatedScanner = ({
       setInterval(() => {
         look();
         drawView();
+        update({ outline: outlineInView() });
       }, FRAME_INTERVAL),
       setInterval(observe, DETECTION_INTERVAL),
     ];
@@ -308,24 +328,18 @@ export const createSimulatedScanner = ({
     bottomLeft: { x: 0, y: height },
   });
 
-  const capture: Scanner['capture'] = async ({
-    replacePageId = snapshot.retakePageId,
-  } = {}) => {
-    if (snapshot.status !== 'running' || snapshot.isPaused) {
-      return fail('not-running');
-    }
+  const takePicture = async (
+    replacePageId: string | undefined,
+  ): Promise<Result<PageInfo>> => {
     const run = camera;
-    update({ status: 'capturing', lastError: undefined });
+    update({ status: 'capturing', ...failed() });
     await wait(delay);
     if (run !== camera) {
       return fail('aborted');
     }
     const failure = takeFailure('capture');
     if (failure) {
-      update({
-        status: 'running',
-        lastError: failure.error.code,
-      });
+      update({ status: 'running', ...failed(failure.error) });
       return failure;
     }
     drawView();
@@ -351,9 +365,24 @@ export const createSimulatedScanner = ({
     if (isPlaying) {
       sheetIndex = (sheetIndex + 1) % SHEET_COUNT;
       sheetImage = undefined;
-      play();
+      if (!snapshot.isPaused) {
+        play();
+      }
     }
     return succeed(page);
+  };
+
+  const capture: Scanner['capture'] = async ({
+    replacePageId = snapshot.retakePageId,
+  } = {}) => {
+    if (snapshot.status === 'capturing' && capturing) {
+      return capturing;
+    }
+    if (snapshot.status !== 'running' || snapshot.isPaused) {
+      return fail('not-running');
+    }
+    capturing = takePicture(replacePageId);
+    return capturing;
   };
 
   const change = (
@@ -406,17 +435,18 @@ export const createSimulatedScanner = ({
     update({ pages: snapshot.pages.filter(({ id }) => !ids.includes(id)) });
   };
 
-  const stop = (error?: ErrorCode): void => {
+  const stop = (error?: ScannerError): void => {
     camera += 1;
     stopTimers();
     if (snapshot.status !== 'idle') {
       update({
         status: 'idle',
         isPaused: false,
+        camera: undefined,
         hint: undefined,
         outline: undefined,
         pictureProgress: 0,
-        ...(error && { lastError: error }),
+        ...(error && failed(error)),
         autoCapture: {
           ...snapshot.autoCapture,
           progress: 0,
@@ -434,25 +464,35 @@ export const createSimulatedScanner = ({
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    start: async (video) => {
+    start: async (video, { deviceId = cameras[0]?.deviceId } = {}) => {
       camera += 1;
       const run = camera;
       stopTimers();
-      update({ status: 'starting', outline: undefined, lastError: undefined });
+      update({
+        status: 'starting',
+        isPaused: false,
+        camera: undefined,
+        outline: undefined,
+        ...failed(),
+      });
       await wait(delay);
       if (run !== camera) {
         return fail('aborted');
       }
       const failure = takeFailure('start');
       if (failure) {
-        stop(failure.error.code);
+        stop(failure.error);
         return failure;
       }
       const isWide = video.clientWidth > video.clientHeight;
       picture = createCanvas(
         isWide ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 },
       );
-      update({ status: 'running' });
+      const size = { width: picture.width * 2, height: picture.height * 2 };
+      update({
+        status: 'running',
+        camera: { deviceId, size, hasTorch, isTorchOn: false },
+      });
       play();
       if (typeof picture.captureStream === 'function') {
         video.srcObject = picture.captureStream();
@@ -463,14 +503,19 @@ export const createSimulatedScanner = ({
       } else {
         video.poster = picture.toDataURL('image/jpeg');
       }
-      return succeed({
-        size: { width: picture.width * 2, height: picture.height * 2 },
-      });
+      return succeed({ size });
     },
     stop: () => stop(),
     listCameras: async () => (camera > 0 ? cameras : []),
     hasTorch,
-    setTorch: async (isOn) => succeed(isOn),
+    setTorch: async (isTorchOn) => {
+      const { camera: current } = snapshot;
+      if (!current) {
+        return fail('not-running');
+      }
+      update({ camera: { ...current, isTorchOn } });
+      return succeed(isTorchOn);
+    },
     capture,
     setAutoCapture: (isEnabled) =>
       update({
@@ -478,7 +523,7 @@ export const createSimulatedScanner = ({
       }),
     setRetake: (retakePageId) => update({ retakePageId }),
     pause: () => {
-      if (snapshot.status === 'running' && !snapshot.isPaused) {
+      if (snapshot.camera && !snapshot.isPaused) {
         stopTimers();
         update({ isPaused: true, outline: undefined, pictureProgress: 0 });
       }
@@ -490,9 +535,11 @@ export const createSimulatedScanner = ({
       }
     },
     importImage: async (image, { replacePageId } = {}) => {
+      update({ isImporting: true });
       await wait(delay);
       const failure = takeFailure('importImage');
       if (failure) {
+        update({ isImporting: false, ...failed(failure.error) });
         return failure;
       }
       try {
@@ -500,17 +547,19 @@ export const createSimulatedScanner = ({
         const source = createCanvas(bitmap);
         contextOf(source).drawImage(bitmap, 0, 0);
         bitmap.close();
-        return succeed(
-          addPage(
-            describe(source, wholePicture(source), 'original', {
-              source: { type: 'import' },
-              isDetected: false,
-            }),
-            replacePageId,
-          ),
+        const page = addPage(
+          describe(source, wholePicture(source), 'original', {
+            source: { type: 'import' },
+            isDetected: false,
+          }),
+          replacePageId,
         );
+        update({ isImporting: false });
+        return succeed(page);
       } catch {
-        return fail('image-unreadable');
+        const error: ScannerError = { code: 'image-unreadable' };
+        update({ isImporting: false, ...failed(error) });
+        return { success: false, error };
       }
     },
     setCorners: async (pageId, quad) =>
@@ -566,6 +615,6 @@ export const createSimulatedScanner = ({
         typeof error === 'string' ? ({ code: error } as ScannerError) : error,
       );
     },
-    endCamera: () => stop('camera-ended'),
+    endCamera: () => stop({ code: 'camera-ended' }),
   };
 };
