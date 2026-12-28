@@ -93,14 +93,5 @@ Nothing exists yet, so there is nothing to migrate. The first release is 0.1.0, 
 ## Open Questions
 
 - Which languages does the UI package ship with? Every word can be replaced either way. I'd ship English and German: both can be checked by people we know, and each further language has to be maintained.
-  - (*) English and German
-  - ( ) English only
-  - ( ) English, German, French, Italian and Romansh
 - When should the GitHub repository be created? I'd create it privately after the groundwork, so CI runs early while nothing unfinished is public. The site can only go live once it is public or the plan allows private Pages.
-  - (*) Private first, public with 0.1.0
-  - ( ) Public from the start
-  - ( ) Local only until the first version is done
 - How do we treat iPhones for 0.1.0? I'd borrow one for an hour, because the camera is where iOS differs most and most visibly.
-  - (*) Borrow an iPhone before the release
-  - ( ) Release with iOS marked as untested
-  - ( ) Rent real devices from a testing service
