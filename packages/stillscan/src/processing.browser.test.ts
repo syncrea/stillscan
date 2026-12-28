@@ -133,7 +133,8 @@ describe.runIf(canScan)('between the picture and its page', () => {
       throw new Error('no diagnostic');
     }
     expect(capture.taken).toBeGreaterThan(0);
-    expect(capture.total - capture.taken).toBeGreaterThan(1400);
+    // The wait above, without the rounding of timers.
+    expect(capture.total - capture.taken).toBeGreaterThan(1190);
     await until(({ outline }) => outline !== undefined);
   }, 60_000);
 

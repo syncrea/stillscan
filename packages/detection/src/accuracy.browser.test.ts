@@ -16,31 +16,45 @@ const SCENES = Number(import.meta.env['VITE_SCENES'] ?? 48);
 const EMPTY_SCENES = Math.ceil(SCENES / 3);
 
 /**
- * The model package sits on top of the SDK, so this library must not import
- * it. The test only fetches it from the dev server, like an app would.
+ * The model packages sit on top of the SDK, so this library must not import
+ * them. The test only fetches them from the dev server, like an app would.
  */
-const loadDefinition = async (): Promise<ModelDefinition> => {
-  const url = new URL('../../model-docaligner/src/index.ts', import.meta.url)
-    .href;
-  const { docaligner } = (await import(/* @vite-ignore */ url)) as {
-    readonly docaligner: () => ModelDefinition;
-  };
-  return docaligner();
+const MODELS = [
+  {
+    name: 'our own model',
+    source: new URL('../../model/src/index.ts', import.meta.url),
+    make: 'pageDetector',
+  },
+  {
+    name: 'the DocAligner model',
+    source: new URL('../../model-docaligner/src/index.ts', import.meta.url),
+    make: 'docaligner',
+  },
+] as const;
+
+const loadDefinition = async ({
+  source: { href },
+  make,
+}: (typeof MODELS)[number]): Promise<ModelDefinition> => {
+  const made = (await import(/* @vite-ignore */ href)) as Readonly<
+    Record<string, () => ModelDefinition>
+  >;
+  return made[make]();
 };
 
 const median = (values: readonly number[]): number =>
   [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-it(
-  'finds the page in simulated scenes with the DocAligner model',
-  async () => {
+it.each(MODELS)(
+  'finds the page in simulated scenes with $name',
+  async (choice) => {
     const worker = await startWorker<TestOperations>({ source });
     if (!worker.success) {
       throw new Error(worker.error.detail);
     }
     const client = worker.value;
     const wasmUrl = new URL(wasmFile, location.href).href;
-    const model = await loadDefinition();
+    const model = await loadDefinition(choice);
     expect(await client.call('load', { model, wasmUrl })).toMatchObject({
       success: true,
     });
@@ -84,6 +98,7 @@ it(
     const falseFinds = results.filter(({ truth, quad }) => !truth && quad);
     console.log(
       [
+        choice.name,
         `IoU above 0.9: ${pages.length - wrong.length} of ${pages.length}`,
         `median IoU: ${median(pages.map(({ iou }) => iou)).toFixed(4)}`,
         `median of the worst corner: ${median(pages.map(({ error }) => error)).toFixed(2)} of 640 pixels`,

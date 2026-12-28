@@ -1,15 +1,27 @@
 ---
 title: Use another model
-description: What the page detection model is, what is known about it, and how to bring your own.
+description: The page detection model of stillscan, an alternative to it, and how to bring your own.
 group: Extend
 order: 1
 ---
 
 The SDK contains no model. You pass one in, and you can replace it without touching the rest.
 
-## The model for now
+## The model of stillscan
 
-`docaligner()` describes LCNet100 from the open source project [DocAligner](https://github.com/DocsaidLab/DocAligner), under the Apache License 2.0. It is a stand-in until stillscan has a model of its own.
+`pageDetector()` from `@syncrea/stillscan-model` describes the model that this project trained itself. It is under the MIT licence, like the rest.
+
+- **What it learned from:** only pictures that we rendered, with made-up documents. The surfaces and the light come from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), under CC0. The text is set in fonts from [Google Fonts](https://fonts.google.com) under the Open Font License.
+- **How well it works:** on SmartDoc, a public set of video frames, it finds 98.0 % of the pages with an overlap above 0.9.
+- **Where it is weak:** on a pile of white sheets it finds 82.9 % of the pages. It may cut off a narrow coloured bar along the edge of a page. It never saw a photograph of a real page in training.
+
+## DocAligner, the alternative
+
+`docaligner()` describes LCNet100 from the open source project [DocAligner](https://github.com/DocsaidLab/DocAligner), under the Apache License 2.0. Install `@syncrea/stillscan-model-docaligner` for it.
+
+<Sample file="docaligner" region="docaligner" />
+
+Choose it if your users mostly scan pages that lie on a pile of similar sheets. It finds all of those in SmartDoc, and 99.9 % of all pages there, but SmartDoc was part of its training. The price is time: in Chromium on a desktop, one run takes 62 ms, against 26 ms with our model.
 
 Its authors name the public data sets they trained it on. They also used pictures of documents "found online", without saying which ones or under what terms. Whether that matters for your use is for you to judge.
 
@@ -35,6 +47,6 @@ The definition is checked when the model is loaded. If the names or shapes do no
 
 ## Speed
 
-The model runs on one thread in a worker. The page stays responsive, but a slow model makes the outline follow late. DocAligner's model takes about 150 ms on the measured Android phone.
+The model runs on one thread in a worker. The page stays responsive, but a slow model makes the outline follow late.
 
 If your model does not return corner heatmaps, replace the whole [detection step](/guide/replace-a-step/) instead.

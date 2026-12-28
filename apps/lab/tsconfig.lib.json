@@ -17,6 +17,9 @@
       "path": "../../packages/model-docaligner/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/model/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/stillscan/tsconfig.lib.json"
     },
     {

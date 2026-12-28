@@ -113,18 +113,11 @@ once with a slightly moving hand, under a lamp and in dim light.
 
 ## Choosing the model
 
-Both pages have a switch between DocAligner, the default, and our own model from
-`training/`. On `/scanner.html` it is above the scanner before the camera starts,
-together with the exposure, and above the results. Changing it reloads the page, so download pages you want
-to keep first. The choice stays in the address (`?model=own`), and every saved
-report names the model.
-
-The file of our own model is not in the repository. Copy
-`training/runs/pilot/full/page-detector-256-fp16.onnx` (made by the full training
-run, see `training/README.md`) to `apps/lab/models/page-detector-256-fp16.onnx`.
-Without it the page says so and uses DocAligner. A running server finds the file
-without a restart. It is downloaded on every visit, while DocAligner comes from
-the browser's cache, so do not compare their loading times.
+Both pages have a switch between our own model, the default, and DocAligner. On
+`/scanner.html` it is above the scanner before the camera starts, together with
+the exposure, and above the results. Changing it reloads the page, so download
+pages you want to keep first. The choice stays in the address
+(`?model=docaligner`), and every saved report names the model.
 
 ## Choosing the resolution
 

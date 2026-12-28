@@ -12,6 +12,9 @@
       "path": "../../packages/stillscan"
     },
     {
+      "path": "../../packages/model"
+    },
+    {
       "path": "../../packages/model-docaligner"
     },
     {

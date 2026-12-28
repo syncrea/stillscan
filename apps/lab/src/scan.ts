@@ -9,8 +9,7 @@ import {
   type ScannerSnapshot,
   type Size,
 } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
-import { MODEL_NAMES, ownModel, setUpModelChoice } from './model-choice';
+import { MODEL_NAMES, modelFor, setUpModelChoice } from './model-choice';
 import {
   copyText,
   describeDevice,
@@ -54,10 +53,7 @@ let resolution: Resolution = '4x3';
 let isAuto = true;
 let shownPageId: string | undefined;
 
-const choice = await setUpModelChoice(
-  element<HTMLSelectElement>('model'),
-  element('model-note'),
-);
+const choice = setUpModelChoice(element<HTMLSelectElement>('model'));
 let log: ScanLog = {
   device: describeDevice(),
   model: MODEL_NAMES[choice],
@@ -261,7 +257,7 @@ const makeScanner = (): Scanner => {
   const { device, model, errors } = log;
   log = { device, model, errors, diagnostics: [], requested: resolution };
   const made = createScanner({
-    model: choice === 'own' ? ownModel() : docaligner(),
+    model: modelFor(choice),
     camera: { idealSize: IDEAL_SIZES[resolution] },
     isAutoCaptureEnabled: isAuto,
     onDiagnostic: addDiagnostic,

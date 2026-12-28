@@ -26,7 +26,7 @@ The internal `@stillscan/*` packages are bundled into `@syncrea/stillscan`, as i
 
 ### D3 The app passes the model
 
-`ModelDefinition` describes a model: URL, input size and channel order, how to decode the output, licence. `docaligner()` returns one, and `docaligner({ url })` points at a copy the app hosts. The SDK contains no weights and names no host.
+`ModelDefinition` describes a model: URL, input size and channel order, how to decode the output, licence. `pageDetector()` returns one, and `pageDetector({ url })` points at a copy the app hosts. The SDK contains no weights and names no host.
 
 Added on 2026-12-28: on the phone the camera was there up to 11 seconds before the model, and nothing said so. Now the snapshot tells how far loading is, and the scanner element loads the model as soon as it can be seen. That downloads about 6 MB before anybody taps Start, so an app can switch it off, and data saving in the browser does. A picture taken too early is not refused: it is taken at once and waits for the model, because the person has the page in front of them now.
 
@@ -100,11 +100,24 @@ A benchmark renders fictional documents, simulates bursts with known motion, run
 
 An LCNet100-style heatmap network with an extra "page present" output, trained with PyTorch on one local GPU. No ImageNet weights, and no fine-tuning, distilling or labelling with DocAligner. Data: our own rendered fictional documents on CC0 surfaces, SmartDoc (CC BY 4.0, with attribution), and photos the owner takes. Photos are split by scene and device, with a set that is only ever used for testing. A pilot run decides whether the approach works before we render at scale.
 
-It replaces DocAligner when it matches it on the photo test set. Then it gets its own package, and apps change one import.
+SmartDoc was only used for testing in the end, and there are no photos of the owner yet.
+
+It was to replace DocAligner once it matches it on the photo test set. The owner switched earlier, see D14.
 
 ### D13 The brand is a still page on a blue desk
 
 A saturated blue desk, white paper, and one orange that only ever marks the page that was found. The mark shows two frames still moving and one page at rest. Fonts and site structure follow exprit, so the projects read as siblings. The mockups are in `mockups/`. All documents shown are fictional.
+
+### D14 Our own model is the default
+
+Decided by the owner on 2026-12-28, after scanning ten pages with it on a phone. It is in a package of its own, `@syncrea/stillscan-model`, and everything we show uses it. DocAligner stays in its package as the alternative.
+
+- **It is faster,** at looking for the page and so until the shutter. The numbers are in `docs/device-lab.md`.
+- **We know what it was trained on:** our own renders, CC0 surfaces and light, and fonts under the OFL. So the weights are under MIT. DocAligner's training data is only partly known.
+- **It worked in the hand.** All ten pages were found and taken automatically, and no corner was corrected.
+- **It is weaker on SmartDoc,** the only real photographs it was measured on: 98.0 % against 99.9 %, and 82.9 % against 100 % for pages on a pile. DocAligner was trained on SmartDoc. The README of the package names this and the other limits.
+
+This is less proof than D12 asked for: there is no comparison on the owner's photos yet. That comparison remains the final check before the release. If our model fails it, apps and docs go back by changing one import.
 
 ## Risks / Trade-offs
 
@@ -112,7 +125,7 @@ A saturated blue desk, white paper, and one orange that only ever marks the page
 - **iOS stays unproven** → WebKit runs in automated tests, but it has no real camera. iOS counts as untested until someone runs the device lab on an iPhone, and the docs say so.
 - **Stacking does not beat the sharpest frame on real phones** → the fallback protects the result, and the default can change to `sharpest` without an API change.
 - **DocAligner's training data has unclear origins** → the weights are in their own package with that stated, and are never the starting point for ours.
-- **From-scratch training is not good enough** → DocAligner stays while we collect more photos.
+- **Our own model fails on photos nobody has tried yet** → the owner's photos are the final check before the release, and DocAligner stays as the alternative.
 - **Bundlers treat model and WASM files differently** → explicit URLs always work. A test builds sample apps with Vite, webpack and Angular.
 
 ## Migration Plan

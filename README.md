@@ -6,11 +6,12 @@ Everything happens on the device.
 
 **Status:** in development. Nothing is published yet.
 
-| Package                               | What it is                                     |
-| ------------------------------------- | ---------------------------------------------- |
-| `@syncrea/stillscan`                  | The SDK: camera, detection, burst, enhancement |
-| `@syncrea/stillscan-ui`               | Themeable web components on top of the SDK     |
-| `@syncrea/stillscan-model-docaligner` | The page detection model used for now          |
+| Package                               | What it is                                        |
+| ------------------------------------- | ------------------------------------------------- |
+| `@syncrea/stillscan`                  | The SDK: camera, detection, burst, enhancement    |
+| `@syncrea/stillscan-ui`               | Themeable web components on top of the SDK        |
+| `@syncrea/stillscan-model`            | The page detection model, trained by this project |
+| `@syncrea/stillscan-model-docaligner` | The alternative: DocAligner's model               |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to work on it.
 

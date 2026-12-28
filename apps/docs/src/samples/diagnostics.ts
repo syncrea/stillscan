@@ -1,9 +1,9 @@
 import { createScanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
 // #region log
 const scanner = createScanner({
-  model: docaligner(),
+  model: pageDetector(),
   onDiagnostic: (diagnostic) => {
     if (diagnostic.type === 'problem') {
       console.warn(diagnostic.step, diagnostic.code, diagnostic.detail);

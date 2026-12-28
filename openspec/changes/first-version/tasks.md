@@ -48,13 +48,16 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 6.2 Steadiness and auto-capture
 - [x] 6.3 Pages: order, replace, remove, release
 
-## 7. Our own model (runs alongside, does not block the release)
+## 7. Our own model (runs alongside; only 7.7 has to be done before the release)
 
 - [x] 7.1 Python project with `uv`, data manifest with sources and licences
 - [x] 7.2 Renderer for fictional documents on CC0 surfaces
 - [x] 7.3 Pilot training and a report: does training from scratch work?
 - [x] 7.4 Photo guide for the owner: what to photograph, how many, how to label
-- [ ] 7.5 Full training and comparison with DocAligner on the photo test set
+- [x] 7.5 Full training and comparison with DocAligner on SmartDoc and simulated scenes
+- [x] 7.6 Package our own model and make it the default, with DocAligner as the alternative (D14)
+- [ ] 7.7 Compare both models on the owner's photos, the final check before the release
+- [ ] 7.8 Scan with our own model on an iPhone and on a slower Android phone; so far it ran on one high-end Android phone
 
 ## 8. Public SDK (after 2 to 6)
 

@@ -1,5 +1,5 @@
 import { createScanner, type Scanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
 declare const scanner: Scanner;
 declare const video: HTMLVideoElement;
@@ -21,14 +21,14 @@ if (started.success) {
 
 // #region minimum
 const lenientScanner = createScanner({
-  model: docaligner(),
+  model: pageDetector(),
   camera: { minShortSide: 720 },
 });
 // #endregion
 
 // #region exposure
 const steadierScanner = createScanner({
-  model: docaligner(),
+  model: pageDetector(),
   camera: { maxExposureTime: 10 },
 });
 // #endregion

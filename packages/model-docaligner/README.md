@@ -2,7 +2,7 @@
 
 Page detection model for [@syncrea/stillscan](https://www.npmjs.com/package/@syncrea/stillscan): LCNet100 from [DocAligner](https://github.com/DocsaidLab/DocAligner).
 
-**Status:** in development, not published yet. It is a stand-in until stillscan has a model of its own.
+**Status:** in development, not published yet. It is the alternative to stillscan's own model, [`@syncrea/stillscan-model`](https://www.npmjs.com/package/@syncrea/stillscan-model).
 
 ## Use
 
@@ -23,6 +23,10 @@ const model = docaligner({ url: '/lcnet100-256-fp16.onnx' });
 ```
 
 The file can also be imported as `@syncrea/stillscan-model-docaligner/lcnet100-256-fp16.onnx`. The model is requested from that address only.
+
+## When to choose it
+
+Take it if your users mostly scan pages that lie on a pile of similar sheets: in the public SmartDoc frames it finds all of those, where stillscan's own model finds 82.9 %. SmartDoc was part of its training, though. For anything else we suggest the own model: it runs 2.4 times as fast in Chromium on a desktop, is more often right about bars along a page's edge in rendered scenes, and its training data is known.
 
 ## Where the weights come from
 
@@ -45,4 +49,4 @@ DocAligner's [documentation](https://docsaid.org/en/docs/docaligner/dataset) nam
 - SmartDoc 2015 (challenge 1), MIDV-500, MIDV-2019, MIDV-2020 and CORD v0
 - pictures of documents and certificates "found online", placed on an indoor data set and on some of the sets above
 
-It does not say which pictures were found online, which indoor data set was used, or under what terms. Whether that affects your use of the weights is for you to judge. stillscan's own model will not be built on them.
+It does not say which pictures were found online, which indoor data set was used, or under what terms. Whether that affects your use of the weights is for you to judge. stillscan's own model is not built on them.

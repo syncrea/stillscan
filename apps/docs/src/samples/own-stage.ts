@@ -7,7 +7,7 @@ declare const findPage: (
 
 // #region detect
 import { createScanner, type DetectStage } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
 const detect: DetectStage = async ({ frame }, { signal }) => {
   const quad = await findPage(frame, signal); // your own code
@@ -17,7 +17,7 @@ const detect: DetectStage = async ({ frame }, { signal }) => {
   };
 };
 
-const scanner = createScanner({ model: docaligner(), stages: { detect } });
+const scanner = createScanner({ model: pageDetector(), stages: { detect } });
 // #endregion
 
 export { scanner };

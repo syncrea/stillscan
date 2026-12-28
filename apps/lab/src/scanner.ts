@@ -5,7 +5,6 @@ import {
   type ScannerSnapshot,
   type Size,
 } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
 import '@syncrea/stillscan-ui';
 import type { ScannedPage } from '@syncrea/stillscan-ui';
 import {
@@ -13,7 +12,7 @@ import {
   exposureOptions,
   setUpExposureChoice,
 } from './exposure-choice';
-import { MODEL_NAMES, ownModel, setUpModelChoice } from './model-choice';
+import { MODEL_NAMES, modelFor, setUpModelChoice } from './model-choice';
 import {
   copyText,
   describeDevice,
@@ -41,10 +40,7 @@ const list = element('pages');
 const saved = element('saved');
 const output = element<HTMLTextAreaElement>('output');
 
-const choice = await setUpModelChoice(
-  element<HTMLSelectElement>('model'),
-  element('model-note'),
-);
+const choice = setUpModelChoice(element<HTMLSelectElement>('model'));
 
 const exposureChoice = setUpExposureChoice(
   element<HTMLSelectElement>('exposure'),
@@ -105,7 +101,7 @@ const showActive = (exposure: string): void => {
 showActive('automatic');
 
 const scanner = createScanner({
-  model: choice === 'own' ? ownModel() : docaligner(),
+  model: modelFor(choice),
   camera: exposureOptions(exposureChoice),
   onDiagnostic: (diagnostic) => {
     if (diagnostic.type === 'exposure') {

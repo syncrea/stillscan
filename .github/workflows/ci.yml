@@ -70,5 +70,5 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium-headless-shell
-      - run: pnpm nx run-many -t build -p stillscan,model-docaligner
+      - run: pnpm nx run-many -t build -p stillscan,model,model-docaligner
       - run: pnpm samples

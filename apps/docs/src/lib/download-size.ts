@@ -26,7 +26,7 @@ export const measureDownloads = async (): Promise<{
 }> => {
   // Servers mostly send the model as it is. It would hardly get smaller.
   const [model, wasm] = await Promise.all([
-    measure(`${MODEL}/lcnet100-256-fp16.onnx`),
+    measure(`${MODEL}/page-detector-256-fp16.onnx`),
     measure(`${SDK}/ort-wasm-simd-threaded.wasm`),
   ]);
   return { model, wasm };

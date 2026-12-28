@@ -121,7 +121,7 @@ const abortCode = ({ reason }: AbortSignal): ErrorCode =>
  *
  * @example
  * ```ts
- * const scanner = createScanner({ model: docaligner() });
+ * const scanner = createScanner({ model: pageDetector() });
  * scanner.subscribe(({ hint, pages }) => draw(hint, pages));
  * await scanner.start(video);
  * ```

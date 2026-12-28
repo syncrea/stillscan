@@ -8,9 +8,9 @@ Headless document scanner SDK for the browser: camera, page detection, burst sta
 
 ```ts
 import { createScanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
-const scanner = createScanner({ model: docaligner() });
+const scanner = createScanner({ model: pageDetector() });
 
 const unsubscribe = scanner.subscribe(({ hint, outline, pages }) => {
   // Draw from the snapshot. It is plain data and the same object until something changes.
@@ -54,16 +54,18 @@ Expected failures are results with a `code`, never exceptions. Every member is d
 | `stages`                 | the built-in ones                   | Replaces `detect`, `score`, `align`, `fuse`, `rectify`, `enhance`                                                             |
 | `onDiagnostic`           | none                                | Timings and problems, for logs                                                                                                |
 
+`@syncrea/stillscan-model` is the model to start with. [`@syncrea/stillscan-model-docaligner`](../model-docaligner/README.md) is the alternative, and says when to choose it.
+
 ## Files your app serves
 
 The SDK requests three files at most and nothing else: the model, the WASM file, and the worker if you pass `workerUrl`. The worker file is started twice, once to find pages and once to make them. The model is loaded once.
 
-| File                                                         | Size    | With gzip |
-| ------------------------------------------------------------ | ------- | --------- |
-| The SDK with its worker, before your bundler minifies it     | 264 KB  | 87 KB     |
-| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`             | 14.8 MB | 3.8 MB    |
-| `@syncrea/stillscan-model-docaligner/lcnet100-256-fp16.onnx` | 2.4 MB  | 2.2 MB    |
-| `@syncrea/stillscan/worker`, only for `workerUrl`            | 163 KB  | 57 KB     |
+| File                                                     | Size    | With gzip |
+| -------------------------------------------------------- | ------- | --------- |
+| The SDK with its worker, before your bundler minifies it | 264 KB  | 87 KB     |
+| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`         | 14.8 MB | 3.8 MB    |
+| `@syncrea/stillscan-model/page-detector-256-fp16.onnx`   | 2.4 MB  | 2.2 MB    |
+| `@syncrea/stillscan/worker`, only for `workerUrl`        | 163 KB  | 57 KB     |
 
 Serve the WASM file compressed: it saves 11 MB per first visit. It has to come from the same version of the SDK, because it belongs to the exact version of the ONNX Runtime inside.
 
@@ -73,7 +75,7 @@ Vite and webpack copy the WASM file and the model on their own. With another bun
 
 ```ts
 createScanner({
-  model: docaligner({ url: '/scanner/lcnet100-256-fp16.onnx' }),
+  model: pageDetector({ url: '/scanner/page-detector-256-fp16.onnx' }),
   wasmUrl: '/scanner/ort-wasm-simd-threaded.wasm',
 });
 ```
@@ -88,7 +90,7 @@ createScanner({
 
 ```ts
 createScanner({
-  model: docaligner(),
+  model: pageDetector(),
   stages: {
     enhance: async ({ frame }, { signal }) => myLook(frame, signal),
   },

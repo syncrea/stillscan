@@ -8,7 +8,7 @@ The page shows the camera and hands over frames. Two workers do everything that 
 
 ## Packages
 
-Three packages are published. The others are internal and bundled into `@syncrea/stillscan`. An arrow means "uses". Lint enforces the directions (`depConstraints` in [`eslint.config.mjs`](../eslint.config.mjs)).
+Four packages are published. The others are internal and bundled into `@syncrea/stillscan`. An arrow means "uses". Lint enforces the directions (`depConstraints` in [`eslint.config.mjs`](../eslint.config.mjs)).
 
 ```mermaid
 flowchart TD
@@ -18,7 +18,8 @@ flowchart TD
   end
   subgraph published [Published]
     ui["ui<br/>@syncrea/stillscan-ui"]
-    model["model-docaligner<br/>@syncrea/stillscan-model-docaligner"]
+    model["model<br/>@syncrea/stillscan-model"]
+    docaligner["model-docaligner<br/>@syncrea/stillscan-model-docaligner"]
     sdk["stillscan<br/>@syncrea/stillscan"]
   end
   subgraph stages [Stages]
@@ -29,9 +30,11 @@ flowchart TD
   end
   docs --> ui
   docs --> model
+  docs --> docaligner
   example --> ui
   ui --> sdk
   model --> sdk
+  docaligner --> sdk
   sdk --> stages
   sdk --> session
   stages --> graphics
@@ -52,7 +55,8 @@ flowchart TD
 | `imaging`          | Straightening, looks and writing files                                                  |
 | `session`          | Hints, automatic capture and pages, as a pure reducer; the store for page pictures      |
 | `stillscan`        | The public SDK, which joins all of these                                                |
-| `model-docaligner` | The page detection model used for now, and its definition                               |
+| `model`            | Our own page detection model, the default, and its definition                           |
+| `model-docaligner` | DocAligner's page detection model, the alternative                                      |
 | `ui`               | Web components on the public SDK only                                                   |
 | `testing`          | Fictional documents and simulated bursts; tests use it, published code never imports it |
 

@@ -53,22 +53,23 @@ const importSample = async (
       )) as unknown as typeof import('@syncrea/stillscan');
       const scanner = createScanner({
         model: {
-          name: 'docaligner-lcnet100',
-          version: '1.1.1',
+          name: 'stillscan-page-detector',
+          version: '0.0.0',
           format: 'onnx',
-          url: `${base}model-docaligner/dist/lcnet100-256-fp16.onnx`,
-          licence: { spdx: 'Apache-2.0' },
+          url: `${base}model/dist/page-detector-256-fp16.onnx`,
+          licence: { spdx: 'MIT' },
           input: {
-            name: 'img',
+            name: 'image',
             width: 256,
             height: 256,
             layout: 'nchw',
-            channelOrder: 'bgr',
+            channelOrder: 'rgb',
             dataType: 'float32',
             resize: 'stretch',
             scale: 1 / 255,
           },
-          output: { type: 'corner-heatmaps', name: 'heatmap', threshold: 0.3 },
+          output: { type: 'corner-heatmaps', name: 'heatmaps', threshold: 0.3 },
+          presence: { name: 'page', threshold: 0.5 },
         },
         ...(workerUrl && { workerUrl }),
       });

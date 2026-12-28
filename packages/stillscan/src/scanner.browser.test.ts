@@ -24,7 +24,7 @@ describe.runIf(canScan)('the scanner with a simulated camera', () => {
 
   beforeAll(async () => {
     model = await loadModel();
-    // Not the invoice: the model takes its dark blue head for a part of the desk.
+    // Not the invoice: a model may take its dark blue head for a part of the desk.
     form = createScene({ document: 'form', tilt: { x: 8, y: 6 } });
     receipt = createScene({ document: 'receipt', seed: 2, surface: 'wood' });
     desk = createScene({ seed: 3, frameCount: 2 });

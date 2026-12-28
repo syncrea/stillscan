@@ -5,6 +5,7 @@ import {
   quadBounds,
   quadIoU,
   quadToPoints,
+  type Point,
   type Quad,
   type Size,
 } from '@stillscan/core';
@@ -23,6 +24,7 @@ import {
   type ScannerDiagnostic,
   type ScannerSnapshot,
 } from '@syncrea/stillscan';
+import { pageDetector } from '@syncrea/stillscan-model';
 import { docaligner } from '@syncrea/stillscan-model-docaligner';
 import {
   captureScene,
@@ -33,6 +35,12 @@ import {
 
 /** Enough to be quick, few enough to leave the computer usable. */
 const RENDERERS = 6;
+
+/** `run.mts` puts the choice into the address. */
+const model =
+  new URLSearchParams(location.search).get('model') === 'docaligner'
+    ? docaligner()
+    : pageDetector();
 
 interface Picture {
   readonly image: ImageData;
@@ -126,7 +134,15 @@ export interface DetectionOutcome {
   readonly iou: number;
   /** Mean distance of the corners, as a share of the page's diagonal. */
   readonly cornerError: number;
+  /** How far the found upper edge lies inside the page, as a share of the page's sides. */
+  readonly topCut: number;
 }
+
+/** How far `found` lies from `from` on the way to `to`, as a share of that way. */
+const shareOfWay = (found: Point, from: Point, to: Point): number => {
+  const [x, y] = [to.x - from.x, to.y - from.y];
+  return ((found.x - from.x) * x + (found.y - from.y) * y) / (x * x + y * y);
+};
 
 const compare = (page: PageInfo, truth: Quad): DetectionOutcome => {
   const corners = quadToPoints(truth);
@@ -138,6 +154,10 @@ const compare = (page: PageInfo, truth: Quad): DetectionOutcome => {
       errors.reduce((sum, v) => sum + v, 0) /
       4 /
       distance(truth.topLeft, truth.bottomRight),
+    topCut:
+      (shareOfWay(page.quad.topLeft, truth.topLeft, truth.bottomLeft) +
+        shareOfWay(page.quad.topRight, truth.topRight, truth.bottomRight)) /
+      2,
   };
 };
 
@@ -145,7 +165,7 @@ let importer: Scanner | undefined;
 
 const importPage = async (file: Blob): Promise<PageInfo> => {
   importer ??= createScanner({
-    model: docaligner(),
+    model,
     enhancement: { preset: 'original' },
   });
   const page = valueOf(await importer.importImage(file));
@@ -160,11 +180,18 @@ const detect = async (
   readonly whole: DetectionOutcome;
   /** In a picture that is cut to the page and 5 % of room, as after a capture. */
   readonly tight?: DetectionOutcome;
+  /** Whether a coloured bar runs along the page's upper edge. */
+  readonly hasBar: boolean;
 }> => {
-  const { image, quad } = await render(detectionScene(seed, hasPage), 0);
+  const scene = detectionScene(seed, hasPage);
+  const hasBar = scene.document === 'letter' || scene.document === 'invoice';
+  const { image, quad } = await render(scene, 0);
   const page = await importPage(await toFile(image));
   if (!quad) {
-    return { whole: { found: page.isDetected, iou: 0, cornerError: 0 } };
+    return {
+      hasBar,
+      whole: { found: page.isDetected, iou: 0, cornerError: 0, topCut: 0 },
+    };
   }
   const { x, y, width, height } = quadBounds(quad);
   const margin = Math.max(width, height) * 0.05;
@@ -178,6 +205,7 @@ const detect = async (
   };
   const tight = await importPage(await toFile(image, cut));
   return {
+    hasBar,
     whole: compare(page, quad),
     tight: compare(
       tight,
@@ -234,7 +262,7 @@ const captureOnce = async (
   let isLoaded = false;
   let measured: CaptureOutcome['measured'] | undefined;
   const scanner = createScanner({
-    model: docaligner(),
+    model,
     isAutoCaptureEnabled: false,
     capture: settings,
     onDiagnostic: (diagnostic) => {
