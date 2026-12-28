@@ -28,21 +28,35 @@ export type StopReason =
   /** Stacking failed, so waiting made no sense. */
   | 'stacking-failed';
 
+/** How a picture is taken. */
 export interface CaptureSettings {
+  /**
+   * Whether frames are merged.
+   * @defaultValue `'stacked'`
+   */
   readonly strategy: CaptureStrategy;
   /**
    * Noise at which a stack is good enough: the standard deviation on blank
-   * paper as a share of the paper's brightness. 0 always uses the full time.
+   * paper as a share of the paper's brightness. 0 goes on until more frames would hardly help, or the time is up.
+   * @defaultValue `0.003`
    */
   readonly noiseTarget: number;
-  /** Milliseconds a capture may wait for more frames after it was asked for. */
+  /**
+   * Milliseconds a capture may wait for more frames after it was asked for.
+   * @defaultValue `2000`
+   */
   readonly timeLimit: number;
-  /** Frames a stack needs at least, counting the reference. */
+  /**
+   * Frames a stack needs at least, counting the reference. With fewer, the
+   * sharpest frame is used.
+   * @defaultValue `3`
+   */
   readonly minStacked: number;
   /**
    * Memory in bytes for the running picture and all frames at hand. A tight
    * limit means fewer frames at hand, never smaller ones. Two frames and the
    * running picture are the least it takes.
+   * @defaultValue `305_000_000`
    */
   readonly memoryLimit: number;
 }
@@ -57,17 +71,23 @@ export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
 
 /** How a picture came about. */
 export type CaptureOrigin =
+  /** Several frames were merged. */
   | {
       readonly strategy: 'stacked';
+      /** Frames in the picture. */
       readonly frameCount: number;
+      /** Why no more frames were waited for. */
       readonly stopReason: StopReason;
       /** Noise that is left, in the unit of `noiseTarget`. */
       readonly noise: number;
     }
+  /** The picture is the best single frame. */
   | {
       readonly strategy: 'sharpest';
       readonly frameCount: 1;
+      /** Why no more frames were waited for. */
       readonly stopReason: StopReason;
+      /** Why there is no stack. */
       readonly reason: FallbackReason;
     };
 

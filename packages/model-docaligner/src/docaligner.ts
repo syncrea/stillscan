@@ -1,5 +1,6 @@
 import type { ModelDefinition } from '@syncrea/stillscan';
 
+/** Where the model is. */
 export interface DocalignerOptions {
   /**
    * Where your app hosts `lcnet100-256-fp16.onnx`, absolute or relative to
