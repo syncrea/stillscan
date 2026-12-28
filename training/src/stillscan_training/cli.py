@@ -17,6 +17,7 @@ def main() -> None:
         ("build", "draw the documents and pack the assets"),
         ("train", "train from random weights"),
         ("export", "write the ONNX files and compare them with the checkpoint"),
+        ("browser-cases", "write pictures and answers for browser/run.mjs"),
         ("report", "score our model and DocAligner on the test sets"),
     ):
         command = commands.add_parser(name, help=text)
@@ -54,6 +55,10 @@ def main() -> None:
         from .export import export
 
         export(arguments.run)
+    elif arguments.command == "browser-cases":
+        from .report import browser_cases
+
+        browser_cases(config, arguments.run)
     else:
         from .report import report
 

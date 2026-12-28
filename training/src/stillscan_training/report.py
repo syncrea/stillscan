@@ -24,6 +24,35 @@ from .train import held_out_scenes
 OURS, THEIRS = (30, 120, 255), (255, 160, 0)  # BGR: orange and blue
 
 
+# The pilot's mix, whatever a run was trained on, so that all runs meet the same scenes. The seeds
+# differ from those of the scenes that are watched during training.
+TEST_SCENE = {"size": 256, "oversample": 1.5, "page_free": 0.15, "cropped": 0.22}
+
+
+def rendered_sets(config: dict, share: float = 1.0) -> dict[str, list[Batch]]:
+    """The rendered test sets, the same for every run. `share` takes the first part of each."""
+    options = config["evaluation"]
+
+    def drawn(seed: int, count: int, **scene: float) -> list[Batch]:
+        return held_out_scenes(
+            {**config, "seed": options["seed"] + seed, "scene": {**TEST_SCENE, **scene}},
+            max(50, int(count * share)),
+        )
+
+    plain = drawn(5000, options["synthetic_scenes"])
+    empty = drawn(6000, options["page_free_scenes"], page_free=1.0)
+    whole = {"page_free": 0, "cropped": 0}
+    return {
+        "synthetic": plain,
+        "page_free": empty,
+        "stacks": drawn(7000, 1000, **whole, stacked=1.0, crossed=0.5),
+        "bands": drawn(8000, 1000, **whole, banded=1.0),
+        "close": drawn(9000, 1000, **whole, close=1.0),
+        "diamonds": drawn(10000, 1000, **whole, diamond=1.0),
+        "frames": drawn(11000, 1000, **whole, framed=1.0),
+    }
+
+
 def report(config: dict, run: Path) -> None:
     baseline = RAW / "docaligner-lcnet100" / Path(DOCALIGNER).name
     predictors: dict[str, Predictor] = {
@@ -33,31 +62,11 @@ def report(config: dict, run: Path) -> None:
         "docaligner_rgb": docaligner_predictor(baseline, bgr=False),
     }
     options = config["evaluation"]
-    # Seeds of their own: not the scenes that were watched during training.
-    # They depend on the evaluation's own seed, so every run is scored on the same scenes.
-    base = {**config["scene"], "stacked": 0, "crossed": 0}
-
-    def drawn(seed: int, count: int, **scene: float) -> list[Batch]:
-        return held_out_scenes(
-            {**config, "seed": options["seed"] + seed, "scene": {**base, **scene}}, count
-        )
-
-    scenes = drawn(5000, options["synthetic_scenes"])
-    empty = drawn(6000, options["page_free_scenes"], page_free=1.0)
-    whole = {"page_free": 0, "cropped": 0}
-    special = {
-        "stacks": drawn(7000, 1000, **whole, stacked=1.0, crossed=0.5),
-        "bands": drawn(8000, 1000, **whole, banded=1.0),
-        "close": drawn(9000, 1000, **whole, close=1.0),
-        "diamonds": drawn(10000, 1000, **whole, diamond=1.0),
-        "frames": drawn(11000, 1000, **whole, framed=1.0),
-    }
-    table: dict[str, dict] = {key: {} for key in ("synthetic", "page_free", *special, "smartdoc")}
+    sets = rendered_sets(config)
+    table: dict[str, dict] = {key: {} for key in (*sets, "smartdoc")}
     for name, predict in predictors.items():
-        table["synthetic"][name] = summarise(evaluate_scenes(predict, scenes))
-        table["page_free"][name] = summarise(evaluate_scenes(predict, empty))
-        for key, set_of_scenes in special.items():
-            table[key][name] = summarise(evaluate_scenes(predict, set_of_scenes))
+        for key, scenes in sets.items():
+            table[key][name] = summarise(evaluate_scenes(predict, scenes))
         shown = {key: rows[name] for key, rows in table.items() if name in rows}
         print(name, json.dumps(shown), flush=True)
     frames = smartdoc_frames(RAW / "smartdoc15-ch1" / "frames", options["smartdoc_every"])
@@ -75,9 +84,9 @@ def report(config: dict, run: Path) -> None:
     pictures = run / "pictures"
     pictures.mkdir(exist_ok=True)
     pair = {"ours": predictors["ours"], "docaligner": predictors["docaligner_bgr"]}
-    draw_scenes(pictures, scenes, empty, pair)
-    for key, set_of_scenes in special.items():
-        draw_scenes(pictures, set_of_scenes, [], pair, key)
+    draw_scenes(pictures, sets["synthetic"], sets["page_free"], pair)
+    for key in list(sets)[2:]:
+        draw_scenes(pictures, sets[key], [], pair, key)
     order = np.argsort([r.iou for r in results["ours"]])
     # One bad frame per video at most, so the picture shows different failures.
     seen, chosen = set(), []
@@ -141,3 +150,32 @@ def _sheet(tiles: list[np.ndarray], columns: int) -> np.ndarray:
     blank = np.zeros_like(tiles[0])
     tiles = tiles + [blank] * (-len(tiles) % columns)
     return np.vstack([np.hstack(tiles[i : i + columns]) for i in range(0, len(tiles), columns)])
+
+
+def browser_cases(config: dict, run: Path) -> None:
+    """Writes test pictures and the Python answers for `browser/run.mjs`."""
+    predict = onnx_predictor(run / "page-detector-256-fp32.onnx")
+    folder = run / "browser"
+    folder.mkdir(exist_ok=True)
+    pictures, answers = [], []
+    for key, scenes in rendered_sets(config, share=0.1).items():
+        batches = scenes[:2]
+        images = np.concatenate([b.image.numpy() for b in batches])
+        truths = np.concatenate([b.corners.numpy() for b in batches])
+        visibles = np.concatenate([b.visible.numpy() for b in batches])
+        rows = zip(images, predict(images), truths, visibles, strict=True)
+        for image, detection, truth, visible in rows:
+            rgb = np.round(image.transpose(1, 2, 0) * 255).astype(np.uint8)
+            pictures.append(np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)]))
+            corners = detection.corners.tolist() if detection.found else None
+            answers.append(
+                {
+                    "set": key,
+                    "page": detection.page,
+                    "corners": corners,
+                    "truth": truth.tolist() if visible.all() else None,
+                }
+            )
+    (folder / "cases.bin").write_bytes(np.stack(pictures).tobytes())
+    (folder / "cases.json").write_text(json.dumps(answers))
+    print(f"{len(answers)} cases in {folder}")
