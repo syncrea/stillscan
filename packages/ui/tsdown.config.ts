@@ -1,7 +1,11 @@
 import { defineConfig } from 'tsdown';
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: {
+    index: 'src/index.ts',
+    elements: 'src/elements.ts',
+    simulated: 'src/simulated/index.ts',
+  },
   format: ['esm'],
   platform: 'browser',
   target: 'es2022',

@@ -106,6 +106,21 @@ importers:
         specifier: 8.3.4
         version: 8.3.4(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1)
 
+  apps/example:
+    dependencies:
+      '@fontsource/geist-sans':
+        specifier: ^5.2.0
+        version: 5.3.0
+      '@fontsource/nunito':
+        specifier: ^5.2.0
+        version: 5.3.1
+      '@syncrea/stillscan':
+        specifier: workspace:*
+        version: link:../../packages/stillscan
+      '@syncrea/stillscan-ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+
   apps/lab:
     dependencies:
       '@stillscan/core':
@@ -244,6 +259,9 @@ importers:
       '@syncrea/stillscan':
         specifier: workspace:*
         version: link:../stillscan
+      axe-core:
+        specifier: ^4.14.1
+        version: 4.14.1
 
 packages:
 
@@ -1249,6 +1267,9 @@ packages:
 
   '@fontsource/geist-sans@5.3.0':
     resolution: {integrity: sha512-AmG7cE1AvE4NHROPaOl1sN+a02cB5xy6pA/ZV76HXqWTCsJTV2SCBc9DTFHfJqnVOODm7HhXIYtUIb75NP5QXQ==}
+
+  '@fontsource/nunito@5.3.1':
+    resolution: {integrity: sha512-3/rJbalkzyF1Hj6lXnS15AJc+B8fLWLmSGtseDLYFKaNyamJXz6fMNUMbvpnkAQShRaLiS+su5t7oap4UpvlIA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2360,6 +2381,10 @@ packages:
     peerDependenciesMeta:
       '@astrojs/markdown-remark':
         optional: true
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
@@ -5481,6 +5506,8 @@ snapshots:
 
   '@fontsource/geist-sans@5.3.0': {}
 
+  '@fontsource/nunito@5.3.1': {}
+
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -6597,6 +6624,8 @@ snapshots:
       - tsx
       - uploadthing
       - yaml
+
+  axe-core@4.14.1: {}
 
   axobject-query@4.1.0: {}
 

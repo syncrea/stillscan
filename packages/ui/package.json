@@ -21,7 +21,10 @@
   },
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/index.js",
+    "./src/index.ts"
+  ],
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -29,6 +32,16 @@
       "@syncrea/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./elements": {
+      "@syncrea/source": "./src/elements.ts",
+      "types": "./dist/elements.d.ts",
+      "default": "./dist/elements.js"
+    },
+    "./simulated": {
+      "@syncrea/source": "./src/simulated/index.ts",
+      "types": "./dist/simulated.d.ts",
+      "default": "./dist/simulated.js"
     },
     "./package.json": "./package.json"
   },
@@ -64,7 +77,8 @@
         "dependsOn": [
           "^build"
         ]
-      }
+      },
+      "test-browser": {}
     }
   },
   "dependencies": {
@@ -74,6 +88,7 @@
     "@syncrea/stillscan": "workspace:*"
   },
   "devDependencies": {
-    "@syncrea/stillscan": "workspace:*"
+    "@syncrea/stillscan": "workspace:*",
+    "axe-core": "^4.14.1"
   }
 }
