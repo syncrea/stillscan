@@ -1,6 +1,6 @@
 # Tasks
 
-Work packages for parallel building. Packages 2 to 7 start once package 1 is merged.
+Work packages for parallel building. Packages 2 to 6 start once package 1 is merged. Package 7 and the brand and shell of package 10 touch nothing the others need, so they start together with package 1.
 
 ## 1. Groundwork (first, alone)
 
@@ -11,6 +11,7 @@ Work packages for parallel building. Packages 2 to 7 start once package 1 is mer
 - [ ] 1.5 Write the fictional documents and the burst simulator that tests and the benchmark share
 - [ ] 1.6 Build the device lab page and serve it over HTTPS on the local network
 - [ ] 1.7 Run the device lab on the Android phone and record the numbers in `docs/`; adjust D4 to D6 if they disagree
+- [ ] 1.8 Create the private GitHub repository and get CI green there
 
 ## 2. Camera
 
@@ -61,11 +62,11 @@ Work packages for parallel building. Packages 2 to 7 start once package 1 is mer
 
 ## 9. UI package (after 8.1; can start on a fake scanner)
 
-- [ ] 9.1 Tokens and message tables
+- [ ] 9.1 Tokens and the `labels` object with English defaults
 - [ ] 9.2 Viewfinder, corner editor, review, pages, and the complete scanner
 - [ ] 9.3 Keyboard, screen reader and reduced motion
 
-## 10. Docs site (brand and shell after 1; content after 8 and 9)
+## 10. Docs site (brand and shell with 1; content after 8 and 9)
 
 - [ ] 10.1 Brand assets: mark, favicon, sharing image
 - [ ] 10.2 Tokens, layout, landing page in light and dark
@@ -76,4 +77,5 @@ Work packages for parallel building. Packages 2 to 7 start once package 1 is mer
 
 - [ ] 11.1 Full checks and a browser test of the whole flow with a fake camera
 - [ ] 11.2 Try the scanner on the Android phone with printed fictional documents
-- [ ] 11.3 Prepare release 0.1.0; publish only after the owner's go-ahead
+- [ ] 11.3 Run the device lab and the same scan test on a borrowed iPhone
+- [ ] 11.4 Prepare release 0.1.0; publish only after the owner's go-ahead

@@ -61,7 +61,7 @@ One hint at a time: `no-page`, `too-dark`, `too-far`, `too-tilted`, `page-cut-of
 
 ### D10 The UI is Lit components on public API only
 
-`<stillscan-scanner>` is the complete flow. The parts (`-viewfinder`, `-corner-editor`, `-review`, `-pages`) can be used alone. Theming has three layers: a few brand tokens, semantic tokens derived from them, and component tokens. `::part` covers the rest. Words come from a message table that apps can replace.
+`<stillscan-scanner>` is the complete flow. The parts (`-viewfinder`, `-corner-editor`, `-review`, `-pages`) can be used alone. Theming has three layers: a few brand tokens, semantic tokens derived from them, and component tokens. `::part` covers the rest. Words come from a typed `labels` object. The package ships English defaults only; an app passes its own object, whole or in part, for any other language.
 
 ### D11 Quality is measured, not judged by eye
 
@@ -92,6 +92,8 @@ Nothing exists yet, so there is nothing to migrate. The first release is 0.1.0, 
 
 ## Open Questions
 
-- Which languages does the UI package ship with? Every word can be replaced either way. I'd ship English and German: both can be checked by people we know, and each further language has to be maintained.
-- When should the GitHub repository be created? I'd create it privately after the groundwork, so CI runs early while nothing unfinished is public. The site can only go live once it is public or the plan allows private Pages.
-- How do we treat iPhones for 0.1.0? I'd borrow one for an hour, because the camera is where iOS differs most and most visibly.
+None left. The owner decided on 2026-12-28:
+
+- The UI package ships English defaults only, with a configurable `labels` object.
+- The GitHub repository is created privately after the groundwork and becomes public with 0.1.0.
+- An iPhone is borrowed for a device lab run and a scan test before 0.1.0.
