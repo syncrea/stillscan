@@ -15,9 +15,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 2. Camera
 
-- [ ] 2.1 Permission, constraints, granted size, minimum and error codes
-- [ ] 2.2 List and switch cameras; handle a camera that ends by itself
-- [ ] 2.3 Live frame source with clear ownership
+- [x] 2.1 Permission, constraints, granted size, minimum and error codes
+- [x] 2.2 List and switch cameras; handle a camera that ends by itself
+- [x] 2.3 Live frame source with clear ownership
 
 ## 3. Detection and model package
 
