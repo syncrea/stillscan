@@ -17,6 +17,7 @@ import type { ScannerState } from '@stillscan/session';
 export type PageFinding =
   /** Nobody has asked for it yet. */
   | { readonly status: 'not-loaded' }
+  /** It is being downloaded and started. */
   | {
       readonly status: 'loading';
       /**
@@ -25,6 +26,7 @@ export type PageFinding =
        */
       readonly progress?: number;
     }
+  /** Pages are found. */
   | { readonly status: 'ready' }
   /** Pictures can still be taken by hand. `preload()` or the next start tries again. */
   | { readonly status: 'failed'; readonly error: ScannerError };

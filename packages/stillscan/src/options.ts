@@ -68,6 +68,7 @@ export interface CaptureLight {
 
 /** How a file got to the phone. */
 export interface DownloadTiming {
+  /** From asking for the file until all of it is there. */
   readonly milliseconds: number;
   /** Size of the file itself. */
   readonly bytes: number;
