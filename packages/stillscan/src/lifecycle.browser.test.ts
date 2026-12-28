@@ -40,6 +40,51 @@ describe.runIf(canScan)('the life of a scanner', () => {
     expect(bench.scanner.snapshot.camera).toBeUndefined();
   });
 
+  it('switches the camera in the middle of a capture, and its light', async () => {
+    bench = setUpScanner(model, form, { camera, isAutoCaptureEnabled: false });
+    const { scanner, video, until } = bench;
+    const constraints: MediaTrackConstraints[] = [];
+    vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(
+      async () => {
+        const stream = await bench.camera.getUserMedia();
+        const [track] = stream.getVideoTracks();
+        const capabilities = track.getCapabilities();
+        vi.spyOn(track, 'getCapabilities').mockReturnValue({
+          ...capabilities,
+          torch: true,
+        } as MediaTrackCapabilities);
+        vi.spyOn(track, 'applyConstraints').mockImplementation(
+          async (constraint = {}) => void constraints.push(constraint),
+        );
+        return stream;
+      },
+    );
+    expect(await scanner.setTorch(true)).toMatchObject({
+      error: { code: 'not-running' },
+    });
+    valueOf(await scanner.start(video));
+    const { id } = valueOf(await scanner.capture());
+    valueOf(await scanner.setTorch(true));
+    expect(JSON.stringify(constraints)).toContain('"torch":true');
+    expect(scanner.snapshot.camera).toMatchObject({
+      hasTorch: true,
+      isTorchOn: true,
+    });
+
+    const interrupted = scanner.capture();
+    valueOf(await scanner.start(video, { deviceId: 'other' }));
+    expect(await interrupted).toMatchObject({ error: { code: 'aborted' } });
+    // The new camera starts dark, and the pages are still there.
+    expect(scanner.snapshot).toMatchObject({
+      status: 'running',
+      camera: { isTorchOn: false },
+      pages: [{ id }],
+    });
+    await until(({ outline }) => outline !== undefined);
+    valueOf(await scanner.capture());
+    expect(scanner.snapshot.pages).toHaveLength(2);
+  }, 60_000);
+
   it('does not capture a page twice, also after a pause', async () => {
     bench = setUpScanner(model, form, { camera });
     const { scanner, video, until } = bench;
