@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from stillscan_training.decode import decode
-from stillscan_training.evaluate import corner_error, judge, polygon_iou
+from stillscan_training.evaluate import corner_error, judge, polygon_iou, top_edge_shift
 from stillscan_training.targets import corner_heatmaps, loss
 from stillscan_training.train import reorient
 
@@ -83,3 +83,11 @@ def test_three_distinct_corners_are_not_a_page():
     maps = corner_heatmaps(CORNERS, ALL, 128, 1.6)[0]
     maps[1] = torch.roll(maps[0], 2, 1)  # next to the first corner, not quite on it
     assert not decode(maps.numpy()).found
+
+
+@pytest.mark.parametrize("start", range(4))
+def test_a_cut_off_top_tenth_is_measured_as_such(start):
+    truth = np.array([[0.2, 0.1], [0.8, 0.1], [0.8, 0.9], [0.2, 0.9]])
+    cut = np.array([[0.2, 0.18], [0.8, 0.18], [0.8, 0.9], [0.2, 0.9]])
+    assert top_edge_shift(np.roll(cut, start, 0), truth) == pytest.approx(0.1, abs=1e-5)
+    assert top_edge_shift(np.roll(truth, start, 0), truth) == pytest.approx(0, abs=1e-5)

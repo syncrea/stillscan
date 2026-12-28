@@ -57,3 +57,30 @@ def test_stacks_and_crossings_change_the_picture_but_not_the_labels():
     drawn = busy.mask[complete].mean((1, 2, 3))
     assert ((labelled[complete] - drawn).abs() / labelled[complete]).median() < 0.04
     assert torch.isfinite(busy.image).all()
+
+
+def test_close_crops_keep_all_corners_in_view_with_a_small_margin():
+    scene = {**SCENE, "page_free": 0, "cropped": 0.5, "close": 1.0}
+    batch = Renderer(tiny_pack(), scene, seed=5).batch(64)
+    assert batch.visible.all(1).float().mean() > 0.9  # curled corners may stick out
+    low, high = batch.corners.amin(1), batch.corners.amax(1)
+    assert low.median() < 0.1 and high.median() > 0.9
+    x, y = batch.corners.unbind(-1)
+    labelled = (x * torch.roll(y, -1, 1) - torch.roll(x, -1, 1) * y).sum(1) / 2
+    assert ((labelled - batch.mask.mean((1, 2, 3))).abs() / labelled).median() < 0.04
+
+
+def test_new_kinds_of_scenes_leave_the_old_ones_untouched():
+    """Reports compare runs on fixed scenes, so a new option at zero must change nothing."""
+    zero = {name: 0 for name in ("stacked", "crossed", "framed", "banded", "close", "diamond")}
+    old = Renderer(tiny_pack(), SCENE, seed=5).batch(16)
+    new = Renderer(tiny_pack(), {**SCENE, **zero}, seed=5).batch(16)
+    assert torch.equal(old.image, new.image)
+
+
+def test_diamonds_stand_on_a_corner():
+    scene = {**SCENE, "page_free": 0, "cropped": 0, "diamond": 1.0}
+    batch = Renderer(tiny_pack(), scene, seed=5).batch(64)
+    top = batch.corners[..., 1].sort(1).values
+    # The upper two corners are far apart in height, unlike those of an upright page.
+    assert (top[:, 1] - top[:, 0]).median() > 0.1

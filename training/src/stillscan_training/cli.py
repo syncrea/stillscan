@@ -17,11 +17,15 @@ def main() -> None:
         ("build", "draw the documents and pack the assets"),
         ("train", "train from random weights"),
         ("export", "write the ONNX files and compare them with the checkpoint"),
+        ("browser-cases", "write pictures and answers for browser/run.mjs"),
+        ("band-report", "is a bar along the top edge taken for the desk? all three runs"),
         ("report", "score our model and DocAligner on the test sets"),
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("--config", type=Path, default=ROOT / "configs" / "pilot.toml")
         command.add_argument("--run", type=Path, default=ROOT / "runs" / "pilot")
+        if name == "train":
+            command.add_argument("--resume", action="store_true", help="go on from the checkpoint")
     photos = commands.add_parser("check-photos", help="check a folder of labelled photos")
     photos.add_argument("folder", type=Path)
     arguments = parser.parse_args()
@@ -47,11 +51,19 @@ def main() -> None:
     elif arguments.command == "train":
         from .train import train
 
-        train(config, arguments.run)
+        train(config, arguments.run, arguments.resume)
     elif arguments.command == "export":
         from .export import export
 
         export(arguments.run)
+    elif arguments.command == "band-report":
+        from .report import band_report
+
+        band_report(config, [ROOT / "runs" / name for name in ("pilot", "follow-up", "full")])
+    elif arguments.command == "browser-cases":
+        from .report import browser_cases
+
+        browser_cases(config, arguments.run)
     else:
         from .report import report
 

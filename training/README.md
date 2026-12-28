@@ -4,7 +4,7 @@ Trains stillscan's own model that finds the four corners of a page. It starts fr
 uses only material we may use: pages this project draws, CC0 surfaces and environments, fonts under the
 Open Font License. This folder is a Python project of its own and not part of the pnpm workspace.
 
-Results: [reports/pilot.md](reports/pilot.md). Taking photos: [docs/photo-guide.md](docs/photo-guide.md).
+Results: [reports/full.md](reports/full.md) and, before it, [reports/pilot.md](reports/pilot.md). Taking photos: [docs/photo-guide.md](docs/photo-guide.md).
 
 ## Running it
 
@@ -19,13 +19,49 @@ uv run stillscan-training train
 uv run stillscan-training export             # ONNX in fp32 and fp16, compared with the checkpoint
 uv run stillscan-training fetch-evaluation   # SmartDoc and DocAligner, for scoring only
 uv run stillscan-training report
+uv run stillscan-training band-report   # needs all three runs
 uv run pytest
 ```
 
-Two runs exist: `configs/pilot.toml` (the default) and `configs/follow-up.toml`, which continues from the
-pilot's weights: pass `--config configs/follow-up.toml --run runs/follow-up`. A config holds every setting, and all random choices derive from its `seed`. The assets, the
+There are three runs. The default is the pilot; for the others pass their config and folder, for example
+`--config configs/full.toml --run runs/full`, to `train`, `export` and `report`:
+
+- `configs/pilot.toml`: from random weights, about an hour.
+- `configs/follow-up.toml`: goes on from the pilot's weights, half an hour.
+- `configs/full.toml`: from random weights with all kinds of scenes, about five hours.
+
+A config holds every setting, and all random choices derive from its `seed`. The assets, the
 documents and the scenes come out the same each time. The trained weights only nearly so, because some GPU
 operations are not deterministic.
+
+### Stopping and resuming
+
+A run can be stopped at any time to free the graphics card. In the `training` folder:
+
+```sh
+# Stop: saves a checkpoint first and is gone after a few seconds.
+pkill -TERM -f "[s]tillscan-training train"
+
+# Go on where it stopped, in the background.
+nohup setsid uv run stillscan-training train --config configs/full.toml --run runs/full --resume >> runs/full.log 2>&1 &
+
+# Watch it.
+tail -f runs/full.log
+```
+
+A checkpoint is also written every 2,000 steps, so a crash or a power cut costs at most a few minutes. The
+scenes in memory are drawn anew after a resume, so a run that was interrupted ends equally well, but not with
+identical weights.
+
+### In a browser
+
+```sh
+uv run stillscan-training browser-cases --run runs/full
+node browser/run.mjs runs/full      # needs `pnpm install` at the root
+```
+
+This runs the exported files with ONNX Runtime Web in headless Chromium, through the SDK's own detection code,
+and compares the corners with Python's. `browser/model-definition.mjs` is the `ModelDefinition` it uses.
 
 ## Sources
 
