@@ -17,6 +17,12 @@ type CaptureDiagnostic = Extract<
  */
 const MAX_WAIT_SHARE = 0.5;
 
+/**
+ * Milliseconds. A worker's clock is late by as long as the message took that
+ * set it: under 1 on a free computer, 6 were seen on a busy one.
+ */
+const CLOCK_ERROR = 100;
+
 describe.runIf(canScan)('frames from before the shutter', () => {
   let model: ModelDefinition;
   let form: Scene;
@@ -99,7 +105,7 @@ describe.runIf(canScan)('frames from before the shutter', () => {
     expect(startsOf('score').length).toBeGreaterThanOrEqual(8);
     expect(startsOf('open')[0]).toBeLessThan(0);
     expect(startsOf('merge').length).toBeGreaterThanOrEqual(2);
-    expect(startsOf('read')[0]).toBeGreaterThanOrEqual(0);
+    expect(startsOf('read')[0]).toBeGreaterThan(-CLOCK_ERROR);
   };
 
   /** Longer than the stack needs here, so that it is finished first. */
