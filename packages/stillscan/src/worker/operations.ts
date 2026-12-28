@@ -1,0 +1,478 @@
+import {
+  fail,
+  frameArea,
+  mapQuad,
+  moveFrame,
+  quadFromSize,
+  quadIoU,
+  succeed,
+  type CaptureOrigin,
+  type CaptureSettings,
+  type Detection,
+  type EnhancementStep,
+  type ErrorCode,
+  type ExportOptions,
+  type Frame,
+  type ModelDefinition,
+  type PageProportions,
+  type Quad,
+  type Result,
+  type Size,
+  type StageContext,
+  type Stages,
+} from '@stillscan/core';
+import { createDetector, type Detector } from '@stillscan/detection/worker';
+import {
+  breathe,
+  createAlignStage,
+  createCollector,
+  createFuseStage,
+  createScoreStage,
+  type Collector,
+} from '@stillscan/fusion';
+import { createGraphicsProvider } from '@stillscan/graphics';
+import {
+  createEnhanceStage,
+  createExporter,
+  createRectifyStage,
+} from '@stillscan/imaging';
+import { connect, type WorkerClient } from '@stillscan/runtime';
+import { createPageSignature, type PageSignature } from '@stillscan/session';
+import type { PictureTimings } from '../options';
+import type { PageOperations } from '../page-operations';
+import {
+  createRemoteStages,
+  type RemoteStages,
+  type StageName,
+} from './remote-stages';
+import { measureBrightness, shrinkFrame, toFrame } from './small-picture';
+
+/** Two outlines that overlap less show different things, or one of them is wrong. */
+const SAME_PAGE_IOU = 0.8;
+
+export interface LiveDetection {
+  readonly detection: Detection;
+  readonly pictureSize: Size;
+  readonly brightness?: number;
+  readonly signature?: PageSignature;
+  readonly milliseconds: number;
+}
+
+/** What it takes to make a page from a picture. */
+interface PageRecipe {
+  readonly steps: readonly EnhancementStep[];
+  readonly focalLength?: number;
+}
+
+/** The two pictures that are made from a source. They belong to the receiver. */
+export interface PageImages {
+  readonly straightened: Frame;
+  readonly image: Frame;
+  readonly proportions: PageProportions;
+  readonly timings: PictureTimings;
+}
+
+/** A finished page with all its pictures, which belong to the receiver. */
+export interface FinishedPicture extends PageImages {
+  readonly source: Frame;
+  /** In the source's pixels. */
+  readonly quad: Quad;
+  readonly isDetected: boolean;
+}
+
+type Answer<T> = Promise<Result<T, ErrorCode>>;
+
+const timed = async <T>(
+  work: () => Promise<T>,
+): Promise<readonly [value: T, milliseconds: number]> => {
+  const start = performance.now();
+  const value = await work();
+  return [value, performance.now() - start];
+};
+
+/** A phone may take the GPU away at any time. The next attempt gets a new context. */
+const withSecondChance = async <T>(work: () => Answer<T>): Answer<T> => {
+  const first = await work();
+  return !first.success && first.error.code === 'graphics-lost'
+    ? work()
+    : first;
+};
+
+const scaleQuad = (quad: Quad, from: Size, to: Size): Quad =>
+  mapQuad(quad, ({ x, y }) => ({
+    x: (x * to.width) / from.width,
+    y: (y * to.height) / from.height,
+  }));
+
+/** Everything the scanner's worker can do. One worker has one set. */
+// The handlers' types are what the page's side is typed with.
+// eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
+export const createOperations = () => {
+  const graphics = createGraphicsProvider();
+  const exportPicture = createExporter(graphics);
+  let detector: Detector | undefined;
+  let page: WorkerClient<PageOperations> | undefined;
+  let remote: RemoteStages | undefined;
+  let stages: Omit<Stages, 'detect'> & Partial<Pick<Stages, 'detect'>> = {
+    score: createScoreStage(),
+    align: createAlignStage(),
+    fuse: createFuseStage(graphics),
+    rectify: createRectifyStage(graphics),
+    enhance: createEnhanceStage(graphics),
+  };
+  let captureSettings: Partial<CaptureSettings> = {};
+
+  /** Frames of the page in view. After it was finished it stays here, so that late frames are dropped. */
+  let collection:
+    | { readonly id: number; readonly collector: Collector; framesSeen: number }
+    | undefined;
+
+  const endCollection = (): void => {
+    collection?.collector.discard();
+    remote?.release();
+  };
+
+  const collectorFor = (id: number): NonNullable<typeof collection> => {
+    if (collection?.id !== id) {
+      endCollection();
+      const created = {
+        id,
+        framesSeen: 0,
+        collector: createCollector({
+          stages,
+          settings: captureSettings,
+          onState: ({ progress }) =>
+            void page?.call('progress', { collectionId: id, progress }),
+          onProblem: (problem) => void page?.call('problem', problem),
+        }),
+      };
+      collection = created;
+      return created;
+    }
+    return collection;
+  };
+
+  /** Finds the page with the model, on a small copy, or with the app's own stage, on the frame itself. */
+  const look = async (
+    frame: Frame,
+    context: StageContext,
+  ): Answer<Omit<LiveDetection, 'milliseconds' | 'pictureSize'>> => {
+    const small = shrinkFrame(frame);
+    if (!small) {
+      return fail('detection-failed', 'no 2D canvas');
+    }
+    let found: Result<Detection, ErrorCode>;
+    if (stages.detect) {
+      found = await stages.detect({ frame }, context);
+    } else if (detector) {
+      found = await detector.detect({ frame: toFrame(small) }, context);
+      if (found.success && found.value.found) {
+        const { quad, confidence } = found.value;
+        found = succeed({
+          found: true,
+          confidence,
+          quad: scaleQuad(quad, small, frame),
+        });
+      }
+    } else {
+      return fail('detection-failed', 'no model is loaded');
+    }
+    if (!found.success) {
+      return found;
+    }
+    const detection = found.value;
+    if (!detection.found) {
+      return succeed({ detection });
+    }
+    const quad = scaleQuad(detection.quad, frame, small);
+    const brightness = measureBrightness(small, quad);
+    const signature = createPageSignature(small, quad);
+    return succeed({
+      detection,
+      ...(brightness !== undefined && { brightness }),
+      ...(signature && { signature }),
+    });
+  };
+
+  const enhance = (
+    frame: Frame,
+    steps: readonly EnhancementStep[],
+    frameCount: number,
+    context: StageContext,
+  ): Answer<Frame> =>
+    withSecondChance(() =>
+      stages.enhance({ frame, steps, frameCount }, context),
+    );
+
+  /** Straightens and enhances a borrowed source. */
+  const makePage = async (
+    source: Frame,
+    quad: Quad,
+    proportions: PageProportions | undefined,
+    { steps, focalLength }: PageRecipe,
+    frameCount: number,
+    context: StageContext,
+  ): Answer<PageImages> => {
+    const [rectified, rectifyTime] = await timed(() =>
+      withSecondChance(() =>
+        stages.rectify(
+          {
+            frame: source,
+            quad,
+            ...(proportions && { proportions }),
+            ...(focalLength !== undefined && { focalLength }),
+          },
+          context,
+        ),
+      ),
+    );
+    if (!rectified.success) {
+      return rectified;
+    }
+    const straightened = rectified.value.frame;
+    // Detection and new frames may go first.
+    await breathe();
+    const [image, enhanceTime] = await timed(() =>
+      enhance(straightened, steps, frameCount, context),
+    );
+    if (!image.success) {
+      straightened.close();
+      return image;
+    }
+    return succeed({
+      straightened,
+      image: image.value,
+      proportions: rectified.value.proportions,
+      timings: { rectify: rectifyTime, enhance: enhanceTime },
+    });
+  };
+
+  /**
+   * Turns a picture into a page. The page is looked for in this very picture,
+   * because the hand moved since the last look at the live one.
+   *
+   * @param source - Taken over: it is in the result, or closed.
+   * @param expected - Where the page was last seen, in the source's pixels.
+   */
+  const finishPicture = async (
+    source: Frame,
+    expected: Quad | undefined,
+    recipe: PageRecipe,
+    frameCount: number,
+    context: StageContext,
+  ): Answer<FinishedPicture> => {
+    try {
+      const canDetect = stages.detect !== undefined || detector !== undefined;
+      const [found, detect] = await timed(async () =>
+        canDetect ? await look(source, context) : undefined,
+      );
+      await breathe();
+      const seen =
+        found?.success && found.value.detection.found
+          ? found.value.detection.quad
+          : undefined;
+      const quad =
+        seen && (!expected || quadIoU(seen, expected) >= SAME_PAGE_IOU)
+          ? seen
+          : expected;
+      const made = await makePage(
+        source,
+        quad ?? quadFromSize(source),
+        // The whole picture keeps its shape: there is no page to measure.
+        quad
+          ? undefined
+          : { aspectRatio: source.width / source.height, format: 'custom' },
+        recipe,
+        frameCount,
+        context,
+      );
+      if (!made.success) {
+        source.close();
+        return made;
+      }
+      return succeed({
+        ...made.value,
+        source,
+        quad: quad ?? quadFromSize(source),
+        isDetected: quad !== undefined,
+        timings: { ...(found && { detect }), ...made.value.timings },
+      });
+    } catch (error) {
+      source.close();
+      throw error;
+    }
+  };
+
+  return {
+    /** Has to be the first call. */
+    connect: async ({
+      port,
+      replaced,
+      capture,
+    }: {
+      readonly port: MessagePort;
+      readonly replaced: readonly StageName[];
+      readonly capture: Partial<CaptureSettings>;
+    }): Answer<undefined> => {
+      const { client } = connect<PageOperations>(port, () => port.close());
+      port.start();
+      page = client;
+      remote = createRemoteStages(client, replaced);
+      stages = { ...stages, ...remote.stages };
+      captureSettings = capture;
+      return succeed(undefined);
+    },
+
+    load: async (
+      options: { readonly model: ModelDefinition; readonly wasmUrl: string },
+      { signal }: StageContext,
+    ): Answer<{ readonly milliseconds: number }> => {
+      const [loaded, milliseconds] = await timed(() =>
+        createDetector({ ...options, signal }),
+      );
+      if (!loaded.success) {
+        return loaded;
+      }
+      await detector?.dispose();
+      detector = loaded.value;
+      return succeed({ milliseconds });
+    },
+
+    /** Looks at a live frame. */
+    detect: async (
+      { frame }: { readonly frame: Frame },
+      context: StageContext,
+    ): Answer<LiveDetection> => {
+      const { width, height } = frame;
+      const [seen, milliseconds] = await timed(() => look(frame, context));
+      return seen.success
+        ? succeed({
+            ...seen.value,
+            pictureSize: { width, height },
+            milliseconds,
+          })
+        : seen;
+    },
+
+    /** Gives a live frame to a collection, which starts with its first frame. Answers when the frame was looked at. */
+    collect: async ({
+      collectionId,
+      frame,
+      quad,
+    }: {
+      readonly collectionId: number;
+      readonly frame: Frame;
+      readonly quad?: Quad;
+    }): Answer<undefined> => {
+      const target = collectorFor(collectionId);
+      target.framesSeen++;
+      await target.collector.offer(moveFrame(frame), quad);
+      return succeed(undefined);
+    },
+
+    discard: async (input: Record<string, never>): Answer<undefined> => {
+      void input;
+      endCollection();
+      return succeed(undefined);
+    },
+
+    /** Finishes a collection, which goes on taking frames until it is good enough, and makes the page. */
+    capture: async (
+      input: PageRecipe & {
+        readonly collectionId: number;
+        /** Where the page was last seen, in the full picture's pixels. */
+        readonly quad?: Quad;
+      },
+      context: StageContext,
+    ): Answer<
+      FinishedPicture & {
+        readonly origin: CaptureOrigin;
+        readonly framesSeen: number;
+        readonly collectTime: number;
+      }
+    > => {
+      const target = collectorFor(input.collectionId);
+      const [captured, collectTime] = await timed(() =>
+        target.collector.finish(context),
+      );
+      remote?.release();
+      if (!captured.success) {
+        return captured;
+      }
+      const { frame, origin } = captured.value;
+      const { x: left, y: top } = frameArea(frame);
+      const finished = await finishPicture(
+        frame,
+        input.quad &&
+          mapQuad(input.quad, ({ x, y }) => ({ x: x - left, y: y - top })),
+        input,
+        origin.frameCount,
+        context,
+      );
+      return finished.success
+        ? succeed({
+            ...finished.value,
+            origin,
+            framesSeen: target.framesSeen,
+            collectTime,
+          })
+        : finished;
+    },
+
+    /** Makes a page from a photo. */
+    importPicture: async (
+      { frame, ...recipe }: PageRecipe & { readonly frame: Frame },
+      context: StageContext,
+    ): Answer<FinishedPicture> =>
+      finishPicture(moveFrame(frame), undefined, recipe, 1, context),
+
+    /** Makes the page again with other corners. */
+    straighten: async (
+      {
+        frame,
+        quad,
+        frameCount,
+        ...recipe
+      }: PageRecipe & {
+        readonly frame: Frame;
+        readonly quad: Quad;
+        readonly frameCount: number;
+      },
+      context: StageContext,
+    ): Answer<PageImages> =>
+      makePage(frame, quad, undefined, recipe, frameCount, context),
+
+    /** Makes another look from the straightened page. */
+    enhance: async (
+      {
+        frame,
+        steps,
+        frameCount,
+      }: {
+        readonly frame: Frame;
+        readonly steps: readonly EnhancementStep[];
+        readonly frameCount: number;
+      },
+      context: StageContext,
+    ): Answer<{ readonly image: Frame; readonly milliseconds: number }> => {
+      const [image, milliseconds] = await timed(() =>
+        enhance(frame, steps, frameCount, context),
+      );
+      return image.success
+        ? succeed({ image: image.value, milliseconds })
+        : image;
+    },
+
+    /** Writes a picture to a file. */
+    write: (
+      {
+        frame,
+        options,
+      }: { readonly frame: Frame; readonly options: ExportOptions },
+      context: StageContext,
+    ): Answer<Blob> =>
+      withSecondChance(() => exportPicture(frame, options, context)),
+  };
+};
+
+export type ScannerOperations = ReturnType<typeof createOperations>;

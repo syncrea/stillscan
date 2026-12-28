@@ -1,0 +1,109 @@
+import type {
+  CaptureOrigin,
+  CaptureSettings,
+  Enhancement,
+  ErrorCode,
+  ModelDefinition,
+  Size,
+  Stages,
+} from '@stillscan/core';
+import type { SessionSettingsOverrides } from '@stillscan/session';
+
+/** What the camera is asked for and what is accepted. */
+export interface CameraSettings {
+  /**
+   * Size to ask for, as the sensor lies: width is the long side, also on an
+   * upright phone. The camera grants the closest it has. 4096 x 3072 by default.
+   */
+  readonly idealSize?: Size;
+  /** Starting fails with `resolution-too-low` below this. 1080 by default. */
+  readonly minShortSide?: number;
+}
+
+/** Something worth knowing for a developer's log. Times are in milliseconds. */
+export type ScannerDiagnostic =
+  /** The model and the ONNX Runtime are loaded and warm. */
+  | { readonly type: 'model-loaded'; readonly milliseconds: number }
+  | {
+      readonly type: 'detection';
+      readonly found: boolean;
+      /** In the worker. */
+      readonly milliseconds: number;
+      /** From handing over the frame to having the result, with all waiting. */
+      readonly roundTrip: number;
+    }
+  | {
+      readonly type: 'capture';
+      readonly trigger: 'auto' | 'manual';
+      readonly origin: CaptureOrigin;
+      /** Frames that were looked at, used or not. */
+      readonly framesSeen: number;
+      /** From the shutter to the finished page. */
+      readonly total: number;
+      readonly steps: PictureTimings & {
+        /** Waiting for frames and reading the stack. */
+        readonly collect: number;
+      };
+    }
+  | {
+      readonly type: 'import' | 'corners' | 'enhancement';
+      readonly total: number;
+      readonly steps: PictureTimings;
+    }
+  | {
+      readonly type: 'export';
+      readonly total: number;
+      readonly byteSize: number;
+    }
+  /** Memory the pages take, after the pages that are not in use were packed. */
+  | { readonly type: 'memory'; readonly pageBytes: number }
+  /** Something failed and the scanner found a way around it, or returned the code elsewhere. */
+  | {
+      readonly type: 'problem';
+      readonly step: string;
+      readonly code?: ErrorCode;
+      readonly detail?: string;
+    };
+
+/** How long each step of a page image took in the worker. A step that did not run is missing. */
+export interface PictureTimings {
+  /** Finding the page in the final picture. */
+  readonly detect?: number;
+  readonly rectify?: number;
+  readonly enhance?: number;
+}
+
+export interface ScannerOptions {
+  /** The page detection model, for example `docaligner()` of `@syncrea/stillscan-model-docaligner`. */
+  readonly model: ModelDefinition;
+  /**
+   * Where the ONNX Runtime's WASM file is, absolute or relative to the page.
+   * By default next to the SDK's own file, which most bundlers take care of.
+   * It has to be the file that comes with this version of the SDK.
+   */
+  readonly wasmUrl?: string | URL;
+  /**
+   * Where the app hosts `@syncrea/stillscan/worker`. Only needed when a
+   * content security policy forbids `blob:` workers.
+   */
+  readonly workerUrl?: string | URL;
+  readonly camera?: CameraSettings;
+  /** How a picture is taken: stacking, noise target, time limit, memory. */
+  readonly capture?: Partial<CaptureSettings>;
+  /** When hints show and when a capture starts by itself. */
+  readonly session?: SessionSettingsOverrides;
+  /** The look of new pages. `colour` by default. */
+  readonly enhancement?: Enhancement;
+  /** Whether a steady page is captured by itself. `true` by default. */
+  readonly isAutoCaptureEnabled?: boolean;
+  /**
+   * Replaces steps of the pipeline. The built-in steps run in the worker, but
+   * a function cannot be sent there, so a replacement runs on the page: it
+   * blocks the page while it computes, and it gets copies of the frames (up
+   * to 50 MB each at the largest camera size). `detect` is cheap to replace,
+   * because a camera frame is copied without its pixels.
+   */
+  readonly stages?: Partial<Stages>;
+  /** Gets timings and problems. It is for logs and measurements; nothing depends on it. */
+  readonly onDiagnostic?: (diagnostic: ScannerDiagnostic) => void;
+}

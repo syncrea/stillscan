@@ -1,0 +1,879 @@
+import {
+  createCamera,
+  type Camera,
+  type CameraInfo,
+  type StartFailureCode,
+} from '@stillscan/camera';
+import {
+  DEFAULT_ENHANCEMENT_PRESET,
+  fail,
+  succeed,
+  validateQuad,
+  type Enhancement,
+  type ErrorCode,
+  type ExportOptions,
+  type PageInfo,
+  type Result,
+  type ScannerError,
+} from '@stillscan/core';
+import { enhancementSteps } from '@stillscan/imaging';
+import {
+  createPageStore,
+  createSessionSettings,
+  createSessionState,
+  findPage,
+  reduceSession,
+  type SessionEffect,
+  type SessionEvent,
+  type ScannerState,
+  type SessionState,
+} from '@stillscan/session';
+import { createLens, type Lens } from './lens';
+import { createLive } from './live';
+import type { ScannerDiagnostic, ScannerOptions } from './options';
+import { createOutline } from './outline';
+import { createPictureCodec, openPicture } from './picture-file';
+import type {
+  CaptureOptions,
+  RunningCamera,
+  Scanner,
+  ScannerSnapshot,
+} from './scanner';
+import { createWorkerLink } from './worker-link';
+import type { FinishedPicture } from './worker/operations';
+
+/** What has to be remembered about a page to make its image again. */
+interface PageRecord {
+  readonly frameCount: number;
+  readonly focalLength?: number;
+}
+
+/** A capture that is going on. */
+interface RunningCapture {
+  readonly controller: AbortController;
+  readonly promise: Promise<Result<PageInfo>>;
+  replacePageId?: string;
+}
+
+/** Milliseconds after the start when the light is looked for again. Chrome on Android learns of it late. */
+const LATE_TORCH = [500, 2000] as const;
+
+/** Why something was aborted, as the signal's reason. */
+const abortCode = ({ reason }: AbortSignal): ErrorCode =>
+  reason === 'camera-ended' ? 'camera-ended' : 'aborted';
+
+/**
+ * Makes a scanner. Nothing is loaded and nobody is asked for the camera
+ * before `start` or `importImage`.
+ *
+ * @example
+ * ```ts
+ * const scanner = createScanner({ model: docaligner() });
+ * scanner.subscribe(({ hint, pages }) => draw(hint, pages));
+ * await scanner.start(video);
+ * ```
+ */
+export const createScanner = ({
+  model,
+  wasmUrl,
+  workerUrl,
+  camera: cameraSettings,
+  capture: captureSettings = {},
+  session: sessionOverrides,
+  enhancement: defaultEnhancement = { preset: DEFAULT_ENHANCEMENT_PRESET },
+  isAutoCaptureEnabled = true,
+  stages = {},
+  onDiagnostic,
+}: ScannerOptions): Scanner => {
+  const settings = createSessionSettings(sessionOverrides);
+  const listeners = new Set<(snapshot: ScannerSnapshot) => void>();
+  let session: SessionState = createSessionState({ isAutoCaptureEnabled });
+  /** What subscribers see besides the session. */
+  let extras: Omit<ScannerSnapshot, keyof ScannerState | 'lastFailure'> = {
+    pictureProgress: 0,
+    isPaused: false,
+    isImporting: false,
+  };
+  /** The details of the session's last error. */
+  let lastFailure: ScannerError | undefined;
+  let snapshot: ScannerSnapshot = { ...session.scanner, ...extras };
+  let isDisposed = false;
+
+  let camera: Camera | undefined;
+  let cameraVideo: HTMLVideoElement | undefined;
+  /** Tells the newest start from earlier ones that are still on their way. */
+  let startCount = 0;
+  let lens: Lens = createLens();
+  let running: RunningCapture | undefined;
+  let nextReplacePageId: string | undefined;
+  /** The next observation is the first one after a pause. */
+  let isAfterPause = false;
+  /** The page of the last capture, as long as the camera may still show it. */
+  let lastCapturedId: string | undefined;
+
+  const records = new Map<string, PageRecord>();
+  let pageCount = 0;
+  let importCount = 0;
+  /** The last piece of work on each page. They run one after the other, each on what the one before left. */
+  const turns = new Map<string, Promise<unknown>>();
+
+  const tell = (diagnostic: ScannerDiagnostic): void =>
+    onDiagnostic?.(diagnostic);
+  const reportProblem = (
+    step: string,
+    code?: ErrorCode,
+    detail?: string,
+  ): void =>
+    tell({
+      type: 'problem',
+      step,
+      ...(code && { code }),
+      ...(detail !== undefined && { detail }),
+    });
+
+  const publish = (): void => {
+    const { scanner } = session;
+    const { lastError } = scanner;
+    if (lastError === undefined) {
+      lastFailure = undefined;
+    } else if (lastFailure?.code !== lastError) {
+      lastFailure = { code: lastError } as ScannerError;
+    }
+    const next: ScannerSnapshot = {
+      ...scanner,
+      ...extras,
+      ...(lastFailure && { lastFailure }),
+    };
+    const keys = Object.keys({
+      ...next,
+      ...snapshot,
+    }) as (keyof ScannerSnapshot)[];
+    if (
+      isDisposed ||
+      keys.every((key) => Object.is(next[key], snapshot[key]))
+    ) {
+      return;
+    }
+    snapshot = next;
+    listeners.forEach((listener) => {
+      try {
+        listener(snapshot);
+      } catch (error) {
+        // A bug of the app. It shows up in the console, but must not stop the scanner.
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
+    });
+  };
+
+  const setExtras = (changes: Partial<typeof extras>): void => {
+    extras = { ...extras, ...changes };
+    publish();
+  };
+
+  /** Reports a failure that does not stop the camera. */
+  const dispatchFailure = (error: ScannerError): void => {
+    lastFailure = error;
+    dispatch({ type: 'failed', error: error.code });
+  };
+
+  const link = createWorkerLink({
+    model,
+    ...(wasmUrl !== undefined && { wasmUrl }),
+    ...(workerUrl !== undefined && { workerUrl }),
+    capture: captureSettings,
+    stages,
+    onProgress: ({ collectionId, progress }) =>
+      live.takeProgress(collectionId, progress),
+    onProblem: ({ step, detail }) => reportProblem(step, undefined, detail),
+    onModelLoaded: (milliseconds) =>
+      tell({ type: 'model-loaded', milliseconds }),
+    onBroken: (detail) => {
+      reportProblem('worker', 'worker-failed', detail);
+      if (isDisposed) {
+        return;
+      }
+      live.setDetecting(false);
+      // The frames that were collected went down with the worker.
+      if (!running) {
+        live.reset();
+      }
+      dispatchFailure({
+        code: 'worker-failed',
+        ...(detail !== undefined && { detail }),
+      });
+      if (camera?.isRunning) {
+        void prepareDetection();
+      }
+    },
+  });
+  const store = createPageStore({ codec: createPictureCodec(link) });
+
+  const outline = createOutline({
+    onChange: (next) =>
+      dispatch({ type: 'outline-changed', ...(next && { outline: next }) }),
+  });
+
+  const live = createLive({
+    link,
+    settings,
+    session: () => session,
+    onDetection: (observation, { milliseconds }, roundTrip) => {
+      if (extras.isPaused) {
+        return;
+      }
+      if (isAfterPause) {
+        isAfterPause = false;
+        dispatch({ type: 'resumed', time: observation.time });
+      }
+      refreshCamera();
+      const { detection, pictureSize } = observation;
+      if (detection.found) {
+        lens.add(detection.quad, pictureSize);
+      }
+      outline.update(detection, pictureSize);
+      tell({
+        type: 'detection',
+        found: detection.found,
+        milliseconds,
+        roundTrip,
+      });
+      dispatch({ type: 'observed', ...observation });
+      live.follow();
+    },
+    onFailure: (code, detail) => {
+      reportProblem('detection', code, detail);
+      // A broken worker is reported once, by the link.
+      if (code !== 'worker-failed' && code !== 'aborted') {
+        dispatchFailure({
+          code,
+          ...(detail !== undefined && { detail }),
+        } as ScannerError);
+      }
+    },
+    onProgress: (pictureProgress) => setExtras({ pictureProgress }),
+  });
+
+  /** Moves the session on, does what follows from it, and tells the subscribers. */
+  function dispatch(event: SessionEvent): void {
+    if (isDisposed) {
+      return;
+    }
+    const { state, effects } = reduceSession(session, event, settings);
+    session = state;
+    effects.forEach(perform);
+    publish();
+  }
+
+  function perform(effect: SessionEffect): void {
+    if (effect.type === 'release-pages') {
+      store.release(effect.ids);
+      effect.ids.forEach((id) => {
+        records.delete(id);
+        turns.delete(id);
+      });
+      if (
+        extras.retakePageId !== undefined &&
+        effect.ids.includes(extras.retakePageId)
+      ) {
+        extras = { ...extras, retakePageId: undefined };
+      }
+      return;
+    }
+    const controller = new AbortController();
+    const replacePageId = nextReplacePageId ?? extras.retakePageId;
+    const capture: RunningCapture = {
+      controller,
+      // Starts in a later task, when `running` is set and the subscribers know.
+      promise: Promise.resolve().then(() => takePicture(effect, capture)),
+      ...(replacePageId !== undefined && { replacePageId }),
+    };
+    nextReplacePageId = undefined;
+    running = capture;
+  }
+
+  const prepareDetection = async (): Promise<void> => {
+    const loaded = await link.loadDetector();
+    if (loaded.success) {
+      live.setDetecting(true);
+    } else if (loaded.error.code !== 'aborted') {
+      const { code, detail } = loaded.error;
+      reportProblem('model', code, detail);
+      dispatchFailure(loaded.error);
+    }
+  };
+
+  /** Puts a finished picture into the store and the page list. */
+  const addPage = (
+    picture: FinishedPicture,
+    source: PageInfo['source'],
+    record: PageRecord,
+    replacePageId: string | undefined,
+  ): Result<PageInfo> => {
+    pageCount++;
+    const id = `page-${pageCount}`;
+    const { width, height } = picture.image;
+    const page: PageInfo = {
+      id,
+      source,
+      isDetected: picture.isDetected,
+      quad: picture.quad,
+      sourceSize: {
+        width: picture.source.width,
+        height: picture.source.height,
+      },
+      proportions: picture.proportions,
+      size: { width, height },
+      enhancement: defaultEnhancement,
+    };
+    records.set(id, record);
+    store.put(id, {
+      source: picture.source,
+      straightened: picture.straightened,
+      image: picture.image,
+    });
+    dispatch(
+      replacePageId === undefined
+        ? { type: 'page-added', page }
+        : { type: 'page-replaced', id: replacePageId, page },
+    );
+    // The page to replace may have been removed in the meantime.
+    return findPage(session.scanner.pages, id);
+  };
+
+  const compact = async (): Promise<void> => {
+    const compacted = await store.compact();
+    if (!isDisposed) {
+      if (!compacted.success) {
+        const { code, detail } = compacted.error;
+        reportProblem('compact', code, detail);
+      }
+      tell({ type: 'memory', pageBytes: store.byteSize() });
+    }
+  };
+
+  /** An exception is a bug, but it must not leave the scanner capturing forever. */
+  const guard = async <T>(
+    code: ErrorCode,
+    work: () => Promise<Result<T>>,
+  ): Promise<Result<T>> => {
+    try {
+      return await work();
+    } catch (error) {
+      const detail =
+        error instanceof Error ? (error.stack ?? error.message) : String(error);
+      return { success: false, error: { code, detail } } as Result<T>;
+    }
+  };
+
+  const takePicture = async (
+    {
+      captureId,
+      quad,
+      trigger,
+    }: Extract<SessionEffect, { readonly type: 'capture' }>,
+    capture: RunningCapture,
+  ): Promise<Result<PageInfo>> => {
+    const { signal } = capture.controller;
+    const start = performance.now();
+    const size = camera?.size;
+    const focalLength = size && lens.focalLength(size);
+    const optional = focalLength !== undefined && { focalLength };
+
+    const work = async (): Promise<Result<PageInfo>> => {
+      if (signal.aborted) {
+        return fail('aborted');
+      }
+      const collectionId = live.beginCapture(quad);
+      const taken = await link.call(
+        'capture',
+        {
+          collectionId,
+          steps: enhancementSteps(defaultEnhancement),
+          ...(quad && { quad }),
+          ...optional,
+        },
+        { signal },
+      );
+      if (!taken.success) {
+        return taken;
+      }
+      const { origin, framesSeen, collectTime, ...picture } = taken.value;
+      const added = addPage(
+        picture,
+        { type: 'camera', capture: origin },
+        { frameCount: origin.frameCount, ...optional },
+        capture.replacePageId,
+      );
+      if (added.success) {
+        lastCapturedId = added.value.id;
+        setExtras({ retakePageId: undefined });
+      }
+      tell({
+        type: 'capture',
+        trigger,
+        origin,
+        framesSeen,
+        total: performance.now() - start,
+        steps: { collect: collectTime, ...picture.timings },
+      });
+      return added;
+    };
+
+    let result = await guard('capture-failed', work);
+    if (!result.success && signal.aborted) {
+      result = {
+        success: false,
+        error: { code: abortCode(signal) },
+      } as Result<PageInfo>;
+    }
+    if (running === capture) {
+      running = undefined;
+      live.endCapture();
+      if (!result.success) {
+        lastFailure = result.error;
+      }
+    }
+    if (!result.success) {
+      reportProblem('capture', result.error.code, result.error.detail);
+    }
+    dispatch({
+      type: 'capture-ended',
+      captureId,
+      ...(!result.success && { error: result.error.code }),
+    });
+    if (result.success) {
+      void compact();
+    }
+    return result;
+  };
+
+  /** Ends everything that needs the camera. The worker and the pages stay. */
+  const endLive = (reason: 'aborted' | 'camera-ended'): void => {
+    running?.controller.abort(reason);
+    running = undefined;
+    live.setPaused(false);
+    live.reset();
+    outline.clear();
+    isAfterPause = false;
+    setExtras({ isPaused: false, camera: undefined });
+  };
+
+  /** Brings what subscribers know about the camera up to date. */
+  function refreshCamera(changes: Partial<RunningCamera> = {}): void {
+    const known = extras.camera;
+    if (!known || !camera?.isRunning) {
+      return;
+    }
+    const next = { ...known, hasTorch: camera.hasTorch(), ...changes };
+    if (
+      (Object.keys(next) as (keyof RunningCamera)[]).some(
+        (key) => next[key] !== known[key],
+      )
+    ) {
+      setExtras({ camera: next });
+    }
+  }
+
+  /** One camera per video element; it stays when only the device changes. */
+  const cameraFor = (video: HTMLVideoElement): Camera => {
+    if (camera && cameraVideo === video) {
+      return camera;
+    }
+    camera?.stop();
+    const created = createCamera({
+      video,
+      ...cameraSettings,
+      onEnded: () => {
+        endLive('camera-ended');
+        dispatch({ type: 'stopped', error: 'camera-ended' });
+      },
+      onSizeChange: (size) => {
+        // Frames of an upright and of a turned phone do not fit together.
+        if (!running) {
+          live.reset();
+        }
+        outline.clear();
+        refreshCamera({ size });
+      },
+    });
+    created.watch({ onFrame: live.onFrame, isReady: live.isReady });
+    camera = created;
+    cameraVideo = video;
+    return created;
+  };
+
+  const start: Scanner['start'] = async (video, { deviceId } = {}) => {
+    if (isDisposed) {
+      return fail('aborted', 'the scanner was disposed');
+    }
+    startCount++;
+    const thisStart = startCount;
+    endLive('aborted');
+    lens = createLens();
+    lastCapturedId = undefined;
+    link.forgetFailures();
+    dispatch({ type: 'start-requested' });
+    // Side by side, so that the live picture does not wait for the model.
+    void prepareDetection();
+    const started: Result<CameraInfo, StartFailureCode> =
+      await cameraFor(video).start(deviceId);
+    if (thisStart !== startCount || isDisposed) {
+      return started.success ? fail('aborted') : started;
+    }
+    if (!started.success) {
+      lastFailure = started.error as ScannerError;
+      dispatch({
+        type: 'stopped',
+        ...(started.error.code !== 'aborted' && { error: started.error.code }),
+      });
+      return started;
+    }
+    const { size, deviceId: opened } = started.value;
+    setExtras({
+      camera: {
+        ...(opened !== undefined && { deviceId: opened }),
+        size,
+        hasTorch: camera?.hasTorch() ?? false,
+        isTorchOn: false,
+      },
+    });
+    dispatch({ type: 'started' });
+    // Without a model no detection would ask again.
+    LATE_TORCH.forEach((delay) => setTimeout(refreshCamera, delay));
+    return succeed({ size });
+  };
+
+  const stop = (): void => {
+    startCount++;
+    endLive('aborted');
+    camera?.stop();
+    dispatch({ type: 'stopped' });
+  };
+
+  const requirePage = (id: string | undefined): Result<undefined> => {
+    if (isDisposed) {
+      return fail('aborted', 'the scanner was disposed');
+    }
+    const found =
+      id === undefined
+        ? succeed(undefined)
+        : findPage(session.scanner.pages, id);
+    return found.success ? succeed(undefined) : found;
+  };
+
+  const capture: Scanner['capture'] = async ({
+    replacePageId,
+  }: CaptureOptions = {}) => {
+    const known = requirePage(replacePageId);
+    if (!known.success) {
+      return known;
+    }
+    if (session.scanner.status === 'capturing' && running) {
+      // The automatic capture was a moment faster. It is the one that was wanted.
+      if (replacePageId !== undefined) {
+        running.replacePageId = replacePageId;
+      }
+      return running.promise;
+    }
+    if (session.scanner.status !== 'running' || extras.isPaused) {
+      return fail('not-running');
+    }
+    nextReplacePageId = replacePageId;
+    dispatch({ type: 'capture-requested' });
+    return running?.promise ?? fail('not-running');
+  };
+
+  const importImage: Scanner['importImage'] = async (
+    file,
+    { replacePageId } = {},
+  ) => {
+    const known = requirePage(replacePageId);
+    if (!known.success) {
+      return known;
+    }
+    const start = performance.now();
+    importCount++;
+    setExtras({ isImporting: true });
+    const result = await guard('image-unreadable', async () => {
+      const loading = link.loadDetector();
+      const opened = await openPicture(file);
+      if (!opened.success) {
+        return opened;
+      }
+      const loaded = await loading;
+      if (!loaded.success) {
+        // The photo is still good for a page, only without its corners.
+        const { code, detail } = loaded.error;
+        reportProblem('model', code, detail);
+        dispatchFailure(loaded.error);
+      }
+      const made = await link.call('importPicture', {
+        frame: opened.value,
+        steps: enhancementSteps(defaultEnhancement),
+      });
+      if (!made.success) {
+        return made;
+      }
+      const { timings } = made.value;
+      const added = addPage(
+        made.value,
+        { type: 'import' },
+        { frameCount: 1 },
+        replacePageId,
+      );
+      tell({
+        type: 'import',
+        total: performance.now() - start,
+        steps: timings,
+      });
+      return added;
+    });
+    importCount--;
+    setExtras({ isImporting: importCount > 0 });
+    if (isDisposed) {
+      return fail('aborted', 'the scanner was disposed');
+    }
+    if (result.success) {
+      void compact();
+    } else {
+      reportProblem('import', result.error.code, result.error.detail);
+      dispatchFailure(result.error);
+    }
+    return result;
+  };
+
+  /** Runs work on a page after the work before it. */
+  const inTurn = async <T>(
+    id: string,
+    code: ErrorCode,
+    work: (page: PageInfo, record: PageRecord) => Promise<Result<T>>,
+  ): Promise<Result<T>> => {
+    const known = requirePage(id);
+    if (!known.success) {
+      return known;
+    }
+    const before = turns.get(id);
+    const turn = (async (): Promise<Result<T>> => {
+      await before;
+      return guard(code, async () => {
+        const page = findPage(session.scanner.pages, id);
+        const record = records.get(id);
+        if (!page.success || !record) {
+          return fail('unknown-page');
+        }
+        return work(page.value, record);
+      });
+    })();
+    turns.set(id, turn);
+    const result = await turn;
+    if (isDisposed) {
+      return fail('aborted', 'the scanner was disposed');
+    }
+    if (!result.success) {
+      reportProblem('page', result.error.code, result.error.detail);
+    }
+    return result;
+  };
+
+  const setCorners: Scanner['setCorners'] = (pageId, quad) =>
+    inTurn(pageId, 'invalid-corners', async ({ enhancement }, record) => {
+      const valid = validateQuad(quad);
+      if (!valid.success) {
+        return valid;
+      }
+      const start = performance.now();
+      const made = await store.use(pageId, 'source', (frame) =>
+        link.call(
+          'straighten',
+          { frame, quad, steps: enhancementSteps(enhancement), ...record },
+          { keepFrames: true },
+        ),
+      );
+      if (!made.success) {
+        return made;
+      }
+      const { straightened, image, proportions, timings } = made.value;
+      const { width, height } = image;
+      if (!store.update(pageId, { straightened, image })) {
+        return fail('unknown-page');
+      }
+      dispatch({
+        type: 'page-updated',
+        id: pageId,
+        // Somebody has shown where the page is, so it is no longer the whole picture.
+        changes: {
+          quad,
+          proportions,
+          size: { width, height },
+          isDetected: true,
+        },
+      });
+      tell({
+        type: 'corners',
+        total: performance.now() - start,
+        steps: timings,
+      });
+      return findPage(session.scanner.pages, pageId);
+    });
+
+  const setEnhancement: Scanner['setEnhancement'] = (
+    pageId,
+    enhancement: Enhancement,
+  ) =>
+    inTurn(pageId, 'export-failed', async (_, { frameCount }) => {
+      const start = performance.now();
+      const made = await store.use(pageId, 'straightened', (frame) =>
+        link.call(
+          'enhance',
+          { frame, steps: enhancementSteps(enhancement), frameCount },
+          { keepFrames: true },
+        ),
+      );
+      if (!made.success) {
+        return made;
+      }
+      const { image, milliseconds } = made.value;
+      if (!store.update(pageId, { image })) {
+        return fail('unknown-page');
+      }
+      dispatch({ type: 'page-updated', id: pageId, changes: { enhancement } });
+      tell({
+        type: 'enhancement',
+        total: performance.now() - start,
+        steps: { enhance: milliseconds },
+      });
+      return findPage(session.scanner.pages, pageId);
+    });
+
+  const exportSlot = (
+    pageId: string,
+    slot: 'source' | 'image',
+    options: Partial<ExportOptions> = {},
+  ): Promise<Result<Blob>> =>
+    inTurn(pageId, 'export-failed', async () => {
+      const start = performance.now();
+      const written = await store.use(pageId, slot, (frame) =>
+        link.call(
+          'write',
+          { frame, options: { ...options, format: options.format ?? 'jpeg' } },
+          { keepFrames: true },
+        ),
+      );
+      if (written.success) {
+        tell({
+          type: 'export',
+          total: performance.now() - start,
+          byteSize: written.value.size,
+        });
+      }
+      return written;
+    });
+
+  /** The page in view may be scanned again when what was taken from it is gone. */
+  const rearmIfGone = (): void => {
+    if (
+      lastCapturedId !== undefined &&
+      !session.scanner.pages.some(({ id }) => id === lastCapturedId)
+    ) {
+      lastCapturedId = undefined;
+      dispatch({ type: 'rearmed' });
+    }
+  };
+
+  return {
+    get snapshot() {
+      return snapshot;
+    },
+    subscribe: (listener) => {
+      // A function of its own, so that the same one can subscribe twice.
+      const own = (next: ScannerSnapshot): void => listener(next);
+      listeners.add(own);
+      return () => void listeners.delete(own);
+    },
+    start,
+    stop,
+    listCameras: async () => {
+      const source =
+        camera ?? createCamera({ video: document.createElement('video') });
+      try {
+        return await source.listDevices();
+      } catch {
+        // Browsers refuse where a policy forbids the camera. Then there is none to choose.
+        return [];
+      }
+    },
+    get hasTorch() {
+      return camera?.hasTorch() ?? false;
+    },
+    setTorch: async (isOn) => {
+      const result = camera ? await camera.setTorch(isOn) : fail('not-running');
+      if (result.success) {
+        refreshCamera({ isTorchOn: result.value });
+      }
+      return result;
+    },
+    capture,
+    setAutoCapture: (isEnabled) =>
+      dispatch({ type: 'auto-capture-set', isEnabled }),
+    setRetake: (retakePageId) => {
+      if (isDisposed) {
+        return;
+      }
+      if (retakePageId === undefined) {
+        setExtras({ retakePageId });
+      } else if (findPage(session.scanner.pages, retakePageId).success) {
+        setExtras({ retakePageId });
+        dispatch({ type: 'rearmed' });
+      }
+    },
+    pause: () => {
+      if (extras.isPaused || !camera?.isRunning || !extras.camera) {
+        return;
+      }
+      live.setPaused(true);
+      // A running capture is what the person wanted; it still gets its frames.
+      if (!running) {
+        live.reset();
+      }
+      outline.clear();
+      setExtras({ isPaused: true });
+    },
+    resume: () => {
+      if (extras.isPaused) {
+        live.setPaused(false);
+        isAfterPause = true;
+        setExtras({ isPaused: false });
+      }
+    },
+    importImage,
+    setCorners,
+    setEnhancement,
+    movePage: (id, toIndex) => dispatch({ type: 'page-moved', id, toIndex }),
+    removePage: (id) => {
+      dispatch({ type: 'page-removed', id });
+      rearmIfGone();
+    },
+    clearPages: () => {
+      dispatch({ type: 'pages-cleared' });
+      rearmIfGone();
+    },
+    exportPage: (pageId, options) => exportSlot(pageId, 'image', options),
+    exportSource: (pageId, options) => exportSlot(pageId, 'source', options),
+    dispose: () => {
+      if (isDisposed) {
+        return;
+      }
+      startCount++;
+      endLive('aborted');
+      isDisposed = true;
+      camera?.stop();
+      link.close();
+      store.release([...records.keys()]);
+      records.clear();
+      turns.clear();
+      listeners.clear();
+    },
+  };
+};
