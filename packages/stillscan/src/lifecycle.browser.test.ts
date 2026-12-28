@@ -132,6 +132,34 @@ describe.runIf(canScan)('the life of a scanner', () => {
     expect(asked).toEqual(expect.arrayContaining([wasmUrl, model.url]));
   }, 60_000);
 
+  it('gets a new GPU when the old one is taken away', async () => {
+    bench = setUpScanner(model, form, {
+      camera,
+      workerUrl: new URL('./scanner.worker.testing.ts', import.meta.url),
+      isAutoCaptureEnabled: false,
+    });
+    const { scanner, video, until } = bench;
+    const channel = new BroadcastChannel('stillscan-lose-gpu');
+    const loseGpu = async (): Promise<void> => {
+      channel.postMessage('now');
+      await wait(100);
+    };
+    valueOf(await scanner.start(video));
+    await until(({ pictureProgress }) => pictureProgress > 0);
+    await loseGpu();
+    const { id } = valueOf(await scanner.capture());
+    await loseGpu();
+    valueOf(await scanner.setEnhancement(id, { preset: 'grey' }));
+    // In the middle of a capture.
+    const capture = scanner.capture();
+    await wait(50);
+    await loseGpu();
+    valueOf(await capture);
+    await loseGpu();
+    valueOf(await scanner.exportSource(id, { maxLongSide: 500 }));
+    channel.close();
+  }, 60_000);
+
   it('goes on after the worker broke', async () => {
     const RealWorker = Worker;
     const workers: Worker[] = [];

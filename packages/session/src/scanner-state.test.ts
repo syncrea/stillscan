@@ -386,6 +386,15 @@ describe('automatic capture', () => {
     expect(scene.captures()).toHaveLength(1);
   });
 
+  it('does not know after a pause where the page is', () => {
+    const scene = createRunningScene();
+    scene.hold({ quad: pageAt() }, 2);
+    scene.send({ type: 'paused' });
+    expect(scene.send({ type: 'capture-requested' })).toEqual([
+      { type: 'capture', captureId: 1, trigger: 'manual' },
+    ]);
+  });
+
   it('captures the same page again when asked to', () => {
     const scene = createRunningScene();
     scene.hold({ quad: pageAt() }, 6);

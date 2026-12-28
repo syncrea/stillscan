@@ -17,11 +17,12 @@ const MAX_WORKING_PIXELS = 4096 * 4096;
 const MAX_DECODED_PIXELS = 120_000_000;
 
 /**
- * JPEG quality of pictures that are worked with again. In the test a page
- * straightened from such a file differs from the original by less than what
- * one bit of camera noise does (`picture-file.browser.test.ts`).
+ * JPEG quality of pictures that are worked with again. On a simulated picture
+ * in good light the loss is half of one frame's noise, for half a byte per
+ * pixel; at 0.95 it is three quarters, which would undo a part of what
+ * stacking won (`picture-file.browser.test.ts`).
  */
-const STORED_QUALITY = 0.95;
+const STORED_QUALITY = 0.98;
 
 const describe = (error: unknown): string =>
   error instanceof Error ? `${error.name}: ${error.message}` : String(error);

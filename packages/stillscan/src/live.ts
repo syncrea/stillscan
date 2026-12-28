@@ -264,7 +264,6 @@ export const createLive = ({
       // The worker has finished this collection; there is nothing to throw away.
       collection = undefined;
       notBefore = 0;
-      onProgress(0);
     },
     takeProgress: (collectionId, progress) => {
       if (collection?.id === collectionId) {

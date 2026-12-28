@@ -52,6 +52,8 @@ interface PageRecord {
 interface RunningCapture {
   readonly controller: AbortController;
   readonly promise: Promise<Result<PageInfo>>;
+  /** The collected frames it finishes. */
+  collectionId?: number;
   replacePageId?: string;
 }
 
@@ -291,6 +293,9 @@ export const createScanner = ({
     };
     nextReplacePageId = undefined;
     running = capture;
+    // At once: the session counts the page as captured from now on, and
+    // `live.follow` would throw away what was collected of it.
+    capture.collectionId = live.beginCapture(effect.quad);
   }
 
   const prepareDetection = async (): Promise<void> => {
@@ -382,10 +387,10 @@ export const createScanner = ({
     const optional = focalLength !== undefined && { focalLength };
 
     const work = async (): Promise<Result<PageInfo>> => {
-      if (signal.aborted) {
+      const { collectionId } = capture;
+      if (signal.aborted || collectionId === undefined) {
         return fail('aborted');
       }
-      const collectionId = live.beginCapture(quad);
       const taken = await link.call(
         'capture',
         {
@@ -431,6 +436,8 @@ export const createScanner = ({
     if (running === capture) {
       running = undefined;
       live.endCapture();
+      // Told together with the end of the capture, so that no meter drops before it.
+      extras = { ...extras, pictureProgress: 0 };
       if (!result.success) {
         lastFailure = result.error;
       }
@@ -838,6 +845,7 @@ export const createScanner = ({
         live.reset();
       }
       outline.clear();
+      dispatch({ type: 'paused' });
       setExtras({ isPaused: true });
     },
     resume: () => {

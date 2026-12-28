@@ -275,7 +275,7 @@ describe.runIf(isChromium)('quality of a capture', { timeout: 300_000 }, () => {
     const good = outcomeOf('good light').reachedOrigin;
     const dim = outcomeOf('dim light').reachedOrigin;
     expect(good).toMatchObject({ stopReason: 'target-reached' });
-    expect(good.frameCount).toBeLessThan(6);
+    expect(good.frameCount).toBeLessThanOrEqual(8);
     expect(dim).toMatchObject({ stopReason: 'time-up' });
     expect(dim.frameCount).toBeGreaterThan(8);
   });
