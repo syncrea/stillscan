@@ -1,0 +1,356 @@
+---
+import { Code } from 'astro:components';
+
+import { DEFAULT_LABELS, DESIGN_TOKENS } from '@syncrea/stillscan-ui/elements';
+
+import Names from '../components/Names.astro';
+import RichText from '../components/RichText.astro';
+import Sample from '../components/Sample.astro';
+import ScrollTable from '../components/ScrollTable.astro';
+import ThemeEditor from '../components/ThemeEditor.astro';
+import DocsLayout from '../layouts/DocsLayout.astro';
+import { ELEMENT_DOCS, EVENT_DOCS, SHARED_PROPERTIES } from '../lib/component-docs';
+import { toLabelGroups } from '../lib/labels';
+import { toTokenGroups } from '../lib/tokens';
+import { deskTheme } from '../styles/shiki-theme.mjs';
+
+const sidebar = [
+  {
+    title: 'Try it',
+    items: [
+      { href: '#live', label: 'Scanner and theme editor' },
+      { href: '#use', label: 'Use it' },
+    ],
+  },
+  {
+    title: 'Make it yours',
+    items: [
+      { href: '#tokens', label: 'Design tokens' },
+      { href: '#words', label: 'Words' },
+      { href: '#parts', label: 'Parts' },
+    ],
+  },
+  {
+    title: 'Reference',
+    items: [
+      { href: '#elements', label: 'Elements' },
+      { href: '#events', label: 'Events' },
+      { href: '#accessibility', label: 'Accessibility' },
+    ],
+  },
+];
+
+const tokenGroups = toTokenGroups(DESIGN_TOKENS);
+const labelGroups = toLabelGroups(DEFAULT_LABELS);
+const lookNames = { both: '', light: 'Light: ', dark: 'Dark: ' } as const;
+
+const partCss = `stillscan-viewfinder::part(hint) {
+  text-transform: uppercase;
+}`;
+---
+
+<DocsLayout
+  title="Components"
+  description="The scanner as web components: try it, theme it and copy the CSS. With all tokens, texts, parts and events."
+  sidebarLabel="Components"
+  sidebar={sidebar}
+>
+  <div class="intro">
+    <p>
+      <code>@syncrea/stillscan-ui</code> is a complete scanner as one element. It takes on your colours, your font and your words.
+    </p>
+  </div>
+
+  <section>
+    <h2 id="live">Scanner and theme editor</h2>
+    <p>
+      This is the real component on a simulated scanner. It uses no camera, and all documents are made up. Change the theme and it follows
+      at once.
+    </p>
+    <ThemeEditor />
+  </section>
+
+  <section class="prose">
+    <h2 id="use">Use it</h2>
+    <p>
+      <a href="/guide/your-first-scan/#with-the-components">Your first scan</a> has the complete example. The components are custom elements,
+      so they work in plain HTML and in any framework that can set properties on elements. React does so from version 19 on. Angular needs{' '}
+      <code>CUSTOM_ELEMENTS_SCHEMA</code> in the component that uses them.
+    </p>
+    <p>To build and test your app without a camera, use the simulated scanner from this page:</p>
+    <Sample file="component-simulated" region="simulated" />
+    <p>
+      Importing <code>@syncrea/stillscan-ui</code> registers all elements. To choose the moment yourself, import from{' '}
+      <code>@syncrea/stillscan-ui/elements</code> and call <code>defineStillscanElements()</code>.
+    </p>
+    <p>
+      To use the whole screen of a phone with a notch, add <code>viewport-fit=cover</code> to your viewport meta tag. The components keep
+      their controls out of the way of the notch.
+    </p>
+  </section>
+
+  <section class="prose">
+    <h2 id="tokens">Design tokens</h2>
+    <p>
+      Every colour, radius, distance and font is a CSS custom property. Set it on the element or on anything around it. The tokens come in
+      three layers, each one built on the one before, so start at the top: often the brand colour is all you need.
+    </p>
+    <p>
+      Defaults marked with "from the brand colour" are calculated. The value beside them is for browsers that cannot do that, see{' '}
+      <a href="/guide/browser-support/#the-components">Browser support</a>. When you set single colours yourself, check that text is still
+      easy to read on them.
+    </p>
+    {
+      tokenGroups.map(({ title, rows }) => (
+        <>
+          <h3>{title}</h3>
+          <ScrollTable>
+            <thead>
+              <tr>
+                <th scope="col">Token</th>
+                <th scope="col">Default</th>
+                <th scope="col">What for</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ name, defaults, description }) => (
+                <tr>
+                  <td>
+                    <code>{name}</code>
+                  </td>
+                  <td class="default">
+                    {defaults.map(({ look, value, isFromBrand }) => (
+                      <div>
+                        {lookNames[look]}
+                        {isFromBrand && 'from the brand colour, else '}
+                        <code>{value}</code>
+                      </div>
+                    ))}
+                  </td>
+                  <td>
+                    <RichText text={description} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </ScrollTable>
+        </>
+      ))
+    }
+  </section>
+
+  <section class="prose">
+    <h2 id="words">Words</h2>
+    <p>
+      The package comes in English only. Set <code>labels</code> to replace any text, visible or spoken. What you leave out stays in
+      English. Texts with numbers in them are functions.
+    </p>
+    <Sample file="component-labels" region="labels" />
+    <p>Set <code>labels</code> to a new object to change it. The element does not notice when you change a property of the old one.</p>
+    <p>These are all texts, by group. For functions you see the result for example values.</p>
+    <div class="label-groups">
+      {
+        labelGroups.map(({ name, rows }) => (
+          <details>
+            <summary>
+              <code>{name}</code> <span>{rows.length === 1 ? '1 text' : `${rows.length} texts`}</span>
+            </summary>
+            <dl>
+              {rows.map(({ key, text, isFunction }) => (
+                <div>
+                  <dt>
+                    <code>{key}</code>
+                    {isFunction && <span> function</span>}
+                  </dt>
+                  <dd>{text}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="prose">
+    <h2 id="parts">Parts</h2>
+    <p>For what the tokens do not cover, style single parts from outside:</p>
+    <Code code={partCss} lang="css" theme={deskTheme} />
+    <p>
+      The parts of each element are listed below. What is inside the four building blocks can only be reached when you use those elements
+      directly, not through <code>&lt;stillscan-scanner&gt;</code>.
+    </p>
+  </section>
+
+  <section class="prose">
+    <h2 id="elements">Elements</h2>
+    <p>
+      <code>&lt;stillscan-scanner&gt;</code> is the complete flow. The other four are its building blocks. Use them with the same{' '}
+      <code>scanner</code> to build a flow of your own.
+    </p>
+    <Names title="Properties of all elements" names={SHARED_PROPERTIES} level={3} />
+    {
+      Object.entries(ELEMENT_DOCS).map(([name, { description, properties, methods, slots, parts }]) => (
+        <>
+          <h3 id={name} class="element">
+            <code>&lt;{name}&gt;</code>
+          </h3>
+          <p>{description}</p>
+          <Names title="Properties" names={properties} />
+          <Names title="Methods" names={methods} />
+          <Names title="Slots" names={slots} />
+          <Names title="Parts" names={parts} />
+        </>
+      ))
+    }
+  </section>
+
+  <section class="prose">
+    <h2 id="events">Events</h2>
+    <p>
+      Events bubble, but they do not leave the shadow root they are sent in. TypeScript knows their types in <code>addEventListener</code>.
+    </p>
+    <ScrollTable>
+      <thead>
+        <tr>
+          <th scope="col">Event</th>
+          <th scope="col">Sent by</th>
+          <th scope="col">Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          Object.entries(EVENT_DOCS).map(([name, { description, detail, sentBy }]) => (
+            <tr>
+              <td>
+                <code>{name}</code>
+              </td>
+              <td>{sentBy.length === 5 ? 'all' : sentBy.join(', ')}</td>
+              <td>
+                <RichText text={description} />
+                {detail && (
+                  <div>
+                    <code class="detail">{detail}</code>
+                  </div>
+                )}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </ScrollTable>
+  </section>
+
+  <section class="prose">
+    <h2 id="accessibility">Accessibility</h2>
+    <ul>
+      <li>Everything works with a keyboard. Corners move with the arrow keys, in larger steps with Shift, and their position is spoken.</li>
+      <li>The focus moves to the title of each new step, but never away from another part of your app.</li>
+      <li>Hints are spoken only when they last, and never in quick succession.</li>
+      <li>With reduced motion, transitions are off and the outline jumps instead of gliding.</li>
+      <li>Text reaches a contrast of 4.5:1 with the default tokens.</li>
+    </ul>
+    <p>
+      Automated checks run on every screen in light and dark. The components have not been tried with a screen reader on a phone yet.
+    </p>
+  </section>
+</DocsLayout>
+
+<style>
+  .intro {
+    max-width: 720px;
+    color: var(--soft);
+  }
+
+  section:not(.prose) h2 {
+    margin-top: 42px;
+    font-size: 27px;
+  }
+
+  section:not(.prose) > p {
+    max-width: 720px;
+    margin-top: 12px;
+    color: var(--soft);
+  }
+
+  section.prose {
+    margin-top: 42px;
+    max-width: 860px;
+  }
+
+  section.prose > :global(p),
+  section.prose > ul {
+    max-width: 720px;
+  }
+
+  .default {
+    min-width: 200px;
+    color: var(--soft);
+    font-size: 14.5px;
+  }
+
+  .default code {
+    white-space: normal;
+  }
+
+  .detail {
+    font-size: 14px;
+  }
+
+  .element {
+    margin-top: 40px;
+  }
+
+  .element code {
+    font-size: 19px;
+    letter-spacing: -0.02em;
+  }
+
+  .label-groups {
+    border-top: 1px solid var(--line);
+  }
+
+  details {
+    border-bottom: 1px solid var(--line);
+  }
+
+  summary {
+    padding: 12px 0;
+    cursor: pointer;
+    font-size: 15.5px;
+  }
+
+  summary span,
+  dt span {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  dl {
+    margin: 0 0 16px;
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  dl div {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+    gap: 2px 20px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  dt code {
+    font-size: 14px;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  @media (max-width: 560px) {
+    dl div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
