@@ -102,6 +102,36 @@ app would:
 - `/scan.html` is a bare page that shows every hint, code and timing while it
   scans, and lets you choose the resolution.
 
+## Phones of other people
+
+The website has a page at `/phone-test/` that leads somebody through three
+scans and the merging test on their own phone. No page links to it: send the
+address. It sends nothing. People get one HTML file at the end and pass it on
+themselves.
+
+1. Put the files you receive into `apps/lab/results/` (ignored by git). Never
+   commit them: they can hold pictures of what somebody scanned.
+2. Open one with a double click to read it. At the end it has everything the
+   scanner reported, as JSON.
+3. `pnpm phone-tests` compares all of them, `pnpm phone-tests <file> ...` only
+   some. It also reads the text that people copy where they cannot save a file;
+   save that as `stillscan-test-<phone>.txt`.
+
+How to read the tables:
+
+- **Held still** is the time from the first frame that showed the page at rest
+  until the picture was taken, and **Page ready** the time from the shutter to
+  the finished page.
+- **Noise** is that of one frame, and after the arrow what merging left of it.
+- **Site build** changes with every deployment. The version of a package does
+  not tell two of them apart.
+- An iPhone does not name its model, so people type it. Safari also reports an
+  old iOS version; its own version is right.
+- `page-crashed` means that the page ended without being told, which is most
+  likely a lack of memory.
+
+The format is defined in `apps/docs/src/lib/phone-test-report.ts`.
+
 ## Choosing the longest exposure
 
 `/scanner.html` can limit the exposure time, so that a moving hand blurs less.
