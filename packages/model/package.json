@@ -1,6 +1,6 @@
 {
   "name": "@syncrea/stillscan-model",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The page detection model of @syncrea/stillscan, trained by the project itself.",
   "keywords": [
     "document-scanner",

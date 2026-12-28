@@ -1,6 +1,6 @@
 {
   "name": "@syncrea/stillscan-ui",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Themeable web components for scanning documents, built on @syncrea/stillscan.",
   "keywords": [
     "document-scanner",
