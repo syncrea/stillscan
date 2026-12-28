@@ -1,4 +1,5 @@
 import {
+  copyToBitmap,
   createFrame,
   frameArea,
   fullFrameSize,
@@ -98,12 +99,9 @@ export const cropFrame = async (frame: Frame, area: Rect): Promise<Frame> => {
         ? { type: 'pixels', pixels: cropPixels(content.pixels, area) }
         : {
             type: 'bitmap',
-            bitmap: await createImageBitmap(
-              content.type === 'bitmap' ? content.bitmap : content.videoFrame,
-              area.x,
-              area.y,
-              area.width,
-              area.height,
+            bitmap: await copyToBitmap(
+              { content, width: frame.width, height: frame.height },
+              area,
             ),
           };
     return createFrame(part, { timestamp, ...(origin && { origin }) });

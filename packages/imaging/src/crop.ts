@@ -1,4 +1,5 @@
 import {
+  copyToBitmap,
   createFrame,
   type Frame,
   type PixelImage,
@@ -66,27 +67,33 @@ export const cropFrame = async (
         }
       : undefined;
   }
-  const source =
+  const size = {
+    width: Math.max(1, Math.floor(area.width * scale)),
+    height: Math.max(1, Math.floor(area.height * scale)),
+  };
+  const copy = (): Promise<ImageBitmap> =>
     content.type === 'pixels'
-      ? new ImageData(
-          content.pixels.data as Uint8ClampedArray<ArrayBuffer>,
-          frame.width,
-          frame.height,
+      ? createImageBitmap(
+          new ImageData(
+            content.pixels.data as Uint8ClampedArray<ArrayBuffer>,
+            frame.width,
+            frame.height,
+          ),
+          area.x,
+          area.y,
+          area.width,
+          area.height,
+          {
+            resizeWidth: size.width,
+            resizeHeight: size.height,
+            resizeQuality: 'high',
+          },
         )
-      : content.type === 'bitmap'
-        ? content.bitmap
-        : content.videoFrame;
-  const bitmap = await createImageBitmap(
-    source,
-    area.x,
-    area.y,
-    area.width,
-    area.height,
-    {
-      resizeWidth: Math.max(1, Math.floor(area.width * scale)),
-      resizeHeight: Math.max(1, Math.floor(area.height * scale)),
-      resizeQuality: 'high',
-    },
-  ).catch(() => undefined);
+      : copyToBitmap(
+          { content, width: frame.width, height: frame.height },
+          area,
+          size,
+        );
+  const bitmap = await copy().catch(() => undefined);
   return bitmap && { frame: createFrame({ type: 'bitmap', bitmap }), area };
 };

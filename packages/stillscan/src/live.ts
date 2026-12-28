@@ -116,7 +116,7 @@ const cloneLiveFrame = (frame: Frame): Frame | undefined => {
   const { content, timestamp } = frame;
   return content.type === 'video-frame'
     ? createFrame(
-        { type: 'video-frame', videoFrame: content.videoFrame.clone() },
+        { ...content, videoFrame: content.videoFrame.clone() },
         { timestamp },
       )
     : undefined;

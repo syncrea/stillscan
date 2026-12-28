@@ -1,4 +1,9 @@
-import type { CameraPlanes, Frame, Rect } from '@stillscan/core';
+import {
+  drawFrame,
+  type CameraPlanes,
+  type Frame,
+  type Rect,
+} from '@stillscan/core';
 import { fromHalfFloat } from '@stillscan/graphics';
 
 /** Value of white in a `Luma`: fine enough for half floats, small enough for 16 bits. */
@@ -154,16 +159,13 @@ export const createLumaReader = (): LumaReader => {
     }
     context.imageSmoothingEnabled = sampling === 'average';
     context.imageSmoothingQuality = 'low';
-    context.drawImage(
-      content.type === 'bitmap' ? content.bitmap : content.videoFrame,
-      area.x,
-      area.y,
-      sampling === 'average' ? width * 2 : area.width,
-      sampling === 'average' ? height * 2 : area.height,
-      0,
-      0,
-      width,
-      height,
+    drawFrame(
+      context,
+      { content, width: frame.width, height: frame.height },
+      sampling === 'average'
+        ? { x: area.x, y: area.y, width: width * 2, height: height * 2 }
+        : area,
+      { width, height },
     );
     const { data } = context.getImageData(0, 0, width, height);
     return pickPixels(data, undefined, width, {
@@ -184,7 +186,7 @@ export const createLumaReader = (): LumaReader => {
 export const readFromPlanes = ({
   area: copied,
   data: source,
-  y: { offset, stride },
+  y: { offset, stride, step },
   isFullRange,
 }: CameraPlanes): LumaReader => {
   const steps = Uint16Array.from({ length: 256 }, (_, value) =>
@@ -198,11 +200,13 @@ export const readFromPlanes = ({
   );
   return (_, { area, width, height }) => {
     const data = new Uint16Array(width * height);
-    const columns = Int32Array.from({ length: width }, (_, x) =>
-      Math.min(
-        area.x - copied.x + Math.floor(((x + 0.5) * area.width) / width),
-        copied.width - 1,
-      ),
+    const columns = Int32Array.from(
+      { length: width },
+      (_, x) =>
+        Math.min(
+          area.x - copied.x + Math.floor(((x + 0.5) * area.width) / width),
+          copied.width - 1,
+        ) * step,
     );
     for (let y = 0; y < height; y++) {
       const row = Math.min(

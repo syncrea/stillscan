@@ -1,6 +1,7 @@
 import {
   applyHomography,
   createFrame,
+  drawFrame,
   homographyBetweenQuads,
   quadFromSize,
   type Frame,
@@ -97,12 +98,11 @@ export const shrinkFrame = (frame: Frame): SmallPicture | undefined => {
   }
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
-  context.drawImage(
-    content.type === 'bitmap' ? content.bitmap : content.videoFrame,
-    0,
-    0,
-    width,
-    height,
+  drawFrame(
+    context,
+    { content, width: frame.width, height: frame.height },
+    { x: 0, y: 0, width: frame.width, height: frame.height },
+    { width, height },
   );
   const { data } = context.getImageData(0, 0, width, height);
   return { format: 'rgba8', width, height, data };

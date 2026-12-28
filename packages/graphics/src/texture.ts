@@ -1,4 +1,9 @@
-import type { Frame, PixelImage, Size } from '@stillscan/core';
+import {
+  drawToCanvas,
+  type Frame,
+  type PixelImage,
+  type Size,
+} from '@stillscan/core';
 import { TEXTURE_FORMATS, type TextureFormat } from './context';
 
 export type TextureFilter = 'nearest' | 'linear';
@@ -78,7 +83,14 @@ export const uploadTexture = (
       internal,
       gl.RGBA,
       type,
-      content.type === 'bitmap' ? content.bitmap : content.videoFrame,
+      content.type === 'bitmap'
+        ? content.bitmap
+        : content.turn
+          ? drawToCanvas(
+              { content, width, height },
+              { x: 0, y: 0, width, height },
+            )
+          : content.videoFrame,
     );
   }
   return { texture, width, height, format };
