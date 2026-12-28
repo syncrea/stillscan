@@ -68,8 +68,8 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 10. Docs site (brand and shell with 1; content after 8 and 9)
 
-- [ ] 10.1 Brand assets: mark, favicon, sharing image
-- [ ] 10.2 Tokens, layout, landing page in light and dark
+- [x] 10.1 Brand assets: mark, favicon, sharing image
+- [x] 10.2 Tokens, layout, landing page in light and dark
 - [ ] 10.3 Guide, components page with theme editor, API reference, try-it page
 - [ ] 10.4 `docs/architecture.md`
 

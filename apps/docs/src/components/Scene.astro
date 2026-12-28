@@ -1,0 +1,151 @@
+---
+/**
+ * A page on the desk: the fictional sheet in perspective, the outlines of the
+ * frames that were still moving, and the outline of the page that was found.
+ * Drawn completely at build time; `animated` only adds CSS that plays the
+ * settling once.
+ */
+import '../styles/sheet.css';
+
+import { sheetToQuad, toMatrix3d } from '../lib/perspective';
+import { createShakyOutlines, SHEET_SIZE, toPoints, type SceneDefinition } from '../lib/scene';
+import { SHEET_HTML } from '../lib/sheet';
+
+interface Props {
+  readonly scene: SceneDefinition;
+  /** Draw the corner handles on the found page. */
+  readonly corners?: boolean;
+  /** Leave out the page: outlines that found nothing. */
+  readonly empty?: boolean;
+  readonly animated?: boolean;
+}
+
+const { scene, corners = false, empty = false, animated = false } = Astro.props;
+const { size, quad } = scene;
+const outlines = createShakyOutlines(quad, scene.outlines);
+const transform = toMatrix3d(sheetToQuad(SHEET_SIZE, quad));
+---
+
+<div class:list={['scene', { animated }]} style={`--scene-width: ${size.width}px; --scene-height: ${size.height}px`} aria-hidden="true">
+  <div class="scene-inner">
+    {!empty && <div class="sheet" lang="de" style={`transform: ${transform}`} set:html={SHEET_HTML} />}
+    <svg width={size.width} height={size.height} fill="none" stroke-linejoin="round">
+      {
+        outlines.map(({ quad: outline, opacity, shake }, index) => (
+          <polygon
+            class="shaky"
+            points={toPoints(outline)}
+            opacity={opacity.toFixed(2)}
+            style={
+              animated
+                ? [`--delay: ${index * 35}ms`, ...shake.map(({ x, y }, step) => `--shake-${step + 1}: ${x}px ${y}px`)].join('; ')
+                : undefined
+            }
+          />
+        ))
+      }
+      {!empty && <polygon class="found" points={toPoints(quad)} pathLength="1" />}
+      {!empty && corners && quad.map(({ x, y }) => <circle class="corner" cx={x} cy={y} r="7" />)}
+    </svg>
+  </div>
+</div>
+
+<style>
+  .scene {
+    position: relative;
+    width: calc(var(--scene-width) * var(--scene-scale, 1));
+    height: calc(var(--scene-height) * var(--scene-scale, 1));
+  }
+
+  .scene-inner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--scene-width);
+    height: var(--scene-height);
+    transform: scale(var(--scene-scale, 1));
+    transform-origin: 0 0;
+  }
+
+  .sheet {
+    filter: drop-shadow(0 18px 24px rgb(5 8 50 / 0.35));
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    max-width: none;
+    overflow: visible;
+  }
+
+  .shaky {
+    stroke: #fff;
+    stroke-width: 1.5;
+  }
+
+  .found,
+  .corner {
+    stroke: var(--found, var(--signal));
+    stroke-width: 3;
+  }
+
+  .corner {
+    fill: #fff;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  /* The one authored motion: frames shake, settle, and the page is found. */
+  @media (prefers-reduced-motion: no-preference) {
+    .animated .shaky {
+      animation: settle 1.5s var(--delay) both;
+    }
+
+    .animated .found {
+      stroke-dasharray: 1;
+      animation: trace 0.55s 1.45s cubic-bezier(0.3, 0, 0.1, 1) both;
+    }
+
+    .animated .corner {
+      animation: land 0.3s 1.85s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+    }
+  }
+
+  @keyframes settle {
+    0% {
+      translate: var(--shake-1);
+      animation-timing-function: ease-in-out;
+    }
+    22% {
+      translate: var(--shake-2);
+      animation-timing-function: ease-in-out;
+    }
+    42% {
+      translate: var(--shake-3);
+      animation-timing-function: ease-in-out;
+    }
+    60% {
+      translate: var(--shake-4);
+      animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    100% {
+      translate: 0 0;
+    }
+  }
+
+  @keyframes trace {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes land {
+    from {
+      opacity: 0;
+      scale: 0.3;
+    }
+  }
+</style>

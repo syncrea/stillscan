@@ -1,0 +1,84 @@
+/*
+ * Design tokens. Light is the default; dark applies when the visitor prefers
+ * it (and has not chosen light) or picked it with the theme toggle, which sets
+ * `data-theme` on <html>. The two dark blocks must stay identical.
+ *
+ * All text colours reach WCAG AA (4.5:1) on every surface they appear on.
+ */
+:root {
+  color-scheme: light;
+
+  /* The desk: the blue behind hero moments, the same in both themes. */
+  --desk: #2438e8;
+  --desk-deep: #1a29b8;
+  --on-desk: #fff;
+  --on-desk-soft: #d9deff;
+
+  /* Only ever marks the page that was found. */
+  --signal: #ff5b35;
+
+  --bg: #f5f6fb;
+  --paper: #fff;
+  --raised: #e9ebf6;
+  --line: #d5d9ec;
+  --ink: #0e1233;
+  --soft: #3d4368;
+  --muted: #5d6388;
+  --link: #2438e8;
+  --focus: #2438e8;
+  --device: #10132b;
+
+  /* Code sits on ink in both themes. */
+  --code-bg: #0e1233;
+  --code-text: #e8ebff;
+  --code-keyword: #ff9b80;
+  --code-string: #9fb0ff;
+  --code-comment: #8e96c4;
+
+  --font-sans:
+    'Geist Sans', 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+  --font-mono:
+    'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --radius-sm: 5px;
+  --radius: 6px;
+  --content: 1168px;
+  --wide: 1440px;
+  --gutter: 24px;
+  --header-height: 68px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --bg: #0b0e26;
+    --paper: #121738;
+    --raised: #151a3d;
+    --line: #262d5c;
+    --ink: #f1f3ff;
+    --soft: #bcc3ea;
+    --muted: #8e96c4;
+    --link: #9aa6ff;
+    --focus: #9aa6ff;
+    --device: #2b3266;
+    --code-bg: #121738;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0b0e26;
+  --paper: #121738;
+  --raised: #151a3d;
+  --line: #262d5c;
+  --ink: #f1f3ff;
+  --soft: #bcc3ea;
+  --muted: #8e96c4;
+  --link: #9aa6ff;
+  --focus: #9aa6ff;
+  --device: #2b3266;
+  --code-bg: #121738;
+}

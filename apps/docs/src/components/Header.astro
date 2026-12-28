@@ -1,0 +1,230 @@
+---
+import { isCurrent, NAV, SITE } from '../lib/site';
+import ThemeToggle from './ThemeToggle.astro';
+import Wordmark from './Wordmark.astro';
+
+interface Props {
+  /** `desk` is the blue header above a hero, `page` the plain one for docs. */
+  readonly tone: 'desk' | 'page';
+}
+
+const { tone } = Astro.props;
+const links = NAV.map((item) => ({ ...item, isCurrent: isCurrent(item, Astro.url.pathname) }));
+---
+
+<header class:list={['site-header', `tone-${tone}`, { desk: tone === 'desk' }]}>
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="stillscan home"><Wordmark size={21} /></a>
+    <nav class="main-nav" aria-label="Main">
+      <ul>
+        {
+          links.map((item) => (
+            <li>
+              <a href={item.href} aria-current={item.isCurrent ? 'page' : undefined}>
+                {item.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    <div class="header-actions">
+      {SITE.repositoryUrl && <a class="source" href={SITE.repositoryUrl}>GitHub</a>}
+      <ThemeToggle />
+      <details class="mobile-menu">
+        <summary class="icon-btn" aria-label="Menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+        </summary>
+        <nav aria-label="Main">
+          <ul>
+            {
+              links.map((item) => (
+                <li>
+                  <a href={item.href} aria-current={item.isCurrent ? 'page' : undefined}>
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+            {SITE.repositoryUrl && <li><a href={SITE.repositoryUrl}>GitHub</a></li>}
+          </ul>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<style>
+  .header-inner {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    margin: 0 auto;
+    padding: 0 var(--gutter);
+  }
+
+  .tone-desk .header-inner {
+    max-width: var(--content);
+    min-height: 72px;
+  }
+
+  .tone-page {
+    --wordmark-mark: var(--link);
+    --wordmark-text: var(--ink);
+
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .tone-page .header-inner {
+    max-width: var(--wide);
+    min-height: calc(var(--header-height) - 1px);
+    padding: 0 32px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  ul {
+    display: flex;
+    gap: 26px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .main-nav a,
+  .mobile-menu a,
+  .source {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 15.5px;
+    color: var(--soft);
+    text-decoration: none;
+  }
+
+  .main-nav a:hover,
+  .main-nav a[aria-current='page'] {
+    color: var(--ink);
+  }
+
+  .main-nav a[aria-current='page'] {
+    font-weight: 500;
+  }
+
+  .tone-desk .main-nav a {
+    color: var(--on-desk-soft);
+  }
+
+  .tone-desk .main-nav a:hover,
+  .tone-desk .source {
+    color: var(--on-desk);
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    /* The icons end where the content ends; their touch area reaches further. */
+    margin-right: -12px;
+  }
+
+  .source {
+    margin-right: 12px;
+  }
+
+  .mobile-menu {
+    display: none;
+    position: relative;
+  }
+
+  summary {
+    list-style: none;
+    cursor: pointer;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .mobile-menu nav {
+    --focus: var(--link);
+
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 60;
+    min-width: 220px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--paper);
+    box-shadow: 0 12px 32px rgb(5 8 50 / 0.25);
+  }
+
+  .mobile-menu ul {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mobile-menu a {
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+  }
+
+  .mobile-menu a:hover {
+    background: var(--raised);
+  }
+
+  .mobile-menu a[aria-current='page'] {
+    background: var(--desk);
+    color: var(--on-desk);
+  }
+
+  @media (max-width: 680px) {
+    .main-nav,
+    .source {
+      display: none;
+    }
+
+    .mobile-menu {
+      display: block;
+    }
+
+    .tone-page .header-inner {
+      padding: 0 var(--gutter);
+    }
+  }
+</style>
+
+<script>
+  // <details> opens and closes on its own; this adds the ways people expect
+  // to dismiss a menu.
+  const menu = document.querySelector<HTMLDetailsElement>('.mobile-menu');
+  if (menu) {
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    });
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus();
+      }
+    });
+  }
+</script>

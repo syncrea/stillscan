@@ -1,0 +1,225 @@
+---
+import '../styles/prose.css';
+
+import type { SidebarGroup, TocItem } from '../lib/docs-nav';
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  readonly title: string;
+  readonly description: string;
+  readonly sidebarLabel: string;
+  readonly sidebar: readonly SidebarGroup[];
+  readonly toc: readonly TocItem[];
+}
+
+const { title, description, sidebarLabel, sidebar, toc } = Astro.props;
+---
+
+<BaseLayout title={title} description={description} tone="page">
+  <div class="docs">
+    <nav class="docs-sidebar" aria-label={sidebarLabel}>
+      <details open>
+        <summary>All pages</summary>
+        <div class="groups">
+          {
+            sidebar.map((group) => (
+              <div>
+                <p class="nav-title">{group.title}</p>
+                <ul>
+                  {group.items.map((item) => (
+                    <li>
+                      <a href={item.href} aria-current={item.href === Astro.url.pathname ? 'page' : undefined}>
+                        {item.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          }
+        </div>
+      </details>
+    </nav>
+
+    <main id="main">
+      <h1>{title}</h1>
+      <p class="status">
+        stillscan is still in development and not on npm yet. This page describes the planned first version, so names may change.
+      </p>
+      <div class="prose">
+        <slot />
+      </div>
+      <div data-scroll-end aria-hidden="true"></div>
+    </main>
+
+    <nav class="docs-toc" aria-label="On this page">
+      <p class="nav-title">On this page</p>
+      <ul>
+        {
+          toc.map((item) => (
+            <li>
+              <a href={`#${item.slug}`}>{item.text}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+  </div>
+</BaseLayout>
+
+<style>
+  .docs {
+    flex: 1;
+    width: 100%;
+    max-width: var(--wide);
+    margin: 0 auto;
+    padding: 0 32px;
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr) 210px;
+    gap: 0 64px;
+    align-items: start;
+  }
+
+  .docs-sidebar,
+  .docs-toc {
+    position: sticky;
+    top: var(--header-height);
+    max-height: calc(100vh - var(--header-height));
+    /* Room for the links, whose background starts 10 px before the text. */
+    margin-left: -10px;
+    padding: 36px 0 36px 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    font-size: 15.5px;
+  }
+
+  summary {
+    display: none;
+  }
+
+  .groups {
+    display: grid;
+    gap: 26px;
+  }
+
+  .nav-title {
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+
+  ul {
+    margin: 0 0 0 -10px;
+    padding: 0;
+    list-style: none;
+  }
+
+  li a {
+    display: block;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--soft);
+    text-decoration: none;
+  }
+
+  li a:hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+
+  li a[aria-current='location'] {
+    color: var(--link);
+    font-weight: 500;
+  }
+
+  li a[aria-current='page'] {
+    background: var(--desk);
+    color: var(--on-desk);
+  }
+
+  main {
+    min-width: 0;
+    max-width: 720px;
+    padding: 44px 0 90px;
+  }
+
+  h1 {
+    font-size: clamp(36px, 5vw, 46px);
+  }
+
+  .status {
+    margin: 22px 0 20px;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--soft);
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 1200px) {
+    .docs {
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 0 48px;
+    }
+
+    .docs-toc {
+      display: none;
+    }
+  }
+
+  @media (max-width: 860px) {
+    .docs {
+      display: block;
+    }
+
+    .docs-sidebar {
+      position: static;
+      max-height: none;
+      margin: 0;
+      padding: 16px 0 0;
+    }
+
+    details {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--paper);
+    }
+
+    summary {
+      display: list-item;
+      padding: 10px 16px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .groups {
+      padding: 8px 16px 14px;
+    }
+
+    li a {
+      padding-block: 9px;
+    }
+
+    main {
+      padding: 32px 0 72px;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .docs {
+      padding: 0 var(--gutter);
+    }
+  }
+</style>
+
+<script>
+  import { initScrollSpy } from '../scripts/scroll-spy';
+
+  initScrollSpy();
+
+  // On narrow screens the page list starts closed so the content comes first.
+  const disclosure = document.querySelector<HTMLDetailsElement>('.docs-sidebar details');
+  if (disclosure && window.matchMedia('(max-width: 860px)').matches) {
+    disclosure.open = false;
+  }
+</script>

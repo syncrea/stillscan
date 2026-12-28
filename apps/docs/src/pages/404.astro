@@ -1,0 +1,59 @@
+---
+import Scene from '../components/Scene.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { HERO_SCENE } from '../lib/scene';
+---
+
+<BaseLayout title="Page not found" tone="desk">
+  <main id="main" class="desk">
+    <div class="container">
+      <div>
+        <h1>No page in view.</h1>
+        <p>There is nothing at this address. It may have moved, or the link has a typo.</p>
+        <a class="btn btn-white" href="/">Back to the start</a>
+      </div>
+      <div class="stage"><Scene scene={HERO_SCENE} empty /></div>
+    </div>
+  </main>
+</BaseLayout>
+
+<style>
+  main {
+    flex: 1;
+    overflow-x: clip;
+  }
+
+  .container {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: center;
+    padding-block: 32px 64px;
+  }
+
+  h1 {
+    font-size: clamp(44px, 6vw, 76px);
+    letter-spacing: -0.04em;
+  }
+
+  p {
+    max-width: 26em;
+    margin: 24px 0 32px;
+    color: var(--on-desk-soft);
+    font-size: 19px;
+  }
+
+  .stage {
+    --scene-scale: 0.7;
+  }
+
+  @media (max-width: 860px) {
+    .container {
+      grid-template-columns: 1fr;
+    }
+
+    .stage {
+      --scene-scale: 0.5;
+    }
+  }
+</style>

@@ -1,0 +1,25 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { toSidebar } from '../../lib/docs-nav';
+
+export const getStaticPaths = async () => {
+  const pages = await getCollection('guide');
+  const sidebar = toSidebar(pages.map(({ id, data }) => ({ slug: id, ...data })));
+  return pages.map((page) => ({ params: { slug: page.id }, props: { page, sidebar } }));
+};
+
+interface Props {
+  readonly page: CollectionEntry<'guide'>;
+  readonly sidebar: ReturnType<typeof toSidebar>;
+}
+
+const { page, sidebar } = Astro.props;
+const { Content, headings } = await render(page);
+const toc = headings.filter(({ depth }) => depth === 2);
+---
+
+<DocsLayout title={page.data.title} description={page.data.description} sidebarLabel="Guide" sidebar={sidebar} toc={toc}>
+  <Content />
+</DocsLayout>

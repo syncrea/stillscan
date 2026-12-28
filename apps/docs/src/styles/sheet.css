@@ -1,0 +1,71 @@
+/* The fictional sheet, 420 x 594 px. It is paper, so it ignores the theme. */
+.sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 420px;
+  height: 594px;
+  padding: 38px 36px;
+  overflow: hidden;
+  transform-origin: 0 0;
+  background: #fff;
+  color: #1b1d2a;
+  font:
+    400 10.5px/1.5 'Geist Sans',
+    sans-serif;
+}
+
+.sheet p {
+  margin: 0;
+}
+
+.sheet b {
+  font-weight: 600;
+}
+
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  text-align: right;
+}
+
+.sheet-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 0 50% 50%;
+  background: #3d7a4c;
+}
+
+.sheet .sheet-title {
+  margin: 30px 0 16px;
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.sheet .sheet-intro {
+  margin-bottom: 20px;
+}
+
+.sheet-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid #cfd2df;
+}
+
+.sheet .sheet-sum {
+  border-bottom: 2px solid #1b1d2a;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sheet-foot {
+  position: absolute;
+  right: 36px;
+  bottom: 34px;
+  left: 36px;
+  color: #555a70;
+}

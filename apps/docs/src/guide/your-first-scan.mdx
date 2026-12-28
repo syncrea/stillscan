@@ -1,0 +1,39 @@
+---
+title: Your first scan
+description: From an empty video element to a straight, readable image of a page.
+group: Start
+order: 2
+---
+
+This page takes you from an empty video element to a straight, readable image. You need a page served over HTTPS, because browsers only open the camera there.
+
+## Start the camera
+
+Create a scanner with a model and hand it a video element. Starting asks for permission.
+
+```ts
+const scanner = createScanner({ model: docaligner() });
+const started = await scanner.start(video);
+
+if (!started.success) show(started.error.code);
+```
+
+## Tell people what to do
+
+While the camera runs, the scanner reports one hint at a time. Turn each code into a sentence in your app's language.
+
+| Code         | What is going on                         |
+| ------------ | ---------------------------------------- |
+| `no-page`    | No document in view                      |
+| `too-dark`   | Not enough light for a clean scan        |
+| `too-far`    | The page fills too little of the picture |
+| `hold-still` | Page found, waiting for a steady hand    |
+
+## Take the picture
+
+Capturing takes a burst and returns one page, already straightened. Choose how it should look when you turn it into an image.
+
+```ts
+const page = await scanner.capture();
+const image = await page.toBlob({ preset: 'grey' });
+```

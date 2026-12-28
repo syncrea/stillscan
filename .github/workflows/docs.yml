@@ -34,8 +34,16 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Lint, typecheck and build the docs
-        run: pnpm nx run-many -t lint typecheck build -p docs
+      - name: Lint, typecheck, test and build the docs
+        run: pnpm nx run-many -t lint typecheck test build -p docs
+
+      - name: Install Chromium for the smoke tests
+        run: pnpm --dir apps/docs exec playwright install --with-deps chromium
+
+      - name: Smoke tests
+        run: pnpm nx run docs:e2e
+        env:
+          CI: 'true'
 
       - name: Upload the site
         if: github.event_name != 'pull_request'

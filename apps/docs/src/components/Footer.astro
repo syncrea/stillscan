@@ -1,0 +1,95 @@
+---
+import { NAV, SITE } from '../lib/site';
+import Wordmark from './Wordmark.astro';
+
+interface Props {
+  readonly width: 'content' | 'wide';
+}
+
+const { width } = Astro.props;
+---
+
+<footer class:list={['site-footer', `width-${width}`]}>
+  <div class="footer-inner">
+    <a class="brand" href="/" aria-label="stillscan home"><Wordmark size={18} /></a>
+    <nav aria-label="Footer">
+      <ul>
+        {NAV.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
+        {SITE.repositoryUrl && <li><a href={SITE.repositoryUrl}>GitHub</a></li>}
+      </ul>
+    </nav>
+    <p>In development · MIT License · syncrea</p>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    --wordmark-mark: var(--link);
+    --wordmark-text: var(--ink);
+
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  .footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 28px;
+    margin: 0 auto;
+    padding: 24px var(--gutter);
+  }
+
+  .width-content .footer-inner {
+    max-width: var(--content);
+  }
+
+  .width-wide {
+    border-top: 1px solid var(--line);
+  }
+
+  .width-wide .footer-inner {
+    max-width: var(--wide);
+    padding: 24px 32px;
+  }
+
+  .brand,
+  li a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 28px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li a {
+    color: var(--muted);
+  }
+
+  li a:hover {
+    color: var(--ink);
+  }
+
+  p {
+    margin-left: auto;
+  }
+
+  @media (max-width: 680px) {
+    .width-wide .footer-inner {
+      padding: 24px var(--gutter);
+    }
+
+    p {
+      width: 100%;
+      margin: 0;
+    }
+  }
+</style>
