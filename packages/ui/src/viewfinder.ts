@@ -25,6 +25,14 @@ import { createHintAnnouncer } from './hint-announcer';
 import { cameraIcon, lightIcon } from './icons';
 import { sharedStyles } from './styles';
 
+/**
+ * Longest time the shutter waits for the first look after a pause, in
+ * milliseconds. Before it, the scanner does not know where the page is and
+ * would take the whole picture, and the button that ends a pause can lie
+ * where the shutter appears.
+ */
+const LOOK_TIME = 500;
+
 /** Where the shaky frames lie around the page before the picture is good, as shares of `MAX_SHAKE`. */
 const SHAKES: readonly Quad[] = [
   [-1, -0.7, -0.6, -1, -0.9, -0.5, -0.7, -0.8],
@@ -77,6 +85,8 @@ export class StillscanViewfinder extends StillscanElement {
   #chosenId?: string;
   /** Whether the scanner's pause is this element's doing. */
   #hasPaused = false;
+  /** Runs after a pause until a page is seen, at most for `LOOK_TIME`. */
+  #lookTimer?: ReturnType<typeof setTimeout>;
   readonly #announcer = createHintAnnouncer((text) => this.announce(text));
 
   constructor() {
@@ -121,6 +131,7 @@ export class StillscanViewfinder extends StillscanElement {
     super.disconnectedCallback();
     this.#announcer.stop();
     this.#resume();
+    this.#endLook();
   }
 
   protected override updated(): void {
@@ -173,7 +184,7 @@ export class StillscanViewfinder extends StillscanElement {
           class="shutter"
           part="shutter"
           aria-label=${this.texts.camera.shutter}
-          aria-disabled=${String(!isOn || isCapturing)}
+          aria-disabled=${String(!this.#canCapture)}
           ?data-busy=${isCapturing}
           @click=${this.#capture}
         >
@@ -275,16 +286,36 @@ export class StillscanViewfinder extends StillscanElement {
     }
   }
 
+  #endLook(): void {
+    clearTimeout(this.#lookTimer);
+    this.#lookTimer = undefined;
+  }
+
+  get #canCapture(): boolean {
+    const { status, outline } = this.scanner?.snapshot ?? {};
+    return (
+      status === 'running' &&
+      !this.isPaused &&
+      (this.#lookTimer === undefined || outline !== undefined)
+    );
+  }
+
   /** Leaves a pause alone that the app asked for. */
   #resume(): void {
     if (this.#hasPaused) {
       this.#hasPaused = false;
       this.scanner?.resume();
+      this.#endLook();
+      this.#lookTimer = setTimeout(() => {
+        this.#endLook();
+        this.requestUpdate();
+      }, LOOK_TIME);
+      this.requestUpdate();
     }
   }
 
   readonly #capture = async (): Promise<void> => {
-    if (this.scanner?.snapshot.status !== 'running') {
+    if (!this.#canCapture) {
       return;
     }
     const result = await this.track((scanner) => scanner.capture());
