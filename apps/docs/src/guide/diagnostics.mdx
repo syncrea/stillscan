@@ -18,6 +18,8 @@ Nothing is sent anywhere. What happens with the messages is up to your app. They
 | `model-loaded`                     | The model and the WebAssembly file are ready. Says how long each download took and what went over the network, and how long compiling, reading the model and the first run took.                                        |
 | `detection`                        | A live picture was searched for a page. Several times a second.                                                                                                                                                         |
 | `capture`                          | A page was taken. Says how long the page lay still before the shutter (`held`), when the picture was taken (`taken`), when the page was ready (`total`), how long each step took and what the light was like (`light`). |
+| `exposure`                         | The scanner changed the exposure because of `maxExposureTime`. Says what it set and how far off the light was.                                                                                                          |
+| `exposure-given-up`                | The camera refused the exposure settings, or the picture did not follow them. It stays automatic.                                                                                                                       |
 | `import`, `corners`, `enhancement` | A page was made of a photo, or made again.                                                                                                                                                                              |
 | `export`                           | A page was written to a file.                                                                                                                                                                                           |
 | `memory`                           | How many bytes the pages take, after those not in use were packed.                                                                                                                                                      |
@@ -25,7 +27,7 @@ Nothing is sent anywhere. What happens with the messages is up to your app. They
 
 A capture that took long explains itself in `timeline`: every step of the two workers on that page, from before the shutter on, with its start and duration. `finder` looks for pages, `maker` does the rest.
 
-`light` has the noise and the brightness of the frames and, where the browser tells, the sensitivity (`iso`) and the exposure time. Do not rely on the last two: on the one phone that was measured they stayed at ISO 100 and 8.3 ms whatever the light was. The scanner decides nothing by them.
+`light` has the noise and the brightness of the frames, and how they were exposed. With [`maxExposureTime`](/guide/camera/#limit-the-exposure-time), `exposureMode` is `manual` and `exposureTime` and `iso` are what the scanner set. In `automatic` mode they are left out: on the one phone that was measured, the browser said ISO 100 and 8.3 ms whatever the camera did.
 
 Phones remove noise before a browser sees the picture. A dark picture can therefore measure clean and still be smeared. A low `brightness` is the best sign of that.
 

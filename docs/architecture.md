@@ -46,7 +46,7 @@ flowchart TD
 | `core`             | The contracts and pure helpers: frames, corners, homographies, stages, codes            |
 | `graphics`         | WebGL2: context, textures, shader passes                                                |
 | `runtime`          | The worker shell: calls, moving frames, cancelling                                      |
-| `camera`           | Permission, resolution, choice of camera, live frames                                   |
+| `camera`           | Permission, resolution, choice of camera, live frames, exposure limit                   |
 | `detection`        | Runs a model with ONNX Runtime Web and smooths the outline                              |
 | `fusion`           | Sharpness, alignment and the running stack                                              |
 | `imaging`          | Straightening, looks and writing files                                                  |
@@ -150,6 +150,7 @@ sequenceDiagram
 ```
 
 1. **Camera.** `createCamera` asks for 4096 x 3072 and reads back what was granted. `requestVideoFrameCallback` announces each frame; it is the one way that Safari and Chrome share.
+   With `maxExposureTime` the camera also keeps the exposure short, see [the exposure limit](#the-exposure-limit).
 2. **Detect.** The frame is shrunk to the model's input. Four heatmaps come out, one per corner, and are decoded to positions finer than a pixel of the heatmap.
 3. **Decide.** The session takes in each observation with its time. It picks one hint, tracks how steady the page is and returns _effects_ such as `capture`. It never reads a clock and never touches a frame, so tests can play hours of scanning in milliseconds.
 4. **Collect.** See [the running stack](#the-running-stack).
@@ -220,6 +221,33 @@ flowchart TD
 - **Memory.** `memoryLimit` covers the running picture and all frames at hand. On top come the camera's planes, one copy per worker (19 MB each at 3072 x 4080 at most), and up to 10 MB of small copies. A tight limit means fewer frames at hand, never smaller ones.
 
 The defaults are in [`capture.ts`](../packages/core/src/capture.ts), each with its unit.
+
+## The exposure limit
+
+A moving hand blurs a long exposure, and merging frames removes noise but no blur. With `camera.maxExposureTime` the scanner therefore sets exposure time and ISO by hand. [`exposure-control.ts`](../packages/camera/src/exposure-control.ts) decides, [`exposure-rules.ts`](../packages/camera/src/exposure-rules.ts) does the arithmetic, and the device lab measures with the same rules.
+
+```mermaid
+stateDiagram-v2
+  auto: Automatic
+  changing: Changing
+  manual: Manual
+  off: Automatic for good
+  [*] --> auto
+  auto --> changing: brightness is steady,<br/>it becomes the target
+  changing --> changing: still too dark or bright
+  changing --> manual: within half a stop
+  manual --> changing: the light changed
+  changing --> off: refused, or no effect
+  manual --> auto: torch, turned phone,<br/>hidden page, stop
+  changing --> auto: a picture cannot wait
+```
+
+- **The picture is the only light meter.** Browsers tell wrong numbers in automatic mode. The finder already has a small copy of each frame, so the brightness of the page and of the whole picture costs nothing. With a page in view only the page counts. A page that comes into view sets its own target, so white paper on a dark desk is not mistaken for light.
+- **Time first, then ISO.** The time stays at the limit up to ISO 2000. Then it grows to 10, 20 and 30 ms. In daylight at ISO 50 it gets shorter.
+- **Few corrections, each of them bounded.** Less than half a stop is ignored. More has to be seen twice. The ISO is not trusted to be linear, so the result is measured and corrected again.
+- **A change takes up to 500 ms to show.** Until then no frame is collected, nothing is captured by itself, and the session is told neither the brightness nor the looks of the page, which would seem to be another one. Frames from before the change are dropped with their noise values.
+- **Nothing changes during a capture.** If somebody taps before the first good exposure was found, or a steady page has waited 0.6 s for it, automatic mode comes back and the picture is taken with that.
+- **A lucky first guess proves nothing:** a camera that ignores the settings looks the same. So once the first page is taken, the scanner makes the picture darker for a moment and checks that it follows. `isConfirmed` in the diagnostics says whether that happened.
 
 ## Failures
 

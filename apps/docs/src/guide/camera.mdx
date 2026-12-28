@@ -35,6 +35,21 @@ If the short side is under 1080 pixels, starting fails with `resolution-too-low`
 
 <Sample file="camera" region="minimum" />
 
+## Limit the exposure time
+
+In dim light a camera exposes each frame for longer, up to 33 ms on the measured phone. A hand that moves in that time blurs the picture, and merging frames cannot undo that. It can remove noise. So you can ask for short exposures and accept a little more noise:
+
+<Sample file="camera" region="exposure" />
+
+- **It is off by default,** because it has been measured on one phone only and not yet tried in complete scans.
+- **It works in Chrome on Android,** where the camera lets a page set exposure time and ISO. On iPhones, and in every other browser that lacks these settings, the option changes nothing and reports no error.
+- **10 ms is a good start.** On the measured phone it cost almost no noise. Lamps on 50 Hz mains flicker 100 times a second, and multiples of 10 ms cannot show stripes of that. At 5 ms the noise was half as high again.
+- **The picture stays as bright as before.** The scanner looks at the brightness of the live picture and sets the ISO to match. When the light changes, it follows after about a second. In very dim light the ISO is not enough, and the scanner exposes for 20 or 30 ms after all.
+- **It needs the page detection,** which measures the brightness. Until the model is loaded, the camera stays automatic.
+- **The first page can take longer.** If the phone lies still over the page from the very first moment, the capture waits for the new exposure: 0.6 s in a simulation with the delays of the measured phone, 1.2 s when the first try was far off. After a second of aiming it costs no time.
+
+If the camera refuses the settings or the picture does not follow them, it stays automatic for as long as the scanner lives. The [diagnostics](/guide/diagnostics/) tell you so.
+
 ## Choose a camera
 
 The scanner opens the camera on the back. The list of cameras is empty until the person has allowed the camera once.

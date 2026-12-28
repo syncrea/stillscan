@@ -61,6 +61,19 @@ Only picking good frames has to keep up with the camera. Everything after that i
 
 The result says which strategy produced it, how many frames went in, why it stopped, and why it fell back if it did. `strategy: 'sharpest'` turns stacking off.
 
+### D6b A short exposure, with the ISO making up for it
+
+Added on 2026-12-28 at the owner's request. More frames remove noise but no blur (D6), so the time of a single exposure is worth limiting. On the measured phone 10 ms had practically the noise of 33 ms and was up to 1.2 times as sharp in a moving hand (`docs/device-lab.md`).
+
+- **The app sets a longest time,** `camera.maxExposureTime`. Off by default until complete scans with it were tried on phones. The lab's scanner page has it on, at 10 ms.
+- **Automatic mode sets the target.** The camera starts as always. The brightness it settles at is what the manual exposure has to reach, measured in the live picture, because the browser's own numbers are wrong in automatic mode.
+- **The first guess** comes from the exposure time the browser tells when the camera opens, with an assumed ISO. That is a guess from three visits to one phone. The measured picture corrects it.
+- **Dim light may exceed the limit,** in steps of 10 ms up to 30 ms, once ISO 2000 is not enough. A dark picture helps nobody.
+- **People do not wait for it.** A capture is held while the brightness jumps, but not for more than 0.6 s while the first good exposure is being found. Then it is taken in automatic mode.
+- **Without the settings nothing happens.** iPhones have none today, and that is not an error. A camera that refuses them or ignores them stays automatic for the rest of the session and says so in the diagnostics.
+
+Rejected: `exposureCompensation`, which makes the picture darker but leaves the time to the phone. And remembering the exposure between visits, because the light is another one.
+
 ### D7 The page keeps its true proportions
 
 The aspect ratio is computed from the four corners and the camera geometry, not from their bounding box. A ratio close to A4, A5 or Letter snaps to it. Otherwise the computed ratio stays. The uncropped source is kept with each page until it is released, so corners can be corrected later without a new photo.

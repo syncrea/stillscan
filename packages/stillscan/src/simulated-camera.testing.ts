@@ -6,6 +6,7 @@ import {
   drawDocument,
   type BurstOptions,
   type DocumentKind,
+  type ExposureModel,
 } from '@stillscan/testing';
 
 /** What the camera shows: a few frames, over and over. */
@@ -61,9 +62,44 @@ export interface SimulatedCamera {
   readonly dispose: () => void;
 }
 
+/** Stored brightness of a page in automatic mode, see `createExposureModel`. */
+const AUTOMATIC_BRIGHTNESS = 0.67;
+
+/** Lets a track take exposure settings like Chrome on Android. */
+const giveExposure = (track: MediaStreamTrack, model: ExposureModel): void => {
+  const capabilities = track.getCapabilities();
+  const settings = track.getSettings();
+  track.getCapabilities = () =>
+    ({
+      ...capabilities,
+      exposureMode: ['continuous', 'manual'],
+      exposureTime: { min: 0.26, max: 160_000 },
+      iso: { min: 21, max: 5333 },
+    }) as MediaTrackCapabilities;
+  // In automatic mode the ISO is wrong, as on the measured phone.
+  track.getSettings = () =>
+    ({ ...settings, exposureTime: 83, iso: 100 }) as MediaTrackSettings;
+  track.applyConstraints = async (constraints) => {
+    const [setting] = (constraints?.advanced ??
+      []) as unknown as readonly Readonly<Record<string, unknown>>[];
+    if (setting['exposureMode'] === 'manual') {
+      await model.set({
+        time: Number(setting['exposureTime']) / 10,
+        iso: Number(setting['iso']),
+      });
+    } else if (setting['exposureMode'] === 'continuous') {
+      await model.setAutomatic();
+    }
+  };
+};
+
+/**
+ * @param exposure - Makes the picture as bright as this says. Without it, the camera has no exposure settings.
+ */
 export const createSimulatedCamera = (
   first: Scene,
   framesPerSecond = 30,
+  exposure?: ExposureModel,
 ): SimulatedCamera => {
   let scene = first;
   let index = 0;
@@ -80,13 +116,24 @@ export const createSimulatedCamera = (
     }
     context?.putImageData(scene.frames[index % scene.frames.length], 0, 0);
     index++;
+    const share = exposure ? exposure.brightness() / AUTOMATIC_BRIGHTNESS : 1;
+    if (context && Math.abs(share - 1) > 0.01) {
+      context.filter = `brightness(${share})`;
+      context.drawImage(canvas, 0, 0);
+      context.filter = 'none';
+    }
   };
   draw();
   const timer = setInterval(draw, 1000 / framesPerSecond);
   return {
     getUserMedia: async () => {
       const stream = canvas.captureStream(framesPerSecond);
-      stream.getVideoTracks().forEach((track) => tracks.add(track));
+      stream.getVideoTracks().forEach((track) => {
+        tracks.add(track);
+        if (exposure) {
+          giveExposure(track, exposure);
+        }
+      });
       return stream;
     },
     show: (next) => {

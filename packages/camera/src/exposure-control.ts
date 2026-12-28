@@ -16,6 +16,12 @@ export interface LightReading {
   readonly picture: number;
   /** Mean inside the page. Left out when no page is in view. */
   readonly page?: number;
+  /**
+   * `waiting`: a picture would be taken now if the light did not change.
+   * `none`: the page in view was taken already, so a change disturbs nobody.
+   * @defaultValue `'aiming'`
+   */
+  readonly demand?: 'none' | 'aiming' | 'waiting';
 }
 
 /** What the camera really uses, as far as anybody can know. */
@@ -25,6 +31,8 @@ export interface CameraExposure {
   /** Milliseconds. */
   readonly exposureTime?: number;
   readonly iso?: number;
+  /** Whether the picture was seen to follow the settings. Only in `manual` mode. */
+  readonly isConfirmed?: boolean;
 }
 
 /** Why the exposure is automatic again. */
@@ -90,10 +98,14 @@ export interface ExposureControl {
 
 /** Milliseconds until a new exposure shows. The measured phone took 290 to 490, see docs/device-lab.md. */
 const TIME_TO_SHOW = 500;
+/** Before that, a change counts when it can be seen, but not earlier than this. */
+const EARLIEST = 250;
 /** The same for the way back to automatic mode, which took 250 to 330. */
 const TIME_TO_AUTOMATIC = 400;
 /** After this long without any effect, a setting has none. */
 const TIME_TO_FOLLOW = 1000;
+/** How long a picture waits for the first good exposure. After that it is taken in automatic mode. */
+const LONGEST_WAIT = 600;
 /** Automatic mode counts as settled after this long, even when the readings differ. */
 const PATIENCE = 2000;
 /** How much two readings of a settled picture may differ, as a factor. */
@@ -183,6 +195,8 @@ export const createExposureControl = ({
     picture: 0.5,
   };
   let pageSeenAt = -Infinity;
+  /** Since when a picture waits for the exposure. */
+  let waitingSince: number | undefined;
 
   const describe = (): CameraExposure =>
     phase.type === 'changing' || phase.type === 'manual'
@@ -190,6 +204,7 @@ export const createExposureControl = ({
           mode: 'manual',
           exposureTime: phase.exposure.time,
           iso: phase.exposure.iso,
+          isConfirmed,
         }
       : { mode: 'automatic' };
 
@@ -202,6 +217,7 @@ export const createExposureControl = ({
     if (wasManual) {
       validFrom = now() + TIME_TO_AUTOMATIC;
       void port.setAutomatic();
+      onEvent({ type: 'changed', exposure: describe() });
     }
   };
 
@@ -215,9 +231,6 @@ export const createExposureControl = ({
       // The light may have changed right now, for example the camera's own.
       from: now() + (wasManual ? TIME_TO_AUTOMATIC : 0),
     });
-    if (wasManual) {
-      onEvent({ type: 'changed', exposure: describe() });
-    }
   };
 
   const giveUp = (reason: ExposureFailureReason, detail?: string): void => {
@@ -360,12 +373,18 @@ export const createExposureControl = ({
     reading: LightReading,
   ): void => {
     const limits = port.limits();
-    if (!isApplied || reading.at < at + TIME_TO_SHOW || !limits) {
+    const moved = compare(reading, before);
+    const isVisible =
+      expected === undefined
+        ? !isWithin(moved, TOLERANCE)
+        : hasFollowed(moved, expected, 0.6);
+    const isShown = reading.at >= at + (isVisible ? EARLIEST : TIME_TO_SHOW);
+    if (!isApplied || !isShown || !limits) {
       return;
     }
-    const moved = compare(reading, before);
+    validFrom = Math.min(validFrom, reading.at);
     if (expected === undefined) {
-      isConfirmed ||= !isWithin(moved, TOLERANCE);
+      isConfirmed ||= isVisible;
     } else if (hasFollowed(moved, expected, 0.3)) {
       isConfirmed = true;
       failures = 0;
@@ -388,19 +407,6 @@ export const createExposureControl = ({
     }
     const share = shareOf(reading);
     if (isWithin(share, TOLERANCE)) {
-      if (!isConfirmed) {
-        // As bright as before: a lucky guess, or a camera that ignores all of this.
-        const probe = planExposure(
-          productOf(exposure) * PROBE,
-          maxTime,
-          limits,
-        );
-        change(probe, reading, {
-          expected: productOf(probe) / productOf(exposure),
-          light: share,
-        });
-        return;
-      }
       lastProduct = productOf(exposure) / share;
       isFound = true;
       steps = 0;
@@ -422,9 +428,35 @@ export const createExposureControl = ({
     }
   };
 
+  /**
+   * After a lucky first guess the picture is as bright as before, which is also
+   * what a camera shows that ignores all of this. A darker try tells the two
+   * apart. It can be seen, so it waits for a moment in which nobody needs the picture.
+   */
+  const probe = (
+    exposure: Exposure,
+    reading: LightReading,
+    limits: ExposureLimits,
+  ): void => {
+    const next = planExposure(
+      productOf(exposure) * PROBE,
+      maxTime,
+      limits,
+      exposure,
+    );
+    change(next, reading, {
+      expected: productOf(next) / productOf(exposure),
+      light: shareOf(reading),
+    });
+  };
+
   const follow = (exposure: Exposure, reading: LightReading): void => {
     const limits = port.limits();
     adoptPage(reading);
+    if (!isConfirmed && limits && reading.demand === 'none') {
+      probe(exposure, reading, limits);
+      return;
+    }
     const share = shareOf(reading);
     const tolerance =
       reading.page === undefined ? PICTURE_TOLERANCE : TOLERANCE;
@@ -442,6 +474,25 @@ export const createExposureControl = ({
     }
   };
 
+  /** If a good exposure was not found yet, automatic mode takes over. */
+  const settle = (): void => {
+    if (phase.type === 'changing' && !isFound) {
+      restart();
+    }
+  };
+
+  /** Finding the first good exposure must not keep anybody waiting for long. */
+  const limitWait = ({ at, demand }: LightReading): void => {
+    if (demand !== 'waiting' || phase.type !== 'changing') {
+      waitingSince = undefined;
+      return;
+    }
+    waitingSince ??= at;
+    if (at - waitingSince >= LONGEST_WAIT) {
+      settle();
+    }
+  };
+
   return {
     restart,
     suspend: () => goAutomatic({ type: 'off' }),
@@ -453,12 +504,9 @@ export const createExposureControl = ({
       } else if (phase.type === 'manual') {
         follow(phase.exposure, reading);
       }
+      limitWait(reading);
     },
-    settle: () => {
-      if (phase.type === 'changing' && !isFound) {
-        restart();
-      }
-    },
+    settle,
     exposure: describe,
     validFrom: () => validFrom,
     isChanging: () => phase.type === 'changing' || readingsOff > 0,

@@ -130,5 +130,5 @@ export const planExposure = (
  */
 export const guessProduct = (told: number | undefined): number => {
   const time = told !== undefined && told > 0 && told <= 100 ? told : 8;
-  return time * (time < 5 ? 100 : 800);
+  return time * (time < 5 ? 100 : 1000);
 };

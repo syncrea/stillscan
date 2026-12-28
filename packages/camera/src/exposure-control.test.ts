@@ -47,13 +47,18 @@ const setUp = ({
     },
   });
   /** What the page and the whole picture give back; without a page only the desk. */
-  let view: { readonly page?: number; readonly picture: number } = {
+  let view: {
+    readonly page?: number;
+    readonly picture: number;
+    readonly demand?: LightReading['demand'];
+  } = {
     page: 1,
     picture: 0.7,
   };
   const read = (): LightReading => ({
     at: time,
     picture: model.brightness(view.picture),
+    ...(view.demand && { demand: view.demand }),
     ...(view.page !== undefined && { page: model.brightness(view.page) }),
   });
   const run = async (milliseconds: number): Promise<void> => {
@@ -153,6 +158,30 @@ describe('the exposure limit', () => {
     expect(light()).toBeLessThan(1.45);
   });
 
+  it.each([
+    [2, 1],
+    [5, 1],
+    [1 / 3, 2],
+    [1 / 20, 2],
+  ])(
+    'is right again soon after the light changes (%d times the exposure)',
+    async (factor, changes) => {
+      const { run, light, control, events, setProduct } = setUp();
+      await run(4000);
+      const before = events.length;
+      setProduct(9100 * factor);
+      let took = 0;
+      do {
+        await run(INTERVAL);
+        took += INTERVAL;
+      } while (control.isChanging());
+      expect(took).toBeLessThanOrEqual(1000 * changes);
+      expect(events.length - before).toBe(changes);
+      expect(light()).toBeGreaterThan(1 / 1.45);
+      expect(light()).toBeLessThan(1.45);
+    },
+  );
+
   it('ignores a small change of the light', async () => {
     const { run, events, setProduct } = setUp();
     await run(4000);
@@ -195,17 +224,20 @@ describe('the exposure limit', () => {
 
   it.each([
     [8.3, 9100],
-    // As bright as before by chance: only a try shows that nothing follows.
-    [8.3, 6640],
+    [33, 26_000],
   ])(
     'gives up when the picture does not follow (%d, %d)',
     async (told, product) => {
-      const { run, control, events, model } = setUp({
+      const { run, control, events, model, show } = setUp({
         behaviour: 'ignores',
         told,
         product,
       });
-      await run(4000);
+      await run(2000);
+      // As bright as before: a lucky guess looks the same.
+      expect(control.exposure().isConfirmed).toBe(false);
+      show({ page: 1, picture: 0.7, demand: 'none' });
+      await run(2000);
       expect(events.at(-1)).toEqual({ type: 'given-up', reason: 'no-effect' });
       expect(control.exposure()).toEqual({ mode: 'automatic' });
       expect(model.requests.at(-1)).toBeUndefined();
@@ -243,6 +275,31 @@ describe('the exposure limit', () => {
     expect(control.exposure().mode).toBe('manual');
     expect(control.isChanging()).toBe(false);
     expect(events.length - before).toBe(1);
+  });
+
+  it('tries once whether the camera follows, after the first picture', async () => {
+    const { run, control, events, light, show } = setUp();
+    await run(3000);
+    expect(events).toHaveLength(1);
+    expect(control.exposure().isConfirmed).toBe(false);
+    show({ page: 1, picture: 0.7, demand: 'none' });
+    await run(4000);
+    expect(control.exposure().isConfirmed).toBe(true);
+    expect(light()).toBeGreaterThan(1 / 1.45);
+    // Darker, and back.
+    expect(events).toHaveLength(3);
+    await run(4000);
+    expect(events).toHaveLength(3);
+  });
+
+  it('does not keep a picture waiting for long', async () => {
+    const { run, control, show } = setUp({ told: 1.5 });
+    show({ page: 1, picture: 0.7, demand: 'waiting' });
+    await run(400);
+    expect(control.isChanging()).toBe(true);
+    await run(800);
+    expect(control.isChanging()).toBe(false);
+    expect(control.exposure().mode).toBe('automatic');
   });
 
   it('takes a picture in automatic mode while a good exposure is not found', async () => {
