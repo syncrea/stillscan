@@ -1,4 +1,4 @@
-import type { DocalignerModel } from './definition';
+import type { ModelDefinition } from '@syncrea/stillscan';
 
 export interface DocalignerOptions {
   /**
@@ -17,7 +17,7 @@ export interface DocalignerOptions {
  */
 export const docaligner = ({
   url,
-}: DocalignerOptions = {}): DocalignerModel => ({
+}: DocalignerOptions = {}): ModelDefinition => ({
   name: 'docaligner-lcnet100',
   version: '1.1.1',
   format: 'onnx',
