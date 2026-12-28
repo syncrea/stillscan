@@ -44,13 +44,21 @@ def report(config: dict, run: Path) -> None:
 
     scenes = drawn(5000, options["synthetic_scenes"])
     empty = drawn(6000, options["page_free_scenes"], page_free=1.0)
-    stacks = drawn(7000, 1000, page_free=0, cropped=0, stacked=1.0, crossed=0.5)
-    table: dict[str, dict] = {"synthetic": {}, "page_free": {}, "stacks": {}, "smartdoc": {}}
+    whole = {"page_free": 0, "cropped": 0}
+    special = {
+        "stacks": drawn(7000, 1000, **whole, stacked=1.0, crossed=0.5),
+        "bands": drawn(8000, 1000, **whole, banded=1.0),
+        "close": drawn(9000, 1000, **whole, close=1.0),
+        "diamonds": drawn(10000, 1000, **whole, diamond=1.0),
+        "frames": drawn(11000, 1000, **whole, framed=1.0),
+    }
+    table: dict[str, dict] = {key: {} for key in ("synthetic", "page_free", *special, "smartdoc")}
     for name, predict in predictors.items():
         table["synthetic"][name] = summarise(evaluate_scenes(predict, scenes))
         table["page_free"][name] = summarise(evaluate_scenes(predict, empty))
-        table["stacks"][name] = summarise(evaluate_scenes(predict, stacks))
-        shown = {key: table[key][name] for key in ("synthetic", "page_free", "stacks")}
+        for key, set_of_scenes in special.items():
+            table[key][name] = summarise(evaluate_scenes(predict, set_of_scenes))
+        shown = {key: rows[name] for key, rows in table.items() if name in rows}
         print(name, json.dumps(shown), flush=True)
     frames = smartdoc_frames(RAW / "smartdoc15-ch1" / "frames", options["smartdoc_every"])
     results, detections = evaluate_smartdoc(predictors, frames)
@@ -68,7 +76,8 @@ def report(config: dict, run: Path) -> None:
     pictures.mkdir(exist_ok=True)
     pair = {"ours": predictors["ours"], "docaligner": predictors["docaligner_bgr"]}
     draw_scenes(pictures, scenes, empty, pair)
-    draw_scenes(pictures, stacks, [], pair, "stacks")
+    for key, set_of_scenes in special.items():
+        draw_scenes(pictures, set_of_scenes, [], pair, key)
     order = np.argsort([r.iou for r in results["ours"]])
     # One bad frame per video at most, so the picture shows different failures.
     seen, chosen = set(), []

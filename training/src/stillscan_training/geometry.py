@@ -6,7 +6,7 @@ one unit long and the origin at its centre. Corners always run clockwise as seen
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import torch
 from torch import Tensor
@@ -78,13 +78,43 @@ def visible_share(homography: Tensor, half: Tensor, steps: int = 12) -> Tensor:
     return (on_page.abs() <= half[:, None]).all(-1).float().mean(-1)
 
 
+def zoom_to_page(
+    cameras: Cameras, frame: Tensor, use: Tensor, margins: Tensor
+) -> tuple[Cameras, Tensor]:
+    """Cuts the picture down to the page plus a margin, as the scanner does with its burst.
+
+    `margins` (B x 4: left, top, right, bottom) are shares of the page's width or height in the
+    picture. Pages outside `use` keep their picture.
+    """
+    low, high = cameras.corners.amin(1), cameras.corners.amax(1)
+    size = high - low
+    start, end = low - margins[:, :2] * size, high + margins[:, 2:] * size
+    start = torch.where(use[:, None], start, 0.0)
+    end = torch.where(use[:, None], end, 1.0)
+    scale = 1 / (end - start)
+    cut = torch.diag_embed(torch.cat([scale, torch.ones_like(scale[:, :1])], -1))
+    cut[:, :2, 2] = -start * scale
+    zoomed = replace(
+        cameras,
+        homography=cut @ cameras.homography,
+        intrinsics=cut @ cameras.intrinsics,
+        corners=(cameras.corners - start[:, None]) * scale[:, None],
+    )
+    return zoomed, frame * scale[:, 1] / scale[:, 0]
+
+
 def sample_cameras(
-    aspect: Tensor, want_cropped: Tensor, generator: torch.Generator, attempts: int = 24
+    aspect: Tensor,
+    want_cropped: Tensor,
+    generator: torch.Generator,
+    attempts: int = 24,
+    diamond: Tensor | None = None,
 ) -> tuple[Cameras, Tensor]:
     """Draws one plausible phone camera per page.
 
     Returns the cameras and the frames' aspect ratios. Per page, several cameras are drawn and
-    the first one that matches `want_cropped` wins.
+    the first one that matches `want_cropped` wins. Pages in `diamond` are turned by about 45
+    degrees.
     """
     device, b, n = aspect.device, len(aspect), attempts
 
@@ -105,6 +135,9 @@ def sample_cameras(
     quarter = torch.where(uniform(0, 1) < 0.5, 1.0, -1.0) * math.pi / 2
     spin = torch.where(kind < 0.2, uniform(-math.pi, math.pi), normal(math.radians(9)))
     spin = torch.where(kind > 0.88, quarter + normal(math.radians(8)), spin)
+    if diamond is not None:
+        corner = torch.where(uniform(0, 1) < 0.5, 1.0, -1.0) * math.pi / 4
+        spin = torch.where(diamond[:, None], corner + normal(math.radians(6)), spin)
     direction = uniform(0, 2 * math.pi)
     tilt = normal(math.radians(24)).abs().clamp(max=math.radians(62))
     axis = torch.stack([torch.cos(direction), torch.sin(direction), torch.zeros_like(tilt)], -1)

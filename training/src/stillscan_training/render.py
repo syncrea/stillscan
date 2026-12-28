@@ -21,6 +21,7 @@ from .geometry import (
     page_corners,
     project,
     sample_cameras,
+    zoom_to_page,
 )
 from .manifest import require
 
@@ -68,6 +69,12 @@ class Renderer:
         self.cropped = scene["cropped"]
         self.stacked = scene.get("stacked", 0)
         self.crossed = scene.get("crossed", 0)
+        self.framed = scene.get("framed", 0)
+        self.banded = scene.get("banded", 0)
+        self.close = scene.get("close", 0)
+        self.diamond = scene.get("diamond", 0)
+        self.dark = scene.get("dark", 0.07)
+        self.dark_floor = scene.get("dark_floor", 0.09)
         self.device = pack.surfaces.device
         self.generator = torch.Generator(self.device).manual_seed(seed)
 
@@ -89,9 +96,18 @@ class Renderer:
     def batch(self, b: int) -> Batch:
         present = ~self._chance(self.page_free, b)
         page = self._index(len(self.pack.documents), b)
+        # Newer kinds of scenes draw random numbers only when they are used, so that older
+        # configurations still give exactly the scenes they gave before.
+        cropped = self._chance(self.cropped, b)
+        close = self._chance(self.close, b) if self.close else None
         cameras, frame = sample_cameras(
-            self.pack.aspects[page], self._chance(self.cropped, b), self.generator
+            self.pack.aspects[page],
+            cropped if close is None else cropped & ~close,
+            self.generator,
+            diamond=self._chance(self.diamond, b) if self.diamond else None,
         )
+        if close is not None:
+            cameras, frame = zoom_to_page(cameras, frame, close, self._u(0.015, 0.1, b, 4))
         line = (torch.arange(self.side, device=self.device) + 0.5) / self.side
         v, u = torch.meshgrid(line, line, indexing="ij")
         grid = torch.stack([u, v, torch.ones_like(u)], -1)
@@ -103,7 +119,12 @@ class Renderer:
 
         documents = self._textures(self.pack.documents, page)
         paper = documents.flatten(2).median(-1).values
-        image = self._background(xy, below, grid, cameras, paper)
+        if self.framed:
+            documents = self._printed_frame(documents, cameras.half)
+        band = None
+        if self.banded:
+            documents, band = self._band(documents, paper)
+        image = self._background(xy, below, grid, cameras, paper, band)
         image = self._clutter(image, xy, below, cameras.half, present)
 
         if self.stacked:
@@ -149,6 +170,44 @@ class Renderer:
         """Samples repeating textures; mirroring hides the seams."""
         folded = (uv % 2 - 1).abs() * 2 - 1
         return F.grid_sample(textures, folded, align_corners=False, padding_mode="border")
+
+    def _texture_grid(self, texture: Tensor) -> tuple[Tensor, Tensor]:
+        """Horizontal and vertical position on a page texture, 0 to 1."""
+        line = (torch.arange(texture.shape[-1], device=self.device) + 0.5) / texture.shape[-1]
+        y, x = torch.meshgrid(line, line, indexing="ij")
+        return x, y
+
+    def _printed_frame(self, documents: Tensor, half: Tensor) -> Tensor:
+        """A line around the page's content that must not be taken for the paper's edge."""
+        b = len(documents)
+        x, y = self._texture_grid(documents)
+        use = self._chance(self.framed, b)
+        inset = self._u(0.012, 0.09, b)[:, None, None]
+        across = torch.minimum(x, 1 - x) * 2 * half[:, 0, None, None]
+        down = torch.minimum(y, 1 - y) * 2 * half[:, 1, None, None]
+        # Distance to the frame's line; a second line inside it in every third case.
+        gap = torch.minimum(across, down) - inset
+        double = torch.where(self._chance(0.33, b), self._u(0.008, 0.02, b), 0.0)[:, None, None]
+        gap = torch.minimum(gap.abs(), (gap - double).abs())
+        line = ((self._u(0.001, 0.007, b)[:, None, None] - gap) * 400 + 0.5).clamp(0, 1)
+        ink = torch.where(self._chance(0.7, b, 1), self._u(0, 0.25, b, 1), self._u(0, 0.8, b, 3))
+        cover = (line * use[:, None, None])[:, None]
+        return documents * (1 - cover) + cover * ink[:, :, None, None]
+
+    def _band(self, documents: Tensor, paper: Tensor) -> tuple[Tensor, tuple[Tensor, Tensor]]:
+        """A dark or coloured bar along one edge, sometimes with light text on it."""
+        b = len(documents)
+        x, y = self._texture_grid(documents)
+        use = self._chance(self.banded, b)
+        dark = self._u(0.01, 0.22, b, 1) + 0.03 * self._n(b, 3)
+        colour = torch.where(self._chance(0.6, b, 1), dark, self._u(0.02, 0.6, b, 3)).clamp(0, 1)
+        side = self._index(4, b)
+        reach = torch.stack([y, 1 - y, x, 1 - x])[side]
+        bar = (reach < self._u(0.03, 0.22, b)[:, None, None])[:, None]
+        text = (paper[:, :, None, None] - documents).mean(1, keepdim=True).abs()
+        text = text * self._chance(0.6, b)[:, None, None, None]
+        printed = torch.lerp(colour[:, :, None, None], torch.ones_like(documents), text)
+        return torch.where(bar & use[:, None, None, None], printed, documents), (colour, use)
 
     def _pixel_size(self, xy: Tensor) -> Tensor:
         """Size of one rendered pixel on the page's plane."""
@@ -198,10 +257,26 @@ class Renderer:
         ])  # fmt: skip
 
     def _background(
-        self, xy: Tensor, below: Tensor, grid: Tensor, cameras: Cameras, paper: Tensor
+        self,
+        xy: Tensor,
+        below: Tensor,
+        grid: Tensor,
+        cameras: Cameras,
+        paper: Tensor,
+        band: tuple[Tensor, Tensor] | None,
     ) -> Tensor:
         b = len(xy)
         table = self._surface(xy, paper)
+        if band is not None:
+            # The desk takes on the band's colour, so that only a faint edge separates them.
+            colour, use = band
+            near = colour * self._u(0.5, 1.4, b, 1) + 0.03 * self._n(b, 3)
+            texture = (table - table.mean((2, 3), keepdim=True)) * self._u(0.1, 0.8, b)[
+                :, None, None, None
+            ]  # noqa: E501
+            alike = (near[:, :, None, None] + texture).clamp(0.01, 1)
+            similar = use & self._chance(0.75, b)
+            table = torch.where(similar[:, None, None, None], alike, table)
         # A second surface behind a straight edge: the floor beside the table, a desk mat.
         angle = self._u(0, 2 * math.pi, b)
         along = self._turn(xy, angle)[..., 0] - self._u(0.1, 1.1, b)[:, None, None]
@@ -500,8 +575,8 @@ class Renderer:
     def _camera(self, image: Tensor) -> Tensor:
         b = len(image)
         # Automatic exposure aims at a medium brightness and misses it by some margin.
-        dark = self._chance(0.07, b)
-        aim = torch.where(dark, self._u(0.09, 0.2, b), self._u(0.22, 0.72, b))
+        dark = self._chance(self.dark, b)
+        aim = torch.where(dark, self._u(self.dark_floor, 0.2, b), self._u(0.22, 0.72, b))
         exposure = (aim / image.mean((1, 2, 3)).clamp(min=0.02))[:, None, None, None]
         gamma = torch.exp(self._u(-0.3, 0.3, b))[:, None, None, None]
         image = (image * exposure).clamp(1e-4, 1) ** gamma

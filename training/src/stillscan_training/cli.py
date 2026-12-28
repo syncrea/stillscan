@@ -22,6 +22,8 @@ def main() -> None:
         command = commands.add_parser(name, help=text)
         command.add_argument("--config", type=Path, default=ROOT / "configs" / "pilot.toml")
         command.add_argument("--run", type=Path, default=ROOT / "runs" / "pilot")
+        if name == "train":
+            command.add_argument("--resume", action="store_true", help="go on from the checkpoint")
     photos = commands.add_parser("check-photos", help="check a folder of labelled photos")
     photos.add_argument("folder", type=Path)
     arguments = parser.parse_args()
@@ -47,7 +49,7 @@ def main() -> None:
     elif arguments.command == "train":
         from .train import train
 
-        train(config, arguments.run)
+        train(config, arguments.run, arguments.resume)
     elif arguments.command == "export":
         from .export import export
 

@@ -3,6 +3,8 @@
 import copy
 import json
 import math
+import os
+import signal
 import time
 from pathlib import Path
 
@@ -70,15 +72,39 @@ def reorient(
     return image, mask, order_corners(corners)
 
 
-def train(config: dict, run: Path) -> None:
+CHECKPOINT = "checkpoint.pt"
+
+
+def _save_atomically(state: dict, path: Path) -> None:
+    """A crash while writing must not destroy the last good checkpoint."""
+    part = path.with_suffix(".part")
+    torch.save(state, part)
+    os.replace(part, path)
+
+
+def train(config: dict, run: Path, resume: bool = False) -> None:
+    """Trains until `steps`, or until SIGINT or SIGTERM, which save a checkpoint first.
+
+    `resume` goes on from that checkpoint. The scenes in memory are drawn anew then, so an
+    interrupted run is equivalent to an uninterrupted one, but not identical.
+    """
     run.mkdir(parents=True, exist_ok=True)
+    saved_file = run / CHECKPOINT
+    if saved_file.exists() and not resume:
+        raise SystemExit(f"{saved_file} exists: pass --resume to go on, or choose another --run")
+    checkpoint = torch.load(saved_file, map_location="cpu", weights_only=True) if resume else None
+    if checkpoint and checkpoint["config"] != config:
+        raise SystemExit(f"{saved_file} belongs to another configuration")
     (run / "config.json").write_text(json.dumps(config, indent=2))
     options, scene = config["training"], config["scene"]
     torch.manual_seed(config["seed"])
     torch.backends.cudnn.benchmark = True
     torch.cuda.set_per_process_memory_fraction(options["memory_share"])
+    before = checkpoint["minutes"] if checkpoint else 0.0
     started = time.time()
     renderer = Renderer(load_pack(PACKS / "train", "cuda"), scene, config["seed"])
+    if checkpoint:
+        renderer.generator.set_state(checkpoint["generator"])
     pool = ScenePool(renderer, options["pool"], options["render_batch"])
     held_out = held_out_scenes(config, 2000)
 
@@ -97,10 +123,37 @@ def train(config: dict, run: Path) -> None:
         lr=options["learning_rate"], fused=True,
     )  # fmt: skip
     steps, warmup = options["steps"], options["warmup"]
-    log = (run / "log.jsonl").open("w")
+    first = 1
+    if checkpoint:
+        model.load_state_dict(checkpoint["model"])
+        average.load_state_dict(checkpoint["average"])
+        optimiser.load_state_dict(checkpoint["optimiser"])
+        first = checkpoint["step"] + 1
+        del checkpoint
+    log = (run / "log.jsonl").open("a" if resume else "w")
+    stop: list[int] = []
+    for name in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(name, lambda number, _: stop.append(number))
+
+    def minutes() -> float:
+        return round(before + (time.time() - started) / 60, 2)
+
+    def save_checkpoint(step: int) -> None:
+        state = {
+            "model": model.state_dict(),
+            "average": average.state_dict(),
+            "optimiser": optimiser.state_dict(),
+            "generator": renderer.generator.get_state(),
+            "step": step,
+            "minutes": minutes(),
+            "config": config,
+        }
+        _save_atomically(state, saved_file)
+
     sums: dict[str, Tensor] = {}
     owed = 0.0
-    for step in range(1, steps + 1):
+    since = 0
+    for step in range(first, steps + 1):
         rate = min(1.0, step / warmup) * 0.5 * (1 + math.cos(math.pi * step / steps))
         for group in optimiser.param_groups:
             group["lr"] = options["learning_rate"] * max(rate, 1e-3)
@@ -128,19 +181,25 @@ def train(config: dict, run: Path) -> None:
                 old.copy_(new) if not old.is_floating_point() else old.lerp_(new, 1 - keep)
             for name, value in parts.items():
                 sums[name] = sums.get(name, 0) + value.detach()
+        since += 1
         if step % 250 == 0:
-            entry = {name: round(float(value) / 250, 4) for name, value in sums.items()}
-            sums = {}
+            entry = {name: round(float(value) / since, 4) for name, value in sums.items()}
+            sums, since = {}, 0
             if not all(math.isfinite(value) for value in entry.values()):
                 raise FloatingPointError(f"the loss is no longer finite at step {step}: {entry}")
-            _write(log, {"step": step, "minutes": round((time.time() - started) / 60, 2), **entry})
+            _write(log, {"step": step, "minutes": minutes(), **entry})
         if step % options["evaluate_every"] == 0 or step == steps:
             scores = summarise(evaluate_scenes(torch_predictor(average), held_out))
             _write(log, {"step": step, "held_out": scores})
             torch.save(
                 {"model": average.state_dict(), "config": config, "step": step}, run / "model.pt"
             )
-    _write(log, {"done": True, "minutes": round((time.time() - started) / 60, 2)})
+        if stop or step % options.get("checkpoint_every", 2000) == 0 or step == steps:
+            save_checkpoint(step)
+        if stop:
+            _write(log, {"stopped": step, "minutes": minutes()})
+            return
+    _write(log, {"done": True, "minutes": minutes()})
 
 
 def held_out_scenes(config: dict, count: int) -> list[Batch]:
