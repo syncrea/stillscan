@@ -1,5 +1,7 @@
 import {
   click,
+  createSlowlyProcessingScanner,
+  createSlowScanner,
   createStillScanner,
   eventually,
   findButton,
@@ -8,6 +10,7 @@ import {
   mount,
   openCamera,
   PAGE_IN_VIEW,
+  queryButton,
   visibleText,
 } from './testing';
 import type { SimulatedScanner } from './simulated';
@@ -84,6 +87,112 @@ describe('stillscan-viewfinder', () => {
       expect(left).toBeCloseTo(x, 0);
       expect(top).toBeCloseTo(y, 0);
     });
+  });
+});
+
+describe('stillscan-viewfinder while a page is captured', () => {
+  type Viewfinder = HTMLElementTagNameMap['stillscan-viewfinder'];
+
+  const open = async (scanner: SimulatedScanner): Promise<Viewfinder> => {
+    const element = await mount('stillscan-viewfinder', { scanner });
+    scanner.show({
+      quad: PAGE_IN_VIEW,
+      hint: 'hold-still',
+      pictureProgress: 0.6,
+    });
+    await element.start();
+    await eventually(() =>
+      expect(find(element, 'video')?.videoWidth).toBeGreaterThan(0),
+    );
+    return element;
+  };
+
+  const find = <TName extends keyof HTMLElementTagNameMap>(
+    element: HTMLElement,
+    name: TName,
+  ): HTMLElementTagNameMap[TName] | null | undefined =>
+    element.shadowRoot?.querySelector(name);
+
+  const isShown = (element: Element | null | undefined): boolean =>
+    element instanceof Element &&
+    getComputedStyle(element).visibility === 'visible';
+
+  const isOutlined = (element: HTMLElement): boolean | undefined =>
+    element.shadowRoot
+      ?.querySelector('.outline')
+      ?.classList.contains('is-visible');
+
+  /** What the still shows, coarsely. */
+  const pixels = (canvas: HTMLCanvasElement): readonly number[] => {
+    const small = document.createElement('canvas');
+    small.width = small.height = 8;
+    const context = small.getContext('2d');
+    context?.drawImage(canvas, 0, 0, 8, 8);
+    return [...(context?.getImageData(0, 0, 8, 8).data ?? [])];
+  };
+
+  it('asks to hold still and shows how far the picture is', async () => {
+    const scanner = createSlowScanner();
+    const element = await open(scanner);
+    await click('Take picture');
+    await findText('Keep holding still');
+    const ring = element.shadowRoot?.querySelector<SVGElement>('.ring rect');
+    expect(Number(ring?.style.strokeDashoffset)).toBeCloseTo(40, 3);
+    expect(isOutlined(element)).toBe(true);
+    expect(isShown(find(element, 'canvas'))).toBe(false);
+  });
+
+  it('says that the picture is taken, and freezes it until the page is ready', async () => {
+    const scanner = createSlowlyProcessingScanner();
+    const element = await open(scanner);
+    const announced: (string | undefined)[] = [];
+    const region = element.shadowRoot?.querySelector('[role=status]') as Node;
+    new MutationObserver(() => announced.push(spoken(element))).observe(
+      region,
+      { characterData: true, childList: true, subtree: true },
+    );
+    await click('Take picture');
+    await findText('Picture taken. Preparing the page');
+    const canvas = find(element, 'canvas') as HTMLCanvasElement;
+    expect(isShown(canvas)).toBe(true);
+    const frozen = pixels(canvas);
+    expect(Math.max(...frozen.filter((_, i) => i % 4 < 3))).toBeGreaterThan(50);
+    expect(isOutlined(element)).toBe(false);
+    expect(queryButton('Auto')).toBeUndefined();
+    const shutter = queryButton('Take picture');
+    expect(shutter?.getAttribute('aria-disabled')).toBe('true');
+
+    // The phone moves away. The camera goes on, but nobody sees it.
+    scanner.show({ hint: 'no-page' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(pixels(canvas)).toEqual(frozen);
+    expect(find(element, 'video')?.paused).toBe(false);
+    shutter?.click();
+    expect(visibleText()).toContain('Picture taken. Preparing the page');
+
+    await eventually(() => expect(scanner.snapshot.pages).toHaveLength(1));
+    await findText('Point the camera at a page');
+    expect(isShown(canvas)).toBe(false);
+    expect(canvas.width).toBe(0);
+    await findButton('Auto');
+    expect(announced).toEqual(['Picture taken. Preparing the page']);
+  });
+
+  it('gives the live picture back when the page cannot be made', async () => {
+    const scanner = createSlowlyProcessingScanner();
+    const element = await open(scanner);
+    const failed = vi.fn();
+    element.addEventListener('stillscan-error', failed);
+    scanner.failNext('capture', 'capture-failed');
+    await click('Take picture');
+    await findText('Picture taken');
+    await findText('Hold still');
+    expect(failed).toHaveBeenCalledOnce();
+    expect(isShown(find(element, 'canvas'))).toBe(false);
+    await eventually(() => expect(isOutlined(element)).toBe(true));
+    expect(queryButton('Take picture')?.getAttribute('aria-disabled')).toBe(
+      'false',
+    );
   });
 });
 

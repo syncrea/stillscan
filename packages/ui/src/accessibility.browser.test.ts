@@ -1,6 +1,7 @@
 import axe from 'axe-core';
 import {
   click,
+  createSlowlyProcessingScanner,
   createStillScanner,
   findButton,
   findText,
@@ -61,4 +62,14 @@ describe('accessibility', () => {
       await check('error');
     },
   );
+
+  it('finds nothing to complain about while a page is made', async () => {
+    const scanner = createSlowlyProcessingScanner();
+    await mount('stillscan-scanner', { scanner });
+    await openCamera(scanner);
+    await click('Take picture');
+    await findText('Picture taken. Preparing the page');
+    expect(await problems()).toEqual([]);
+    expect(scanner.snapshot.status).toBe('processing');
+  });
 });
