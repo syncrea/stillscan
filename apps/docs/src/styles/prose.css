@@ -96,5 +96,6 @@
   /* Long names break at their hyphens, so most tables fit a phone. */
   .prose .table-scroll td code {
     white-space: normal;
+    overflow-wrap: normal;
   }
 }
