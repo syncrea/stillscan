@@ -81,5 +81,5 @@ def test_two_maps_on_the_same_corner_still_give_the_whole_page():
 
 def test_three_distinct_corners_are_not_a_page():
     maps = corner_heatmaps(CORNERS, ALL, 128, 1.6)[0]
-    maps[1] = maps[0]
+    maps[1] = torch.roll(maps[0], 2, 1)  # next to the first corner, not quite on it
     assert not decode(maps.numpy()).found

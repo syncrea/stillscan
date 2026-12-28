@@ -22,7 +22,8 @@ uv run stillscan-training report
 uv run pytest
 ```
 
-`configs/pilot.toml` holds every setting, and all random choices derive from its `seed`. The assets, the
+Two runs exist: `configs/pilot.toml` (the default) and `configs/follow-up.toml`, which continues from the
+pilot's weights: pass `--config configs/follow-up.toml --run runs/follow-up`. A config holds every setting, and all random choices derive from its `seed`. The assets, the
 documents and the scenes come out the same each time. The trained weights only nearly so, because some GPU
 operations are not deterministic.
 
@@ -46,17 +47,20 @@ layouts than the training.
 
 For a `ModelDefinition` in the SDK:
 
-|          | Name       | Shape             | Meaning                                                         |
-| -------- | ---------- | ----------------- | --------------------------------------------------------------- |
-| Input    | `image`    | 1 x 3 x 256 x 256 | RGB (not BGR), 0 to 1, no further normalisation                 |
+|          | Name       | Shape             | Meaning                                                                    |
+| -------- | ---------- | ----------------- | -------------------------------------------------------------------------- |
+| Input    | `image`    | 1 x 3 x 256 x 256 | RGB (not BGR), 0 to 1, no further normalisation                            |
 | Output 1 | `heatmaps` | 1 x 4 x 128 x 128 | 0 to 1, one map per corner: top left, top right, bottom right, bottom left |
-| Output 2 | `page`     | 1 x 1             | 0 to 1, probability that a page is in the picture               |
+| Output 2 | `page`     | 1 x 1             | 0 to 1, probability that a page is in the picture                          |
 
 - Stretch the whole frame to 256 x 256, ignoring its aspect ratio. Averaging while shrinking is best.
 - "Top left" is meant in the image, not in the text: the model does not tell which way a page is turned.
 - Heatmap pixel `i` covers the position `(i + 0.5) / 128` of the frame's width or height.
 - A corner is the centre of mass in the 7 x 7 pixels around the highest value, after subtracting a tenth of
   that value. Below 0.3 the corner is not in the frame. `decode.py` is the reference.
+- A page turned by about 45 degrees has two possible top left corners, so two maps may pick the same one. If
+  the four corners are not a convex shape with separate corners, pool the peaks of all maps: four separate
+  peaks, sorted clockwise, make the page, anything else is no detection.
 - A page is found when `page` is at least 0.5 and all four corners are. A high `page` with missing corners
   means that the page is cut off.
 - Inputs and outputs are fp32 in both files. The fp16 file only stores and computes in half precision.

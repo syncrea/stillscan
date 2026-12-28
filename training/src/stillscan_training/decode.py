@@ -7,6 +7,7 @@ import numpy as np
 CORNER_THRESHOLD = 0.3
 PAGE_THRESHOLD = 0.5
 REACH = 3
+MIN_SIDE = 0.03
 
 
 @dataclass(frozen=True)
@@ -46,11 +47,13 @@ def decode(heatmaps: np.ndarray, page: float = 1.0) -> Detection:
 
 
 def is_convex(corners: np.ndarray) -> bool:
-    """Whether the corners run clockwise around a convex, non-degenerate area."""
+    """Whether four distinct corners run clockwise around a convex area."""
     sides = np.roll(corners, -1, 0) - corners
+    if np.linalg.norm(sides, axis=1).min() < MIN_SIDE:
+        return False
     after = np.roll(sides, -1, 0)
     turns = sides[:, 0] * after[:, 1] - sides[:, 1] * after[:, 0]
-    return bool((turns > 1e-4).all())
+    return bool((turns > 0).all())
 
 
 def _centre(heat: np.ndarray, row: int, column: int) -> tuple[float, float]:

@@ -34,12 +34,12 @@ def report(config: dict, run: Path) -> None:
     }
     options = config["evaluation"]
     # Seeds of their own: not the scenes that were watched during training.
-    # The plain scenes of the pilot stay the common yardstick for every run.
+    # They depend on the evaluation's own seed, so every run is scored on the same scenes.
     base = {**config["scene"], "stacked": 0, "crossed": 0}
 
     def drawn(seed: int, count: int, **scene: float) -> list[Batch]:
         return held_out_scenes(
-            {**config, "seed": config["seed"] + seed, "scene": {**base, **scene}}, count
+            {**config, "seed": options["seed"] + seed, "scene": {**base, **scene}}, count
         )
 
     scenes = drawn(5000, options["synthetic_scenes"])
