@@ -36,9 +36,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 5. Page image
 
-- [ ] 5.1 Straightening in WebGL2 with the true proportions
-- [ ] 5.2 Enhancement steps and presets
-- [ ] 5.3 Export with format, quality and maximum size
+- [x] 5.1 Straightening in WebGL2 with the true proportions
+- [x] 5.2 Enhancement steps and presets
+- [x] 5.3 Export with format, quality and maximum size
 
 ## 6. Session
 

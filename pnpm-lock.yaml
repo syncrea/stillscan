@@ -178,6 +178,10 @@ importers:
       '@stillscan/graphics':
         specifier: workspace:*
         version: link:../graphics
+    devDependencies:
+      '@stillscan/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/model-docaligner:
     devDependencies:
