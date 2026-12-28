@@ -50,7 +50,8 @@ export const ELEMENT_DOCS: Readonly<
     },
   },
   'stillscan-viewfinder': {
-    description: 'The live picture with outline, hint and shutter.',
+    description:
+      'The live picture with outline, hint and shutter. It freezes once a picture is taken, until the page is ready.',
     properties: {
       isPaused:
         'Keeps the camera on but captures nothing. Also as the attribute `paused`.',

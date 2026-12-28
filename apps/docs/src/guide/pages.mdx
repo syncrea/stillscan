@@ -22,7 +22,7 @@ People look at a page before they keep it. Without a pause, the scanner would go
 <Sample file="pages" region="review" />
 
 - **The camera stays on.** Going back is instant, and nobody is asked for permission again. To switch it off, call `stop()`.
-- **A capture that is running is still finished.** New ones fail with `not-running`.
+- **A capture that is running is still finished,** whether its `status` is `capturing` or `processing`. New ones fail with `not-running`.
 - **The same page is not taken twice.** If it is still in view after `resume()`, the scanner waits for another one.
 - **Stopping or starting the camera ends the pause.** `isPaused` in the snapshot tells the current state.
 

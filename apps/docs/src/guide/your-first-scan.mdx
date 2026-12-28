@@ -71,6 +71,20 @@ By default, the scanner takes the picture by itself once the page is held still.
 
 <Sample file="scan-sdk" region="capture" />
 
+Making the page takes longer than taking the picture, up to a few seconds on a phone. Tell people when they can lower the phone. `status` in the snapshot says how far it is:
+
+<Sample file="scan-sdk" region="status" />
+
+| `status`     | What is going on                                                                 |
+| ------------ | -------------------------------------------------------------------------------- |
+| `idle`       | The camera is off                                                                |
+| `starting`   | The browser asks for the camera                                                  |
+| `running`    | The scanner looks for a page                                                     |
+| `capturing`  | The picture is being taken. Hold still                                           |
+| `processing` | The picture is taken and the page is being made of it. The phone may move freely |
+
+During `processing` there is no outline and no hint. The camera has to stay on: `stop()` calls the capture off.
+
 The file is already straightened and enhanced. [Looks and export](/guide/looks-and-export/) shows how to change that.
 
 ### Clean up

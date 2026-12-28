@@ -122,7 +122,10 @@ sequenceDiagram
   end
   Note over P: steady long enough, or capture()
   P->>W: finish the capture
-  W->>W: straighten, enhance
+  W->>P: picture taken
+  P->>A: snapshot: processing
+  Note over C,W: no live frames until the page is ready
+  W->>W: find corners, straighten, enhance
   W->>P: source, straightened page, image
   P->>A: snapshot: new page
   A->>P: exportPage()
@@ -134,6 +137,7 @@ sequenceDiagram
 2. **Detect.** The frame is shrunk to the model's input. Four heatmaps come out, one per corner, and are decoded to positions finer than a pixel of the heatmap.
 3. **Decide.** The session takes in each observation with its time. It picks one hint, tracks how steady the page is and returns _effects_ such as `capture`. It never reads a clock and never touches a frame, so tests can play hours of scanning in milliseconds.
 4. **Collect.** See [the running stack](#the-running-stack).
+   When the collector is finished, the worker says so and the status changes from `capturing` to `processing`. Nothing after this point needs the camera, so the phone may move. The page side sends no live frames until the page is ready: they would only take time from the worker, and outlines of whatever the phone points at confuse people. The session treats this gap like a pause.
 5. **Find the corners again.** The hand has moved since the last live detection, so the model looks at the finished picture too. A corner more than 8 % of the page away from the live one is put back, and each side moves onto the paper's edge right next to it ([`corners.ts`](../packages/stillscan/src/worker/corners.ts), [`refine.ts`](../packages/detection/src/refine.ts)).
 6. **Rectify.** The true proportions come from the corners and the camera's focal length, then snap to A4/A5 or Letter when they are close.
 7. **Enhance.** A look is a list of steps with parameters. It always starts from the straightened page.
