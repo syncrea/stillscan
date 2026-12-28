@@ -27,5 +27,8 @@
     "@stillscan/core": "workspace:*",
     "@stillscan/graphics": "workspace:*"
   },
+  "devDependencies": {
+    "@stillscan/testing": "workspace:*"
+  },
   "description": "Burst processing: sharpness scoring, alignment and stacking."
 }
