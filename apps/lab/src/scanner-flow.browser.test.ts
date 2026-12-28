@@ -27,6 +27,22 @@ const tap = (name: string): Promise<void> => button(name).click(PATIENCE);
 const sees = (text: string): Promise<void> =>
   expect.element(page.getByText(text).first(), PATIENCE).toBeVisible();
 
+/** Which of red and green is stronger in the coloured head of a form. */
+const headColour = async (
+  picture: ImageBitmapSource,
+): Promise<'red' | 'green'> => {
+  const bitmap = await createImageBitmap(picture);
+  const context = new OffscreenCanvas(1, 1).getContext('2d');
+  if (!context) {
+    throw new Error('no 2D canvas');
+  }
+  const { width, height } = bitmap;
+  context.drawImage(bitmap, width / 2, height * 0.08, 1, 1, 0, 0, 1, 1);
+  bitmap.close();
+  const [red, green] = context.getImageData(0, 0, 1, 1).data;
+  return red > green ? 'red' : 'green';
+};
+
 describe.runIf(canScan)('the scanner element on the real SDK', () => {
   let simulation: Awaited<ReturnType<typeof loadSimulation>>;
   let form: Scene;
@@ -41,10 +57,14 @@ describe.runIf(canScan)('the scanner element on the real SDK', () => {
   beforeAll(async () => {
     simulation = await loadSimulation();
     const { createScene } = simulation;
-    // The model finds these reliably. A dark head at the edge of a page or a
-    // narrow receipt can cost it a corner, which is not what is tested here.
+    // The same view of two documents. Others can cost the final picture a
+    // corner in some crops, which the SDK's own tests are about.
     form = createScene({ document: 'form', tilt: { x: 8, y: 6 } });
-    otherForm = createScene({ document: 'form', seed: 5 });
+    otherForm = createScene({
+      document: 'form',
+      seed: 5,
+      tilt: { x: 8, y: 6 },
+    });
     desk = createScene({ seed: 3, frameCount: 2 });
     await page.viewport(390, 844);
   }, 60_000);
@@ -84,7 +104,11 @@ describe.runIf(canScan)('the scanner element on the real SDK', () => {
   const swapPage = async (scene: Scene): Promise<void> => {
     camera.show(desk);
     await vi.waitFor(
-      () => expect(scanner.snapshot.hint).toBe('no-page'),
+      () =>
+        expect(scanner.snapshot).toMatchObject({
+          hint: 'no-page',
+          autoCapture: { isWaitingForChange: false },
+        }),
       PATIENCE,
     );
     camera.show(scene);
@@ -96,18 +120,22 @@ describe.runIf(canScan)('the scanner element on the real SDK', () => {
     return completed.mock.calls[0][0];
   };
 
+  /** The right document, straight and whole. A single wrong corner lowers the likeness to about 0.85. */
   const expectDocument = async (
     { image }: ScannedPage,
     { page: truth }: Scene,
   ): Promise<void> => {
-    const other = truth === form.page ? otherForm.page : form.page;
-    if (!truth || !other) {
+    if (!truth) {
       throw new Error('this scene has no document');
     }
-    const { likeness } = simulation;
-    const likenessToTruth = await likeness(image, truth);
-    expect(likenessToTruth).toBeGreaterThan(0.9);
-    expect(likenessToTruth).toBeGreaterThan(await likeness(image, other));
+    const clean = new ImageData(
+      new Uint8ClampedArray(truth.data),
+      truth.width,
+      truth.height,
+    );
+    expect(await simulation.likeness(image, truth)).toBeGreaterThan(0.9);
+    // The forms are alike but for the colour of their heads.
+    expect(await headColour(image)).toBe(await headColour(clean));
   };
 
   const choosePhoto = async ({ frames: [frame] }: Scene): Promise<void> => {

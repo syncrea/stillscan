@@ -77,7 +77,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 11. Finish
 
-- [ ] 11.1 Full checks and a browser test of the whole flow with a fake camera
+- [x] 11.1 Full checks and a browser test of the whole flow with a fake camera
 - [ ] 11.2 Try the scanner on the Android phone with printed fictional documents
 - [ ] 11.3 Run the device lab and the same scan test on a borrowed iPhone
 - [ ] 11.4 Prepare release 0.1.0; publish only after the owner's go-ahead
