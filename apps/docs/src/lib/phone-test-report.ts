@@ -1,0 +1,406 @@
+/**
+ * What the phone test writes into its file, and how to read it again. The one
+ * home of the format: the page builds it, and the device lab loads this file to
+ * compare phones. Node has to run it as it is, so it only imports types.
+ */
+import type {
+  CaptureStep,
+  ErrorCode,
+  HintCode,
+  PageInfo,
+  ScannerDiagnostic,
+  Size,
+} from '@syncrea/stillscan';
+
+export const REPORT_FORMAT = 'stillscan-phone-test';
+/** Goes up when an older reader would misunderstand the file. */
+export const REPORT_VERSION = 1;
+
+export type StepId = 'lying' | 'moving' | 'dim' | 'merging';
+
+export const STEP_NAMES: Readonly<Record<StepId, string>> = {
+  lying: 'Page lying still',
+  moving: 'Moving hand',
+  dim: 'Dim light',
+  merging: 'Merging test',
+};
+
+export const STEP_IDS = Object.keys(STEP_NAMES) as readonly StepId[];
+
+export type Answer = 'yes' | 'partly' | 'no';
+
+export type CaptureDiagnostic = Extract<
+  ScannerDiagnostic,
+  { readonly type: 'capture' }
+>;
+
+/** Without the looks for a page, of which there are several a second. */
+export type LoggedDiagnostic = Exclude<
+  ScannerDiagnostic,
+  { readonly type: 'detection' }
+>;
+
+/** Something that went wrong, as the scanner or the browser names it. */
+export interface StepError {
+  readonly code:
+    | ErrorCode
+    /** The scripts of the scanner did not arrive. */
+    | 'scripts-not-loaded'
+    /** The page was loaded again while the camera was open. */
+    | 'page-reloaded'
+    /** The same, but the page never heard that it had to end: most likely a crash. */
+    | 'page-crashed'
+    /** An exception nobody expected. */
+    | 'unexpected';
+  readonly detail?: string;
+  readonly granted?: Size;
+  /** The first attempt is 1. */
+  readonly attempt: number;
+}
+
+/** What one step found out. Times are in milliseconds from the tap that opened the camera. */
+export interface StepReport {
+  readonly id: StepId;
+  readonly outcome: 'open' | 'done' | 'skipped';
+  /** How often the camera was opened. Everything but `errors` is from the last time. */
+  readonly attempts: number;
+  /** Size of the live picture. */
+  readonly granted?: Size;
+  readonly cameraAfter?: number;
+  /** When pages could be found. 0 when the model was there already. */
+  readonly modelAfter?: number;
+  readonly firstFoundAfter?: number;
+  readonly pageAfter?: number;
+  readonly looks?: {
+    readonly count: number;
+    readonly found: number;
+    /** Median time in the worker. */
+    readonly milliseconds: number;
+    /** Median time with all waiting. */
+    readonly roundTrip: number;
+  };
+  readonly hints: readonly {
+    readonly after: number;
+    readonly hint: HintCode | 'none';
+  }[];
+  readonly page?: Omit<PageInfo, 'id'> & {
+    /** Of the file an app would get. Left out when it could not be written. */
+    readonly byteSize?: number;
+  };
+  readonly answers: { readonly edges?: Answer; readonly reading?: Answer };
+  readonly errors: readonly StepError[];
+  readonly heapMegabytes?: number;
+  readonly diagnostics: readonly LoggedDiagnostic[];
+}
+
+/** What the camera says about itself, without its name and id. */
+export interface CameraFacts {
+  readonly settings: Readonly<Record<string, unknown>>;
+  readonly capabilities: Readonly<Record<string, unknown>>;
+}
+
+export interface PhoneFacts {
+  /** From the browser, or typed by the person. */
+  readonly model?: string;
+  readonly isModelTyped: boolean;
+  readonly system: string;
+  readonly browser: string;
+  /** Another app that shows the page, such as a messenger. */
+  readonly insideApp?: string;
+  readonly userAgent: string;
+  readonly cores?: number;
+  readonly memoryGigabytes?: number;
+  readonly screen: Size & { readonly pixelRatio: number };
+}
+
+/** What the browser can do, as far as the page can tell without the scanner. */
+export interface SupportFacts {
+  readonly isSecure: boolean;
+  readonly hasCameraAccess: boolean;
+  readonly webgl2: boolean;
+  /** Name of the graphics chip. */
+  readonly graphics?: string;
+  readonly wasm: boolean;
+  readonly wasmSimd: boolean;
+  readonly videoFrame: boolean;
+  readonly offscreenCanvas: boolean;
+  readonly canShareFile: boolean;
+}
+
+export interface PhoneTestReport {
+  readonly format: typeof REPORT_FORMAT;
+  readonly version: typeof REPORT_VERSION;
+  readonly createdAt: string;
+  /** Seconds from the start of the test to its end. */
+  readonly duration: number;
+  /** Package versions do not tell two deployments apart; the build does. */
+  readonly site: {
+    readonly build: string;
+    readonly sdkVersion: string;
+    readonly model: string;
+  };
+  readonly phone: PhoneFacts;
+  readonly support: SupportFacts;
+  readonly camera?: CameraFacts;
+  readonly steps: readonly StepReport[];
+  /** What the scanner reported before the first step, such as loading its model. */
+  readonly diagnostics: readonly LoggedDiagnostic[];
+  readonly remarks?: string;
+  readonly hasPictures: boolean;
+}
+
+export type Row = Readonly<Record<string, string>>;
+
+// --- the readable part --------------------------------------------------------
+
+const NOTHING = '–';
+
+const milliseconds = (value: number | undefined): string =>
+  value === undefined
+    ? NOTHING
+    : value < 1000
+      ? `${Math.round(value)} ms`
+      : `${(value / 1000).toFixed(1)} s`;
+
+const pixels = (size: Size | undefined): string =>
+  size ? `${size.width} × ${size.height}` : NOTHING;
+
+export const captureOf = (step: StepReport): CaptureDiagnostic | undefined =>
+  step.diagnostics
+    .filter(
+      (diagnostic): diagnostic is CaptureDiagnostic =>
+        diagnostic.type === 'capture',
+    )
+    .at(-1);
+
+/** How many of the tried frames fitted over each other, and why the others did not. */
+export const describeMerging = (
+  timeline: readonly CaptureStep[],
+): string | undefined => {
+  const tried = timeline.filter(({ step }) => step === 'align');
+  if (tried.length === 0) {
+    return undefined;
+  }
+  const reasons = tried.flatMap(
+    ({ misalignment }) => misalignment?.reason ?? [],
+  );
+  const counts = [...new Set(reasons)].map(
+    (reason) =>
+      `${reasons.filter((other) => other === reason).length} ${reason}`,
+  );
+  return [
+    `${tried.length - reasons.length} of ${tried.length} fitted`,
+    ...counts,
+  ].join(', ');
+};
+
+/** Paper brighter than this loses thin and light print. */
+const TOO_BRIGHT = 0.85;
+/** Below this the scanner asks for more light. */
+const TOO_DARK = 0.25;
+
+const describeBrightness = (value: number | undefined): string =>
+  value === undefined
+    ? NOTHING
+    : [
+        value.toFixed(2),
+        ...(value > TOO_BRIGHT ? ['too bright'] : []),
+        ...(value < TOO_DARK ? ['dark'] : []),
+      ].join(', ');
+
+const describeResult = ({ outcome, page, attempts }: StepReport): string =>
+  [
+    outcome === 'open' ? 'not done' : outcome,
+    ...(page?.source.type === 'import' ? ['with a photo'] : []),
+    ...(attempts > 1 ? [`${attempts} attempts`] : []),
+  ].join(', ');
+
+const describeFinding = ({
+  firstFoundAfter,
+  cameraAfter = 0,
+  looks,
+}: StepReport): string =>
+  firstFoundAfter !== undefined
+    ? `after ${milliseconds(Math.max(0, firstFoundAfter - cameraAfter))}`
+    : looks
+      ? `no, ${looks.count} looks`
+      : NOTHING;
+
+/** One line of the table about the steps. */
+export const describeStep = (step: StepReport): Row => {
+  const capture = captureOf(step);
+  const { held, taken, total, light, origin, timeline = [] } = capture ?? {};
+  const sharpness = timeline.flatMap(({ sharpness: value }) => value ?? []);
+  const left = origin?.strategy === 'stacked' ? origin.noise : undefined;
+  return {
+    Step: STEP_NAMES[step.id],
+    Result: describeResult(step),
+    'Edges right': step.answers.edges ?? NOTHING,
+    'Easy to read': step.answers.reading ?? NOTHING,
+    'Page found': describeFinding(step),
+    Shutter: capture ? capture.trigger : NOTHING,
+    'Held still': milliseconds(
+      held === undefined || taken === undefined ? undefined : held + taken,
+    ),
+    'Picture taken': milliseconds(taken),
+    'Page ready': milliseconds(total),
+    Noise:
+      light?.noise === undefined
+        ? NOTHING
+        : [light.noise, ...(left === undefined ? [] : [left])]
+            .map((value) => value.toFixed(4))
+            .join(' → '),
+    Brightness: describeBrightness(light?.brightness),
+    Sharpness:
+      sharpness.length > 0 ? Math.max(...sharpness).toFixed(3) : NOTHING,
+    'Made of': origin
+      ? origin.strategy === 'stacked'
+        ? `${origin.frameCount} frames, ${origin.stopReason}`
+        : `one frame, ${origin.reason}`
+      : NOTHING,
+    Merging: describeMerging(timeline) ?? NOTHING,
+  };
+};
+
+/** The phone and the visit, by name. */
+export const describePhone = ({
+  phone,
+  support,
+  camera,
+  steps,
+  diagnostics,
+  site,
+  duration,
+}: PhoneTestReport): Row => {
+  const loaded = [
+    ...diagnostics,
+    ...steps.flatMap((step) => step.diagnostics),
+  ].find(({ type }) => type === 'model-loaded');
+  const granted = steps.find((step) => step.granted)?.granted;
+  const missing = [
+    ...(support.isSecure ? [] : ['a secure page']),
+    ...(support.hasCameraAccess ? [] : ['camera access']),
+    ...(support.webgl2 ? [] : ['WebGL2']),
+    ...(support.wasm && support.wasmSimd ? [] : ['WebAssembly with SIMD']),
+  ];
+  const modes = camera?.capabilities['exposureMode'];
+  return {
+    Phone: `${phone.model ?? 'unknown'}${phone.isModelTyped ? ' (typed)' : ''}`,
+    System: phone.system,
+    Browser: phone.insideApp
+      ? `${phone.browser}, inside ${phone.insideApp}`
+      : phone.browser,
+    Camera: pixels(granted),
+    'Camera on': milliseconds(
+      steps.find(({ cameraAfter }) => cameraAfter !== undefined)?.cameraAfter,
+    ),
+    'Model ready':
+      loaded?.type === 'model-loaded'
+        ? milliseconds(loaded.milliseconds)
+        : NOTHING,
+    Graphics: support.graphics ?? (support.webgl2 ? 'WebGL2' : NOTHING),
+    Missing: missing.length > 0 ? missing.join(', ') : 'nothing',
+    Merging:
+      describeMerging(
+        steps
+          .filter(({ id }) => id === 'merging')
+          .flatMap((step) => captureOf(step)?.timeline ?? []),
+      ) ?? 'not tried',
+    'Exposure by hand': !camera
+      ? 'unknown'
+      : Array.isArray(modes) && modes.includes('manual')
+        ? 'offered'
+        : 'not offered',
+    'Whole test': `${Math.round(duration)} s`,
+    'Site build': site.build,
+  };
+};
+
+/** Every error with the step it belongs to. */
+export const describeErrors = ({
+  steps,
+}: Pick<PhoneTestReport, 'steps'>): readonly string[] =>
+  steps.flatMap(({ id, errors, diagnostics }) => [
+    ...errors.map(({ code, detail, granted, attempt }) =>
+      [
+        `${STEP_NAMES[id]}, attempt ${attempt}: ${code}`,
+        ...(granted ? [`the camera gives ${pixels(granted)}`] : []),
+        ...(detail ? [detail] : []),
+      ].join(', '),
+    ),
+    ...diagnostics.flatMap((diagnostic) =>
+      diagnostic.type === 'problem'
+        ? [
+            [
+              `${STEP_NAMES[id]}, worked around: ${diagnostic.step}`,
+              diagnostic.code,
+              diagnostic.detail,
+            ]
+              .filter(Boolean)
+              .join(', '),
+          ]
+        : [],
+    ),
+  ]);
+
+// --- reading a file -----------------------------------------------------------
+
+export type ReadResult =
+  | { readonly success: true; readonly report: PhoneTestReport }
+  | {
+      readonly success: false;
+      readonly error: 'no-report' | 'damaged' | 'unknown-version';
+    };
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Checks what the readers here rely on, not every field. */
+const isReport = (value: unknown): value is PhoneTestReport =>
+  isRecord(value) &&
+  isRecord(value['phone']) &&
+  isRecord(value['support']) &&
+  isRecord(value['site']) &&
+  typeof value['duration'] === 'number' &&
+  Array.isArray(value['diagnostics']) &&
+  Array.isArray(value['steps']) &&
+  value['steps'].length === STEP_IDS.length &&
+  value['steps'].every(
+    (step: unknown, i) =>
+      isRecord(step) &&
+      step['id'] === STEP_IDS[i] &&
+      isRecord(step['answers']) &&
+      Array.isArray(step['errors']) &&
+      Array.isArray(step['diagnostics']),
+  );
+
+/** Reads a result file, or the text that people copy where they cannot save one. */
+export const readReport = (content: string): ReadResult => {
+  const embedded =
+    /<script type="application\/json"[^>]*>([\s\S]*?)<\/script>/.exec(content);
+  const start = content.indexOf(`{"format":"${REPORT_FORMAT}"`);
+  const json =
+    embedded?.[1] ??
+    (start >= 0
+      ? content.slice(start, content.lastIndexOf('}') + 1)
+      : undefined);
+  if (json === undefined) {
+    return { success: false, error: 'no-report' };
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    // Messengers cut long texts.
+    return { success: false, error: 'damaged' };
+  }
+  if (!isRecord(value) || value['format'] !== REPORT_FORMAT) {
+    return { success: false, error: 'no-report' };
+  }
+  if (value['version'] !== REPORT_VERSION) {
+    return { success: false, error: 'unknown-version' };
+  }
+  return isReport(value)
+    ? { success: true, report: value }
+    : { success: false, error: 'damaged' };
+};
