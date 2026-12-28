@@ -35,6 +35,7 @@ export type ErrorCode =
 
 /** An expected failure. */
 export interface CodedError<TCode extends string> {
+  /** What failed. */
   readonly code: TCode;
   /** Technical detail for a developer's log. Never show it to people. */
   readonly detail?: string;
@@ -42,6 +43,7 @@ export interface CodedError<TCode extends string> {
 
 /** The camera granted fewer pixels than the app accepts. */
 export interface ResolutionTooLowError extends CodedError<'resolution-too-low'> {
+  /** The size the camera offered. */
   readonly granted: Size;
 }
 
@@ -54,17 +56,21 @@ export type ScannerError<TCode extends ErrorCode = ErrorCode> =
     ? ResolutionTooLowError
     : CodedError<TCode>;
 
+/** It worked. */
 export interface Success<TValue> {
   readonly success: true;
+  /** What was asked for. */
   readonly value: TValue;
 }
 
+/** It failed in an expected way. */
 export interface Failure<TError> {
   readonly success: false;
+  /** What went wrong. */
   readonly error: TError;
 }
 
-/** The outcome of anything that can fail in an expected way. */
+/** The outcome of anything that can fail in an expected way. Check `success`, then TypeScript knows whether there is a `value` or an `error`. */
 export type Result<TValue, TCode extends ErrorCode = ErrorCode> =
   Success<TValue> | Failure<ScannerError<TCode>>;
 

@@ -36,16 +36,19 @@ export interface RunningCamera {
   readonly size: Size;
   /** Some phones only know it a moment after the start. */
   readonly hasTorch: boolean;
+  /** Whether the light is on. A camera starts with it off. */
   readonly isTorchOn: boolean;
 }
 
 /** A camera the person can choose. */
 export interface ScannerCamera {
+  /** For `start`. */
   readonly deviceId: string;
   /** The browser's name for it, in the browser's language. */
   readonly label: string;
 }
 
+/** What to do with a new page. */
 export interface CaptureOptions {
   /** Takes the place of this page instead of adding one. */
   readonly replacePageId?: string;
@@ -73,11 +76,17 @@ export interface Scanner {
   stop(): void;
   /** Empty until the person has allowed the camera. */
   listCameras(): Promise<readonly ScannerCamera[]>;
+  /** Whether the running camera has a light. Some phones only know it a moment after the start. */
   readonly hasTorch: boolean;
+  /**
+   * Switches the light and reports whether it is on. Fails with `not-running`
+   * without a camera and with `camera-unsupported` without a light.
+   */
   setTorch(isOn: boolean): Promise<Result<boolean>>;
 
   /** Takes the page in view, or the whole picture when there is none. */
   capture(options?: CaptureOptions): Promise<Result<PageInfo>>;
+  /** Whether a steady page is captured by itself. `capture()` works either way. */
   setAutoCapture(isEnabled: boolean): void;
   /**
    * The next capture, automatic or manual, replaces this page, and the page in
@@ -99,12 +108,16 @@ export interface Scanner {
 
   /** Straightens a page again with other corners, in pixels of its source picture. */
   setCorners(pageId: string, quad: Quad): Promise<Result<PageInfo>>;
+  /** Gives a page another look. It is made from the straightened page, so changing it often costs no quality. */
   setEnhancement(
     pageId: string,
     enhancement: Enhancement,
   ): Promise<Result<PageInfo>>;
+  /** Moves a page to another place in the list. The first one is 0. An unknown id changes nothing. */
   movePage(pageId: string, toIndex: number): void;
+  /** Removes a page and releases its pictures. An unknown id changes nothing. */
   removePage(pageId: string): void;
+  /** Removes all pages and releases their pictures. */
   clearPages(): void;
 
   /** The finished page as a file. */

@@ -4,49 +4,98 @@
  * number, small values are the problem; otherwise large ones are.
  */
 export interface Threshold {
+  /** From this value on it is a problem. */
   readonly enter: number;
+  /** From this value on it no longer is. */
   readonly leave: number;
 }
 
 /** When a page counts as gone. Times in milliseconds. */
 export interface PresenceSettings {
-  /** Detections in a row that have to miss the page, so that one failure never counts. */
+  /**
+   * Detections in a row that have to miss the page, so that one failure never counts.
+   * @defaultValue `2`
+   */
   readonly minMisses: number;
-  /** The page is lost after this long without a sighting: `no-page`, and steadiness starts over. */
+  /**
+   * The page is lost after this long without a sighting: `no-page`, and steadiness starts over.
+   * @defaultValue `400`
+   */
   readonly lostAfter: number;
-  /** The page has left after this long: the next one may be captured automatically. */
+  /**
+   * The page has left after this long: the next one may be captured automatically.
+   * @defaultValue `1000`
+   */
   readonly leftAfter: number;
 }
 
 /** When which hint shows. Times in milliseconds. */
 export interface HintSettings {
-  /** `too-dark`: mean brightness of the page, 0 to 1, sRGB-encoded. */
+  /**
+   * `too-dark`: mean brightness of the page, 0 to 1, sRGB-encoded.
+   * @defaultValue `{ enter: 0.25, leave: 0.3 }`
+   */
   readonly brightness: Threshold;
-  /** `too-far`: the page's share of the picture's area. */
+  /**
+   * `too-far`: the page's share of the picture's area.
+   * @defaultValue `{ enter: 0.2, leave: 0.23 }`
+   */
   readonly pageArea: Threshold;
-  /** `too-tilted`: angle between the camera's axis and straight above, in degrees. */
+  /**
+   * `too-tilted`: angle between the camera's axis and straight above, in degrees.
+   * @defaultValue `{ enter: 30, leave: 25 }`
+   */
   readonly tilt: Threshold;
-  /** `page-cut-off`: distance of the closest corner to the picture's edge, as a share of the short side. */
+  /**
+   * `page-cut-off`: distance of the closest corner to the picture's edge, as a share of the short side.
+   * @defaultValue `{ enter: 0.01, leave: 0.02 }`
+   */
   readonly edgeDistance: Threshold;
-  /** Another hint has to be true for this long before it shows. */
+  /**
+   * Another hint has to be true for this long before it shows.
+   * @defaultValue `300`
+   */
   readonly settleTime: number;
-  /** A hint stays at least this long. */
+  /**
+   * A hint stays at least this long.
+   * @defaultValue `800`
+   */
   readonly minDuration: number;
 }
 
 /** When a capture starts by itself. Times in milliseconds. */
 export interface AutoCaptureSettings {
-  /** How far a corner may move within `steadyTime`, as a share of the page's size (the square root of its area). */
+  /**
+   * How far a corner may move within `steadyTime`, as a share of the page's size (the square root of its area).
+   * @defaultValue `0.03`
+   */
   readonly tolerance: number;
-  /** How long the page has to be steady. */
+  /**
+   * How long the page has to be steady.
+   * @defaultValue `800`
+   */
   readonly steadyTime: number;
-  /** Detections the steady time has to contain, so that a slow phone does not decide on two. */
+  /**
+   * Detections the steady time has to contain, so that a slow phone does not decide on two.
+   * @defaultValue `3`
+   */
   readonly minDetections: number;
-  /** After a longer pause between two detections, steadiness starts over: nobody saw what happened in between. */
+  /**
+   * After a longer pause between two detections, steadiness starts over: nobody saw what happened in between.
+   * @defaultValue `1000`
+   */
   readonly maxGap: number;
-  /** From this `signatureDistance` on, two pictures show different pages. */
+  /**
+   * How different the page in view has to look from the captured one to count
+   * as another page. 0 is the same, about 1 is unrelated.
+   * @defaultValue `0.3`
+   */
   readonly signatureChange: number;
-  /** Without signatures: from this corner movement on, a captured page counts as changed. A share of the page's size. */
+  /**
+   * When the looks cannot be compared: from this corner movement on, a
+   * captured page counts as changed. A share of the page's size.
+   * @defaultValue `0.2`
+   */
   readonly cornerChange: number;
 }
 
@@ -58,8 +107,11 @@ export interface SessionSettings {
 
 /** Changes to the defaults, per group. */
 export interface SessionSettingsOverrides {
+  /** When a page counts as gone. */
   readonly presence?: Partial<PresenceSettings>;
+  /** When which hint shows. */
   readonly hints?: Partial<HintSettings>;
+  /** When a capture starts by itself. */
   readonly autoCapture?: Partial<AutoCaptureSettings>;
 }
 

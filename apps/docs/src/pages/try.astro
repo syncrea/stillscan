@@ -1,0 +1,377 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { measureDownloads } from '../lib/download-size';
+import { formatBytes } from '../lib/format';
+import { createQrCode } from '../lib/qr-code';
+
+const { model, wasm } = await measureDownloads();
+const firstLoad = Math.round((model.bytes + wasm.compressedBytes) / 1_000_000);
+
+const address = new URL('/try/', Astro.site);
+const qrCode = createQrCode(address.href);
+
+/**
+ * The browser itself makes sure that this page talks to no other host. Blob
+ * and data addresses are the worker, the pictures and small icons.
+ */
+const policy = "default-src 'self' blob: data: 'unsafe-inline' 'wasm-unsafe-eval'; form-action 'none'";
+---
+
+<BaseLayout
+  title="Try it"
+  description="Scan a page with the real scanner, on your own camera or from a photo. Everything happens in your browser."
+  tone="page"
+  policy={policy}
+>
+  <main id="main" class="try" data-try>
+    <div class="intro">
+      <h1>Try it</h1>
+      <p class="lead">
+        Scan a page with the real scanner. It runs in your browser, and your pictures never leave this device.
+      </p>
+
+      <div class="actions">
+        <button type="button" class="button main" data-open disabled>Open the scanner</button>
+        <button type="button" class="button" data-sample disabled>Use the sample picture</button>
+      </div>
+      <p class="state" role="status" data-state>
+        The camera needs a page on HTTPS and your permission. In the scanner you can also choose a photo.
+      </p>
+      <noscript><p class="state">The scanner needs JavaScript. The <a href="/guide/install/">guide</a> works without it.</p></noscript>
+
+      <p class="small">
+        Nothing is loaded before you click. The first time takes about {firstLoad} MB: the model with {formatBytes(model.bytes)} and a
+        WebAssembly file with {formatBytes(wasm.compressedBytes)}, or {formatBytes(wasm.bytes)} where it comes uncompressed. Until they are
+        there, the camera runs but finds no page.
+      </p>
+      <p class="small">
+        stillscan is in development and not on npm yet. It has not been tried on an iPhone. See{' '}
+        <a href="/guide/browser-support/">Browser support</a>.
+      </p>
+    </div>
+
+    <div class="aside">
+      <figure>
+        <img src="/try/sample-invoice.jpg" width="1536" height="2048" alt="A made-up invoice lying askew on a wooden table." loading="lazy" />
+        <figcaption>The sample picture. The invoice is made up, and the photo is computed.</figcaption>
+      </figure>
+      <div class="phone-code">
+        <svg viewBox={`-3 -3 ${qrCode.size + 6} ${qrCode.size + 6}`} role="img" aria-label={`QR code of ${address.href}`} shape-rendering="crispEdges">
+          <path d={qrCode.path}></path>
+        </svg>
+        <p><strong>Better on a phone.</strong> Scan this code, or open <span class="address">{address.host}/try</span> there.</p>
+      </div>
+    </div>
+
+    <section class="results" aria-labelledby="results-title" data-results hidden>
+      <h2 id="results-title" tabindex="-1" data-results-title>Your pages</h2>
+      <p class="small">Finished pages are only in this tab. Closing it removes them.</p>
+      <ol data-pages></ol>
+      <button type="button" class="button" data-clear>Remove these pages</button>
+    </section>
+
+    <section class="facts">
+      <h2>What happens to your pictures</h2>
+      <ul>
+        <li>Finding, stacking, straightening and enhancing a page happen in this browser tab.</li>
+        <li>Nothing is uploaded or stored. A finished page is saved only when you download it.</li>
+        <li>
+          The model, the WebAssembly file and the worker come from this site. A security policy on this page makes the browser refuse
+          requests to any other host.
+        </li>
+      </ul>
+      <p>
+        You can check this: open the network panel of your browser and scan a page. <a href="/guide/privacy/">Privacy</a> has the details.
+      </p>
+      <h2>What you see here</h2>
+      <p>
+        The scanner is the element from the <a href="/components/">components page</a> with its default look, on the SDK with its default
+        settings. <a href="/guide/your-first-scan/#with-the-components">Your first scan</a> shows the code.
+      </p>
+    </section>
+
+    <dialog aria-label="Scanner" data-dialog>
+      <stillscan-scanner></stillscan-scanner>
+    </dialog>
+  </main>
+</BaseLayout>
+
+<style>
+  .try {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 48px 96px;
+    align-items: start;
+    flex: 1;
+    width: 100%;
+    max-width: 1104px;
+    margin: 0 auto;
+    padding: 64px 32px 90px;
+  }
+
+  h1 {
+    font-size: clamp(36px, 5vw, 46px);
+  }
+
+  h2 {
+    font-size: 27px;
+  }
+
+  .lead {
+    max-width: 560px;
+    margin-top: 22px;
+    font-size: 19px;
+    line-height: 1.5;
+  }
+
+  .actions {
+    margin-top: 28px;
+  }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 0 20px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .button:hover {
+    background: var(--raised);
+  }
+
+  .button.main {
+    border-color: var(--desk);
+    background: var(--desk);
+    color: var(--on-desk);
+  }
+
+  .button.main:hover {
+    background: var(--desk-deep);
+  }
+
+  .button:is(:disabled, [aria-disabled='true']) {
+    cursor: default;
+  }
+
+  /* Room for the longest message, so that nothing moves when it changes. */
+  .state {
+    max-width: 560px;
+    min-height: 4.8em;
+    margin: 16px 0;
+  }
+
+  .small {
+    max-width: 560px;
+    color: var(--soft);
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  .small + .small {
+    margin-top: 12px;
+  }
+
+  .aside {
+    display: grid;
+    gap: 28px;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  figure img {
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius);
+  }
+
+  figcaption {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .phone-code {
+    display: none;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 18px;
+    align-items: center;
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  /* Cameras need the contrast, so the code is the same in both themes. */
+  .phone-code svg {
+    width: 120px;
+    height: 120px;
+    border-radius: var(--radius);
+    background: #fff;
+    fill: #0e1233;
+  }
+
+  .phone-code strong {
+    font-weight: 600;
+  }
+
+  .address {
+    overflow-wrap: anywhere;
+  }
+
+  @media (hover: hover) and (pointer: fine) and (min-width: 861px) {
+    .phone-code {
+      display: grid;
+    }
+  }
+
+  .results,
+  .facts {
+    grid-column: 1 / -1;
+  }
+
+  .facts {
+    max-width: 720px;
+    color: var(--soft);
+  }
+
+  .facts h2 {
+    color: var(--ink);
+  }
+
+  .facts h2:not(:first-child) {
+    margin-top: 36px;
+  }
+
+  .facts :is(ul, p) {
+    margin: 12px 0 0;
+  }
+
+  .facts ul {
+    padding-left: 1.3em;
+  }
+
+  .results .small {
+    margin-top: 10px;
+  }
+
+  .results ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 32px;
+    margin: 24px 0 28px;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* The pages are added by the script. */
+  .results :global(li) {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+  }
+
+  .results :global(img) {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+  }
+
+  .results :global(h3) {
+    font-size: 21px;
+  }
+
+  .results :global(li p) {
+    color: var(--soft);
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  .results :global(li a) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    border-radius: var(--radius);
+    background: var(--desk);
+    color: var(--on-desk);
+    font-size: 16px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .results :global(li a:hover) {
+    background: var(--desk-deep);
+  }
+
+  dialog {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--desk);
+  }
+
+  stillscan-scanner {
+    height: 100%;
+  }
+
+  :global(html:has(dialog[open])) {
+    overflow: hidden;
+  }
+
+  /* Where there is room, the scanner keeps the shape it is made for. */
+  @media (min-width: 861px) and (min-height: 600px) {
+    dialog {
+      width: 480px;
+      height: min(860px, calc(100vh - 48px));
+      margin: auto;
+      overflow: hidden;
+      border-radius: 20px;
+    }
+
+    dialog::backdrop {
+      background: rgb(5 8 50 / 0.6);
+    }
+  }
+
+  @media (max-width: 860px) {
+    .try {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 40px;
+      padding: 40px 32px 72px;
+    }
+
+    figure {
+      max-width: 360px;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .try {
+      padding: 32px var(--gutter) 72px;
+    }
+
+    .button {
+      width: 100%;
+    }
+  }
+</style>
+
+<script>
+  import { initTryPage } from '../scripts/try-page';
+
+  initTryPage();
+</script>

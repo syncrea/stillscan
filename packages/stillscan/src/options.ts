@@ -13,10 +13,15 @@ import type { SessionSettingsOverrides } from '@stillscan/session';
 export interface CameraSettings {
   /**
    * Size to ask for, as the sensor lies: width is the long side, also on an
-   * upright phone. The camera grants the closest it has. 4096 x 3072 by default.
+   * upright phone. The camera grants the closest it has.
+   * @defaultValue `{ width: 4096, height: 3072 }`
    */
   readonly idealSize?: Size;
-  /** Starting fails with `resolution-too-low` below this. 1080 by default. */
+  /**
+   * Starting fails with `resolution-too-low` when the short side has fewer
+   * pixels.
+   * @defaultValue `1080`
+   */
   readonly minShortSide?: number;
 }
 
@@ -24,6 +29,7 @@ export interface CameraSettings {
 export type ScannerDiagnostic =
   /** The model and the ONNX Runtime are loaded and warm. */
   | { readonly type: 'model-loaded'; readonly milliseconds: number }
+  /** A live picture was searched for a page. */
   | {
       readonly type: 'detection';
       readonly found: boolean;
@@ -32,9 +38,12 @@ export type ScannerDiagnostic =
       /** From handing over the frame to having the result, with all waiting. */
       readonly roundTrip: number;
     }
+  /** A picture was taken and made into a page. */
   | {
       readonly type: 'capture';
+      /** By itself, or with `capture()`. */
       readonly trigger: 'auto' | 'manual';
+      /** How the picture came about. */
       readonly origin: CaptureOrigin;
       /** Frames that were looked at, used or not. */
       readonly framesSeen: number;
@@ -45,11 +54,13 @@ export type ScannerDiagnostic =
         readonly collect: number;
       };
     }
+  /** A page was made of a photo, or made again with other corners or another look. */
   | {
       readonly type: 'import' | 'corners' | 'enhancement';
       readonly total: number;
       readonly steps: PictureTimings;
     }
+  /** A page was written to a file. */
   | {
       readonly type: 'export';
       readonly total: number;
@@ -69,10 +80,13 @@ export type ScannerDiagnostic =
 export interface PictureTimings {
   /** Finding the page in the final picture. */
   readonly detect?: number;
+  /** Straightening. */
   readonly rectify?: number;
+  /** Giving it its look. */
   readonly enhance?: number;
 }
 
+/** What a scanner is made with. Only `model` is required. */
 export interface ScannerOptions {
   /** The page detection model, for example `docaligner()` of `@syncrea/stillscan-model-docaligner`. */
   readonly model: ModelDefinition;
@@ -87,14 +101,21 @@ export interface ScannerOptions {
    * content security policy forbids `blob:` workers.
    */
   readonly workerUrl?: string | URL;
+  /** Which resolution to ask for, and the least to accept. */
   readonly camera?: CameraSettings;
   /** How a picture is taken: stacking, noise target, time limit, memory. */
   readonly capture?: Partial<CaptureSettings>;
   /** When hints show and when a capture starts by itself. */
   readonly session?: SessionSettingsOverrides;
-  /** The look of new pages. `colour` by default. */
+  /**
+   * The look of new pages.
+   * @defaultValue `{ preset: 'colour' }`
+   */
   readonly enhancement?: Enhancement;
-  /** Whether a steady page is captured by itself. `true` by default. */
+  /**
+   * Whether a steady page is captured by itself.
+   * @defaultValue `true`
+   */
   readonly isAutoCaptureEnabled?: boolean;
   /**
    * Replaces steps of the pipeline. The built-in steps run in the worker, but

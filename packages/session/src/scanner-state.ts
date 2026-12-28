@@ -25,17 +25,24 @@ import {
   type Tracking,
 } from './tracking';
 
-/** `capturing` lasts until the page is ready; the camera keeps running. */
+/**
+ * What the scanner is doing. `idle` means the camera is off, `starting` that
+ * the browser is asking for it. `capturing` lasts until the page is ready; the
+ * camera keeps running.
+ */
 export type ScannerStatus = 'idle' | 'starting' | 'running' | 'capturing';
 
 /** The page's corners for drawing over the live picture. */
 export interface PageOutline {
+  /** The corners, smoothed over time. */
   readonly quad: Quad;
   /** Size of the picture the corners refer to. */
   readonly pictureSize: Size;
 }
 
+/** How far the automatic capture is. */
 export interface AutoCaptureState {
+  /** Whether a steady page is captured by itself. */
   readonly isEnabled: boolean;
   /** How close the next automatic capture is, 0 to 1. It changes with every detection, so a UI should animate in between. */
   readonly progress: number;
@@ -48,12 +55,15 @@ export interface AutoCaptureState {
  * nothing changed, it is the same object.
  */
 export interface ScannerState {
+  /** What the scanner is doing. */
   readonly status: ScannerStatus;
   /** What to do next. Left out while the camera is off. */
   readonly hint?: HintCode;
   /** Left out when no page is in view. */
   readonly outline?: PageOutline;
+  /** How far the automatic capture is. */
   readonly autoCapture: AutoCaptureState;
+  /** The pages so far, in order. */
   readonly pages: readonly PageInfo[];
   /** The last failure, until the camera starts or a capture begins. */
   readonly lastError?: ErrorCode;

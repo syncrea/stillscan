@@ -31,6 +31,18 @@ Some failures belong to no call, for example a camera that stops by itself or an
 
 <Sample file="results" region="last-error" />
 
+`lastFailure` holds the same failure with its `detail`.
+
+## When the model does not load
+
+The scanner goes on without it:
+
+- **The camera runs.** There is no outline, no hint and no automatic capture. `lastError` is `model-load-failed`.
+- **`capture()` works.** It takes the whole picture and sets `isDetected` to `false`. Let the person [set the corners](/guide/pages/#correct-the-corners).
+- **The next `start()` tries to load it again,** and so does the next imported photo.
+
+So show a button for the picture at all times, not only while a page is found. The components do this.
+
 ## Errors
 
 <CodeTexts kind="errors" />

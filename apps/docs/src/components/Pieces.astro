@@ -1,0 +1,22 @@
+---
+/** The pieces of a sentence: plain, strong, code and links. */
+import type { TextPiece } from '../lib/rich-text';
+
+interface Props {
+  readonly pieces: readonly TextPiece[];
+}
+
+const { pieces } = Astro.props;
+---
+
+{
+  pieces.map(({ text, isCode, isStrong, href }) => {
+    if (href) {
+      return <a href={href}>{isCode ? <code>{text}</code> : text}</a>;
+    }
+    if (isCode) {
+      return <code>{text}</code>;
+    }
+    return isStrong ? <strong>{text}</strong> : text;
+  })
+}

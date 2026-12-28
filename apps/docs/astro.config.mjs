@@ -14,5 +14,10 @@ export default defineConfig({
   vite: {
     // Keep fonts as cacheable files instead of base64 inside the CSS.
     build: { assetsInlineLimit: 0 },
+    // They find their WASM file and model next to their own file, which the
+    // dev server would otherwise bundle elsewhere.
+    optimizeDeps: {
+      exclude: ['@syncrea/stillscan', '@syncrea/stillscan-model-docaligner'],
+    },
   },
 });

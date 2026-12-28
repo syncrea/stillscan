@@ -25,34 +25,44 @@ export type Stage<TInput, TOutput, TCode extends ErrorCode = never> = (
   context: StageContext,
 ) => Promise<Result<TOutput, TCode | 'aborted' | 'out-of-memory'>>;
 
+/** The GPU cannot be used, or was taken away. */
 type GraphicsCode = 'graphics-unavailable' | 'graphics-lost';
 
 // --- detect -----------------------------------------------------------------
 
+/** Where to look for a page. */
 export interface DetectInput {
+  /** A live picture, or one that is to become a page. */
   readonly frame: Frame;
 }
 
 /** The page in a frame, in that frame's pixels, or that there is none. */
 export type Detection =
+  /** There is a page. */
   | {
       readonly found: true;
+      /** Its corners. */
       readonly quad: Quad;
       /** 0 to 1. */
       readonly confidence: number;
     }
+  /** There is no page. */
   | { readonly found: false };
 
+/** Finds the page in a picture. */
 export type DetectStage = Stage<DetectInput, Detection, 'detection-failed'>;
 
 // --- score ------------------------------------------------------------------
 
+/** What to judge. */
 export interface ScoreInput {
+  /** The picture to judge. */
   readonly frame: Frame;
   /** Measure only here, so a sharp desk does not hide a blurry page. */
   readonly quad?: Quad;
 }
 
+/** How good a frame is. */
 export interface FrameScore {
   /** Higher is sharper. Only comparable between frames of the same scene and size. */
   readonly sharpness: number;
@@ -60,6 +70,7 @@ export interface FrameScore {
   readonly brightness: number;
 }
 
+/** Judges how sharp and how bright a frame is. */
 export type ScoreStage = Stage<
   ScoreInput,
   FrameScore,
@@ -68,7 +79,9 @@ export type ScoreStage = Stage<
 
 // --- align ------------------------------------------------------------------
 
+/** Which frames to compare. */
 export interface AlignInput {
+  /** The frame the others are laid over. */
   readonly reference: Frame;
   /** Without the reference. */
   readonly frames: readonly Frame[];
@@ -78,6 +91,7 @@ export interface AlignInput {
 
 /** How a frame lies relative to the reference. */
 export type Alignment =
+  /** It fits. */
   | {
       readonly aligned: true;
       /** From the reference's pixels to this frame's pixels. */
@@ -85,10 +99,11 @@ export type Alignment =
       /** Typical distance between matched points after aligning, in pixels. */
       readonly residual: number;
     }
+  /** It does not fit and is left out. */
   | { readonly aligned: false };
 
 /**
- * One entry per input frame, in the same order. A running stack asks for one
+ * Finds out how frames lie over each other. One entry per input frame, in the same order. A running stack asks for one
  * frame at a time with the same reference, so an implementation may remember
  * what it worked out about a reference (but not the frame itself).
  */
@@ -100,11 +115,15 @@ export type AlignStage = Stage<
 
 // --- fuse -------------------------------------------------------------------
 
+/** A frame and how it lies. */
 export interface AlignedFrame {
+  /** The picture. */
   readonly frame: Frame;
+  /** From the reference's pixels to this frame's pixels. */
   readonly referenceToFrame: Homography;
 }
 
+/** What a stack starts from. */
 export interface FuseInput {
   /** The first frame of the stack. The result has its size and origin. */
   readonly reference: Frame;
@@ -112,6 +131,7 @@ export interface FuseInput {
   readonly quad?: Quad;
 }
 
+/** One more frame for a stack. */
 export interface StackAddition extends AlignedFrame {
   /**
    * Frames that are in the stack already and still at hand, the reference
@@ -137,6 +157,7 @@ export interface StackReading {
   readonly isSettled: boolean;
 }
 
+/** Why merging can fail. */
 type FuseCode = 'capture-failed' | GraphicsCode;
 
 /**
@@ -164,7 +185,9 @@ export type FuseStage = Stage<FuseInput, FrameStack, FuseCode>;
 
 // --- rectify ----------------------------------------------------------------
 
+/** What to straighten. */
 export interface RectifyInput {
+  /** The picture with the page in it. */
   readonly frame: Frame;
   /** The page, in the frame's pixels. */
   readonly quad: Quad;
@@ -174,11 +197,15 @@ export interface RectifyInput {
   readonly focalLength?: number;
 }
 
+/** A straightened page. */
 export interface RectifiedPage {
+  /** The page alone, seen from straight above. */
   readonly frame: Frame;
+  /** The proportions it was given. */
   readonly proportions: PageProportions;
 }
 
+/** Cuts the page out and straightens it. */
 export type RectifyStage = Stage<
   RectifyInput,
   RectifiedPage,
@@ -187,14 +214,17 @@ export type RectifyStage = Stage<
 
 // --- enhance ----------------------------------------------------------------
 
+/** What to enhance. */
 export interface EnhanceInput {
   /** The straightened page, never an already enhanced one. */
   readonly frame: Frame;
+  /** What to do, in this order. Empty for the look `original`. */
   readonly steps: readonly EnhancementStep[];
   /** How many frames were stacked. More frames mean less noise, so sharpening can be stronger. */
   readonly frameCount: number;
 }
 
+/** Gives the page its look. */
 export type EnhanceStage = Stage<
   EnhanceInput,
   Frame,
@@ -203,10 +233,16 @@ export type EnhanceStage = Stage<
 
 /** All replaceable stages. */
 export interface Stages {
+  /** Finds the page. */
   readonly detect: DetectStage;
+  /** Judges a frame. */
   readonly score: ScoreStage;
+  /** Lays frames over each other. */
   readonly align: AlignStage;
+  /** Merges them into one picture. */
   readonly fuse: FuseStage;
+  /** Straightens the page. */
   readonly rectify: RectifyStage;
+  /** Gives it its look. */
   readonly enhance: EnhanceStage;
 }

@@ -6,6 +6,7 @@ declare const pageId: string;
 declare const quad: Quad;
 declare const showPages: (ids: readonly string[]) => void;
 declare const showEditor: (photo: Blob, corners: Quad) => void;
+declare const reviewPage: (id: string) => Promise<void>;
 declare const askForCorners: () => void;
 
 // #region pages
@@ -19,7 +20,17 @@ scanner.clearPages();
 // #endregion
 
 // #region retake
+scanner.setRetake(pageId); // the next picture replaces this page
+// #endregion
+
+// #region retake-now
 await scanner.capture({ replacePageId: pageId });
+// #endregion
+
+// #region review
+scanner.pause(); // the live picture goes on, but nothing is captured
+await reviewPage(pageId);
+scanner.resume();
 // #endregion
 
 // #region import

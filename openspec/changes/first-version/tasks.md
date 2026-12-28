@@ -72,7 +72,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 - [x] 10.1 Brand assets: mark, favicon, sharing image
 - [x] 10.2 Tokens, layout, landing page in light and dark
-- [ ] 10.3 Guide, components page with theme editor, API reference, try-it page
+- [x] 10.3 Guide, components page with theme editor, API reference, try-it page
 - [x] 10.4 `docs/architecture.md`
 
 ## 11. Finish
