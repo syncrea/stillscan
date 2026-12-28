@@ -34,4 +34,5 @@ The SDK SHALL run any model that comes with a valid model definition, and load i
 #### Scenario: Model cannot be loaded
 
 - **WHEN** the model file is missing
-- **THEN** starting fails with the code `model-load-failed`
+- **THEN** the app receives the code `model-load-failed`
+- **AND** the live picture goes on, and a manual capture takes the whole picture
