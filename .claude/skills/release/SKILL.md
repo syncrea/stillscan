@@ -46,7 +46,8 @@ releases `main`'s tip when CI passed for it.
 ## Prerequisites (one-time, done by the maintainer)
 
 - GitHub: Settings → Environments → `release`, with the maintainer as a
-  required reviewer, and deployments limited to `main`.
+  required reviewer, and deployments limited to `main`. Then set the repository
+  variable `RELEASES_ENABLED` to `true`; until then the workflow does nothing.
 - npm, for each package: Settings → Trusted publishing → GitHub Actions,
   repository `syncrea/stillscan`, workflow `release.yml`, environment `release`.
   A new configuration must be used for a first publish within 2 days, or it

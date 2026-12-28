@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - first-version
   pull_request:
   workflow_dispatch:
 
@@ -52,7 +53,8 @@ jobs:
           path: apps/docs/dist
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Off until the repository variable PAGES_ENABLED is 'true' (needs GitHub Pages).
+    if: vars.PAGES_ENABLED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

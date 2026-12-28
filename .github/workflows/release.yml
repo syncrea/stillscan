@@ -48,7 +48,10 @@ concurrency:
 jobs:
   release:
     # From CI: only after a successful run on a push to main.
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # Off until the repository variable RELEASES_ENABLED is 'true'. Set it only
+    # after the `release` environment has a required reviewer: GitHub creates a
+    # missing environment without one, and then nothing would wait for approval.
+    if: vars.RELEASES_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     environment: release
     env:
