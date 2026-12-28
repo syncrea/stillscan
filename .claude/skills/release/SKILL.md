@@ -35,7 +35,7 @@ releases `main`'s tip when CI passed for it.
 
 1. Make sure `main` is pushed and its CI run passed.
 2. Preview locally, which changes nothing:
-   `pnpm nx release [specifier] --dry-run --yes`. Show the user the planned
+   `pnpm nx release [specifier] --dry-run --yes` (add `--first-release` as long as there is no tag). Show the user the planned
    version and changelog. A `docs:` or `chore:` commit alone does not bump the
    version; nothing is released then.
 3. **Stop and ask for confirmation.** Publishing cannot be undone.

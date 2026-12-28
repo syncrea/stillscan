@@ -106,7 +106,10 @@ jobs:
             echo "::error::main's tip is not tagged v$version, so there is no finished release to publish."
             exit 1
           fi
-          pnpm nx release publish
+          args=()
+          # With no tag but this one, the packages are not on npm yet.
+          if [ "$(git tag --list 'v*' | wc -l)" -le 1 ]; then args+=(--first-release); fi
+          pnpm nx release publish "${args[@]}"
 
       - name: Version, changelog, tag, push, GitHub release and publish
         if: ${{ inputs.publish-only != true }}
@@ -123,6 +126,8 @@ jobs:
             fi
             args=("$SPECIFIER" "${args[@]}")
           fi
+          # Without an earlier tag, Nx cannot tell the current version and stops.
+          if [ -z "$(git tag --list 'v*')" ]; then args+=(--first-release); fi
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           pnpm nx release "${args[@]}"
 

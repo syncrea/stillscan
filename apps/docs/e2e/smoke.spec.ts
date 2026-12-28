@@ -47,7 +47,7 @@ for (const route of ROUTES) {
       route.heading,
     );
     await expect(
-      page.getByText(/in development and not on npm yet/).first(),
+      page.getByText(/names may still change before 1\.0/i).first(),
     ).toBeVisible();
     expect(errors).toEqual([]);
     expect(foreign).toEqual([]);

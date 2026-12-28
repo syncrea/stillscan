@@ -2,7 +2,7 @@
 
 Headless document scanner SDK for the browser: camera, page detection, burst stacking, straightening and enhancement. It has no UI and no texts; [`@syncrea/stillscan-ui`](../ui/README.md) adds both.
 
-**Status:** in development, not published yet.
+**Status:** an early version. Names may still change before 1.0.
 
 ## Use
 
@@ -108,3 +108,7 @@ An exception in your stage becomes a problem in `onDiagnostic` and a code. It do
 ## Tested on
 
 [`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested.
+
+## Licence
+
+MIT. The package contains the [ONNX Runtime](https://github.com/microsoft/onnxruntime), also MIT; `THIRD-PARTY-NOTICES.txt` has its licence and those of its parts.

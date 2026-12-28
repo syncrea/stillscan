@@ -2,7 +2,7 @@
 
 Page detection model for [@syncrea/stillscan](https://www.npmjs.com/package/@syncrea/stillscan): LCNet100 from [DocAligner](https://github.com/DocsaidLab/DocAligner).
 
-**Status:** in development, not published yet. It is the alternative to stillscan's own model, [`@syncrea/stillscan-model`](https://www.npmjs.com/package/@syncrea/stillscan-model).
+**Status:** an early version. Names may still change before 1.0. It is the alternative to stillscan's own model, [`@syncrea/stillscan-model`](https://www.npmjs.com/package/@syncrea/stillscan-model).
 
 ## Use
 

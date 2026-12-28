@@ -2,7 +2,7 @@
 
 A document scanner as web components, built on [@syncrea/stillscan](https://www.npmjs.com/package/@syncrea/stillscan): live picture, hints, automatic capture, corner correction, looks and several pages. It takes on your colours and your words.
 
-**Status:** in development, not published yet.
+**Status:** an early version. Names may still change before 1.0.
 
 ## Install
 

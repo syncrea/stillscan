@@ -4,7 +4,7 @@ A headless document scanner for the browser. Point a phone at a page; stillscan
 finds it, stacks a burst of frames, straightens the result and enhances it.
 Everything happens on the device.
 
-**Status:** in development. Nothing is published yet.
+**Status:** an early version. Names may still change before 1.0.
 
 | Package                               | What it is                                        |
 | ------------------------------------- | ------------------------------------------------- |

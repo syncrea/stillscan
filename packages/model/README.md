@@ -2,7 +2,7 @@
 
 The page detection model of [@syncrea/stillscan](https://www.npmjs.com/package/@syncrea/stillscan). It finds the four corners of a page in a picture, and says whether there is a page at all. The stillscan project trained it itself, from random weights.
 
-**Status:** in development, not published yet.
+**Status:** an early version. Names may still change before 1.0.
 
 ## Use
 
