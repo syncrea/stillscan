@@ -47,7 +47,11 @@ describe('planExposure', () => {
     // In dim light the time gets longer in steps of 10 ms ...
     [18_000, 5, { time: 10, iso: 1800 }],
     [30_000, 10, { time: 20, iso: 1500 }],
-    [50_000, 10, { time: 30, iso: 1667 }],
+    [55_000, 10, { time: 30, iso: 1833 }],
+    // ... but not for the last bit of light: that would be worse than a page a little darker ...
+    [24_000, 10, { time: 10, iso: 2000 }],
+    [12_000, 5, { time: 5, iso: 2000 }],
+    [50_000, 10, { time: 20, iso: 2000 }],
     // ... and in the end the ISO goes up again, to what there is.
     [90_000, 10, { time: 30, iso: 3000 }],
     [900_000, 10, { time: 30, iso: 5333 }],
@@ -67,9 +71,9 @@ describe('planExposure', () => {
   });
 
   it('does not switch back and forth between two times', () => {
-    const long = planExposure(20_500, 10, limits);
+    const long = planExposure(26_000, 10, limits);
     expect(long.time).toBe(20);
-    expect(planExposure(19_000, 10, limits, long).time).toBe(20);
+    expect(planExposure(22_000, 10, limits, long).time).toBe(20);
     expect(planExposure(15_000, 10, limits, long).time).toBe(10);
   });
 });

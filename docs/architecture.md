@@ -237,20 +237,21 @@ stateDiagram-v2
   manual: Manual
   off: Automatic for good
   [*] --> auto
-  auto --> changing: brightness is steady,<br/>it becomes the target
+  auto --> changing: a page is in view<br/>and its brightness is steady
   changing --> changing: still too dark or bright
-  changing --> manual: within half a stop
-  manual --> changing: the light changed
+  changing --> manual: bright enough,<br/>not too bright
+  manual --> changing: the page is too bright,<br/>or got darker
   changing --> off: refused, or no effect
-  manual --> auto: torch, turned phone,<br/>hidden page, stop
+  manual --> auto: torch, turned phone,<br/>hidden page, stop,<br/>nothing to see for 3 s
   changing --> auto: a picture cannot wait
 ```
 
-- **The picture is the only light meter.** Browsers tell wrong numbers in automatic mode. The finder already has a small copy of each frame, so the brightness of the page and of the whole picture costs nothing. With a page in view only the page counts. A page that comes into view sets its own target, so white paper on a dark desk is not mistaken for light.
-- **Time first, then ISO.** The time stays at the limit up to ISO 2000. Then it grows to 10, 20 and 30 ms. In daylight at ISO 50 it gets shorter.
-- **Few corrections, each of them bounded.** Less than half a stop is ignored. More has to be seen twice. The ISO is not trusted to be linear, so the result is measured and corrected again.
+- **The picture is the only light meter.** Browsers tell wrong numbers in automatic mode. The finder already has a small copy of each frame, so the brightness of the page and of the whole picture costs nothing. Only the page counts. Without one the exposure stays as it is, because a phone that is lowered between two pages sees dark things, not less light. If the picture stays black or white for 3 s, automatic mode takes over until the next page.
+- **Too bright is worse than too dark.** Burnt out print is lost, a dark page can be brightened. So a page above 0.78 is always brought down to 0.7, which is about what automatic mode gives paper. A page that comes into view between 0.45 and 0.78 keeps its brightness, since it may be coloured. A darker one is brought up to 0.6 only. The page in view may lose half a stop before anything changes.
+- **Time first, then ISO.** The time stays at the limit up to ISO 2000, also when that leaves the page a little darker (about 0.6). Then it grows to 10, 20 and 30 ms. In daylight at ISO 50 it gets shorter.
+- **Few corrections, each of them bounded.** What is wrong has to be seen twice. The ISO is not trusted to be linear, so the result is measured and corrected again.
 - **A change takes up to 500 ms to show.** Until then no frame is collected, nothing is captured by itself, and the session is told neither the brightness nor the looks of the page, which would seem to be another one. Frames from before the change are dropped with their noise values.
-- **Nothing changes during a capture.** If somebody taps before the first good exposure was found, or a steady page has waited 0.6 s for it, automatic mode comes back and the picture is taken with that.
+- **Nothing changes during a capture.** If somebody taps before the first good exposure was found or while the page is burnt out, automatic mode comes back and the picture is taken with that. The same happens when a steady page has waited 0.6 s for the first good exposure, or 1 s for a later correction.
 - **A lucky first guess proves nothing:** a camera that ignores the settings looks the same. So once the first page is taken, the scanner makes the picture darker for a moment and checks that it follows. `isConfirmed` in the diagnostics says whether that happened.
 
 ## Failures

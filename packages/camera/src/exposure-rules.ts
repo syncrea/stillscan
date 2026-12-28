@@ -25,6 +25,9 @@ export interface Exposure {
  */
 const GOOD_ISO = 2000;
 
+/** A page may get this much of the light it should before the time gets longer. Stored, that is about 0.6 instead of 0.7. */
+const ENOUGH_LIGHT = 0.8;
+
 /** Below it, cameras only make the numbers smaller, and highlights are lost. */
 const LOWEST_ISO = 50;
 
@@ -93,7 +96,8 @@ export const productOf = ({ time, iso }: Exposure): number => time * iso;
 
 /**
  * The exposure for a wanted product of time and ISO. The time stays at its
- * limit as long as a reasonable ISO makes up for it. It gets longer, step by
+ * limit as long as a reasonable ISO makes up for it, or nearly so: a page that
+ * is a little darker is better than a blurred one. It gets longer, step by
  * step, where that is not enough, and shorter where the lowest ISO is too much.
  *
  * @param current - What is set. Going back to a shorter time needs some room, so that it does not switch back and forth.
@@ -109,14 +113,21 @@ export const planExposure = (
   const times = [maxTime, ...LONGER_TIMES.filter((time) => time > maxTime)].map(
     (time) => clamp(time, limits.time),
   );
-  const time =
-    times.find(
-      (each) =>
-        product / each <= highest * (current && each < current.time ? 0.8 : 1),
-    ) ?? times[times.length - 1];
+  const time = times.find(
+    (each) =>
+      product / each <=
+      (highest / ENOUGH_LIGHT) * (current && each < current.time ? 0.8 : 1),
+  );
+  if (time === undefined) {
+    const longest = times[times.length - 1];
+    return {
+      time: longest,
+      iso: Math.round(clamp(product / longest, limits.iso)),
+    };
+  }
   return product / time < lowest
     ? { time: clamp(product / lowest, limits.time), iso: lowest }
-    : { time, iso: Math.round(clamp(product / time, limits.iso)) };
+    : { time, iso: Math.round(Math.min(product / time, highest)) };
 };
 
 /**

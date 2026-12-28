@@ -13,7 +13,7 @@ const LIMITS: ExposureLimits = {
   time: { min: 0.026, max: 16_000 },
   iso: { min: 21, max: 5333 },
 };
-/** Paper gives back this much more than the picture does on average. */
+/** Light of the picture without a page, as a share of white paper. */
 const DESK = 0.4;
 /** The measured phone finds a page five times a second. */
 const INTERVAL = 200;
@@ -161,8 +161,7 @@ describe('the exposure limit', () => {
   it.each([
     [2, 1],
     [5, 1],
-    [1 / 3, 2],
-    [1 / 20, 2],
+    [1 / 3, 1],
   ])(
     'is right again soon after the light changes (%d times the exposure)',
     async (factor, changes) => {
@@ -191,24 +190,109 @@ describe('the exposure limit', () => {
     expect(events).toHaveLength(before);
   });
 
-  it('does not take a page for light', async () => {
-    const { run, events, show, setProduct } = setUp();
-    show({ picture: DESK });
+  it('hands over to automatic at once when there is far more light than before', async () => {
+    const { run, control, events, model, setProduct } = setUp();
     await run(4000);
     const before = events.length;
+    setProduct(9100 / 20);
+    await run(1400);
+    expect(events.length - before).toBeLessThanOrEqual(2);
+    expect(model.brightness()).toBeLessThan(0.78);
+    // And finds the new exposure.
+    await run(4000);
+    expect(control.exposure().mode).toBe('manual');
+    expect(control.isChanging()).toBe(false);
+    expect(model.brightness()).toBeLessThan(0.78);
+  });
+
+  it('waits for a page before it sets anything', async () => {
+    const { run, events, show, control } = setUp();
+    show({ picture: DESK });
+    await run(4000);
+    expect(events).toEqual([]);
     show({ page: 1, picture: 0.8 });
-    await run(2000);
-    show({ picture: DESK });
-    await run(2000);
-    // Another page, which is darker.
-    show({ page: 0.7, picture: 0.6 });
-    await run(2000);
+    await run(1000);
+    expect(control.exposure().mode).toBe('manual');
+  });
+
+  it('keeps the exposure while the phone looks at something else', async () => {
+    const { run, events, show } = setUp();
+    await run(4000);
+    const before = events.length;
+    // The table, then a dark floor for two seconds, then a white table.
+    for (const picture of [DESK, 0.02, 1.4]) {
+      show({ picture });
+      await run(2000);
+    }
+    // Pages that are a little darker or coloured stay as they are.
+    for (const page of [1, 0.7, 0.55]) {
+      show({ picture: 0.02 });
+      await run(2000);
+      show({ page, picture: 0.6 });
+      await run(2000);
+    }
     expect(events).toHaveLength(before);
-    // But the lamp counts, also without a page.
+  });
+
+  it.each([
+    ['dark', 0.02],
+    ['bright', 9],
+  ])(
+    'is automatic when the picture stays too %s to find a page, until there is one',
+    async (_, picture) => {
+      const { run, events, show, control } = setUp();
+      await run(4000);
+      const before = events.length;
+      show({ picture });
+      await run(8000);
+      expect(control.exposure()).toEqual({ mode: 'automatic' });
+      expect(events).toHaveLength(before + 1);
+      show({ page: 1, picture: 0.7 });
+      await run(1200);
+      expect(control.exposure().mode).toBe('manual');
+      expect(control.isChanging()).toBe(false);
+      expect(events).toHaveLength(before + 2);
+    },
+  );
+
+  it('does not make a dark page white', async () => {
+    const { run, show, model } = setUp();
+    await run(4000);
     show({ picture: DESK });
-    setProduct(9100 * 12);
+    await run(1000);
+    show({ page: 0.25, picture: 0.3 });
     await run(3000);
-    expect(events.length).toBeGreaterThan(before);
+    expect(model.brightness(0.25)).toBeGreaterThan(0.5);
+    expect(model.brightness(0.25)).toBeLessThan(0.66);
+  });
+
+  it('never takes over the brightness of a page that is too bright', async () => {
+    const { run, show, model, control, setProduct } = setUp();
+    await run(4000);
+    show({ picture: DESK });
+    // More light while no page is in view, which nobody can know.
+    setProduct(9100 / 1.8);
+    await run(2000);
+    expect(model.brightness()).toBeGreaterThan(0.8);
+    show({ page: 1, picture: 0.7 });
+    await run(INTERVAL);
+    expect(control.isChanging()).toBe(true);
+    await run(1000);
+    expect(control.isChanging()).toBe(false);
+    expect(model.brightness()).toBeLessThan(0.78);
+  });
+
+  it('takes a picture of a page that is too bright in automatic mode', async () => {
+    const { run, show, model, control, setProduct } = setUp();
+    await run(4000);
+    show({ picture: DESK });
+    setProduct(9100 / 1.8);
+    await run(2000);
+    show({ page: 1, picture: 0.7 });
+    await run(INTERVAL);
+    control.settle();
+    expect(control.exposure()).toEqual({ mode: 'automatic' });
+    expect(model.requests.at(-1)).toBeUndefined();
   });
 
   it('does not take a hand that passes by for light', async () => {

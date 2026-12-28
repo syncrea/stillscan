@@ -62,8 +62,8 @@ export interface SimulatedCamera {
   readonly dispose: () => void;
 }
 
-/** Stored brightness of a page in automatic mode, see `createExposureModel`. */
-const AUTOMATIC_BRIGHTNESS = 0.67;
+/** Stored brightness of the page in a scene. With an exposure model it gets as bright as that says: 0.67 in automatic mode. */
+const SCENE_BRIGHTNESS = 0.9;
 
 /** Lets a track take exposure settings like Chrome on Android. */
 const giveExposure = (track: MediaStreamTrack, model: ExposureModel): void => {
@@ -116,7 +116,7 @@ export const createSimulatedCamera = (
     }
     context?.putImageData(scene.frames[index % scene.frames.length], 0, 0);
     index++;
-    const share = exposure ? exposure.brightness() / AUTOMATIC_BRIGHTNESS : 1;
+    const share = exposure ? exposure.brightness() / SCENE_BRIGHTNESS : 1;
     if (context && Math.abs(share - 1) > 0.01) {
       context.filter = `brightness(${share})`;
       context.drawImage(canvas, 0, 0);

@@ -44,29 +44,41 @@ The SDK SHALL list the available cameras after permission was given and switch b
 
 ### Requirement: Limit the exposure time
 
-The SDK SHALL keep the exposure time of live frames at or below a limit the app sets, at the brightness of the camera's automatic mode, wherever the browser lets a page set exposure time and ISO. Without a limit it SHALL leave the exposure to the camera.
+The SDK SHALL keep the exposure time of live frames at or below a limit the app sets, at about the brightness that the camera's automatic mode gives a page and never much above it, wherever the browser lets a page set exposure time and ISO. Without a limit it SHALL leave the exposure to the camera.
 
 #### Scenario: Enough light for the limit
 
 - **WHEN** the app sets a limit of 10 ms and the camera offers manual exposure
-- **THEN** the camera first exposes automatically and the live picture does not wait
+- **THEN** the camera exposes automatically until a page is in view, and the live picture does not wait
 - **AND** afterwards frames are exposed for at most 10 ms, with an ISO that gives about the same brightness
 
 #### Scenario: Not enough light for the limit
 
-- **WHEN** a reasonable ISO cannot make up for the short time
+- **WHEN** a reasonable ISO cannot make up for the short time, not even for a slightly darker page
 - **THEN** the exposure time grows in steps, to about what automatic mode uses in dim light
 
 #### Scenario: The light changes
 
-- **WHEN** the page in view stays darker or brighter by more than half a stop
+- **WHEN** the page in view gets darker by more than half a stop, or brighter than automatic mode would make it
 - **THEN** the exposure is corrected in few bounded steps
 - **AND** no picture is taken by itself, and no frame is collected, while the brightness changes
 
 #### Scenario: A page comes into view
 
-- **WHEN** a white page appears on a dark desk
+- **WHEN** a white page appears on a dark desk, or a coloured one after a white one
 - **THEN** the exposure does not change because of that
+
+#### Scenario: A page is too bright
+
+- **WHEN** a page comes into view in an exposure that is too long for it
+- **THEN** no picture is taken by itself before the page is as bright as automatic mode would make it
+- **AND** its brightness in the wrong exposure is not taken as a target
+
+#### Scenario: No page is in view
+
+- **WHEN** the phone is lowered to something dark between two pages
+- **THEN** the exposure stays as it is
+- **AND** automatic mode takes over only when the picture stays so dark or bright for seconds that no page could be found
 
 #### Scenario: A capture is running
 

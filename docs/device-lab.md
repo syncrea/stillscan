@@ -198,3 +198,20 @@ The same phone and size, two runs of `/exposure.html` under a lamp in the evenin
 - The exposure time the browser tells may be that of the moment the camera opened: 1.5 ms in good light, 8.3 ms here, 33 ms in dim light. The scanner uses it for a first guess only, and then measures.
 
 The scanner's own exposure limit came out of these numbers. In a simulation with the delays above, a page that lies still from the first moment waits 0.6 s longer for its first picture, and 1.2 s when the first guess is far off. Once the camera has run for a moment, the limit adds no time.
+
+## Fifth visit: pages with the exposure limit, 2026-12-28
+
+The same phone and size, `/scanner.html` under a lamp. **The exposure limit burnt out pages.**
+
+| Limit | Pages | Brightness of the page | 0.82 or more | Exposure time                     | Changes |
+| ----- | ----- | ---------------------- | ------------ | --------------------------------- | ------- |
+| off   | 3     | 0.67 to 0.71           | none         | unknown                           | none    |
+| 10 ms | 14    | 0.58 to 0.98           | 9            | 10 ms four times, 20 six, 30 four | 27      |
+| 5 ms  | 4     | 0.78 to 0.89           | 3            | 10 ms once, 20 three times        | 8       |
+
+- **Six pages had 0.94 to 0.98 and a noise of 0 to 0.0019:** burnt out paper, where thin and light print is lost. The noise with the limit off was 0.0037.
+- **The light hardly changed.** Computed back from exposure and brightness, the pages of the 10 ms visit needed about ISO 1030 to 1310 at 10 ms for a brightness of 0.67; one that was too burnt out to tell is left out. Every page could have kept the limit.
+- **Between the pages the scanner took dark surroundings for less light,** 5 to 31 % of what it wanted, and went up to 30 ms at ISO 5333. The next page then came into view in that exposure, and its brightness became the new target, up to 0.85. Twice the log shows exactly the 1.43 and 1.44 that a white picture has against that target. With half a stop allowed on top, a page at 0.97 counted as right.
+- **The phone squeezes highlights.** 1.6 times the light of automatic mode still counted in full, 2.4 times came out as 0.95 and 3.4 times as 0.97.
+
+The rules were changed after this visit, see D6b in the design. In a simulated visit with ten pages the old rules burn out most pages at 30 ms, as the phone did. The new ones keep all of them between 0.46 and 0.74 at the limit, the darkest being a coloured page at 5 ms. **The new rules have not been tried on a phone yet.**
