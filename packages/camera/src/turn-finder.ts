@@ -37,9 +37,9 @@ const isSame = (a: Size, b: Size): boolean =>
   a.width === b.width && a.height === b.height;
 
 export const createTurnFinder = ({
-  hidesTurns,
+  isWebKit,
   lookAtBoth,
-}: Pick<CameraEnvironment, 'hidesTurns' | 'lookAtBoth'>): TurnFinder => {
+}: Pick<CameraEnvironment, 'isWebKit' | 'lookAtBoth'>): TurnFinder => {
   let known: (FoundTurn & { readonly sizes: string }) | undefined;
   let checkAt = -Infinity;
   let watchfulUntil = -Infinity;
@@ -51,7 +51,7 @@ export const createTurnFinder = ({
       const isOnItsSide =
         !isSame(shown, held) &&
         isSame(shown, { width: held.height, height: held.width });
-      if (!hidesTurns && !isOnItsSide) {
+      if (!isWebKit && !isOnItsSide) {
         return 0;
       }
       const now = performance.now();

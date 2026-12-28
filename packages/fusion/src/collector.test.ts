@@ -86,6 +86,7 @@ interface Scene {
 const createScene = (
   settings: CollectorOptions['settings'] = {},
   overrides: StageOverrides = {},
+  isPlausible?: CollectorOptions['isPlausible'],
 ): Scene => {
   copies.splice(0);
   const held: Frame[] = [];
@@ -121,6 +122,7 @@ const createScene = (
           : succeed({ sharpness: input.frame.timestamp, brightness: 0.5 });
       },
     },
+    ...(isPlausible && { isPlausible }),
     onState: (state) => states.push(state),
     onProblem: ({ step }) => problems.push(step),
   });
@@ -176,6 +178,20 @@ const noAlignment: StageOverrides = {
 };
 
 describe('createCollector', () => {
+  it('drops a frame that cannot be a picture, however sharp it seems', async () => {
+    const scene = createScene(
+      { strategy: 'sharpest' },
+      {},
+      ({ sharpness }) => sharpness < 50,
+    );
+    await offerAll(scene, 99, 5, 98);
+    expect(scene.problems).toEqual(['score', 'score']);
+    const { frame } = await finish(scene);
+    expect(frame.timestamp).toBe(5);
+    frame.close();
+    expect(scene.open()).toEqual([]);
+  });
+
   it('stacks good frames until the target is reached, then finishes at once', async () => {
     const scene = createScene({ timeLimit: 60_000 });
     // 6 is too blurry next to 10. The noise is 1/2 with four frames.

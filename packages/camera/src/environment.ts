@@ -1,4 +1,4 @@
-import type { Rect } from '@stillscan/core';
+import { releaseCanvas, type Rect } from '@stillscan/core';
 import { LOOK_SIZE, type TwoLooks } from './turn';
 
 /** The browser features the camera needs. Tests replace them; apps never have to. */
@@ -15,10 +15,15 @@ export interface CameraEnvironment {
   readonly onPageVisible: (callback: () => void, signal: AbortSignal) => void;
   /** Calls back whenever the page is hidden or left, until the signal aborts. */
   readonly onPageHidden: (callback: () => void, signal: AbortSignal) => void;
-  /** Wraps the current picture without copying it. */
+  /** Whether the page and the video on it are in view, so that pictures have to come. */
+  readonly isInView: (video: HTMLVideoElement) => boolean;
+  /** Wraps the current picture without copying it. Throws when there is none at the moment. */
   readonly createVideoFrame: (video: HTMLVideoElement) => VideoFrame;
-  /** Whether frames may lie on their side or upside down without a word about it, as in Safari. */
-  readonly hidesTurns: boolean;
+  /**
+   * Whether this is Apple's engine. Its frames may lie on their side or upside
+   * down without a word about it, and are black when it lost their memory.
+   */
+  readonly isWebKit: boolean;
   /** Draws what the video shows and a frame of it very small. Nothing without a 2D canvas. */
   readonly lookAtBoth: (
     video: HTMLVideoElement,
@@ -67,7 +72,9 @@ const drawPicture = (video: HTMLVideoElement): ImageBitmap | undefined => {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext('2d', { alpha: false });
   context?.drawImage(video, 0, 0, width, height);
-  return context ? canvas.transferToImageBitmap() : undefined;
+  const bitmap = context ? canvas.transferToImageBitmap() : undefined;
+  releaseCanvas(canvas);
+  return bitmap;
 };
 
 /** The real browser. */
@@ -99,9 +106,20 @@ export const browserEnvironment = (): CameraEnvironment => ({
     );
     window.addEventListener('pagehide', callback, { signal });
   },
+  isInView: (video) => {
+    const { top, left, bottom, right, width } = video.getBoundingClientRect();
+    return (
+      document.visibilityState === 'visible' &&
+      width > 0 &&
+      bottom > 0 &&
+      right > 0 &&
+      top < innerHeight &&
+      left < innerWidth
+    );
+  },
   createVideoFrame: (video) => new VideoFrame(video),
   // Every browser on an iPhone with Apple's engine says so, whatever its name.
-  hidesTurns: navigator.vendor.startsWith('Apple'),
+  isWebKit: navigator.vendor.startsWith('Apple'),
   lookAtBoth,
   drawPicture,
   onScreenTurned: (callback, signal) => {

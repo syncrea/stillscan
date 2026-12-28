@@ -22,8 +22,8 @@ import { need, runOnGpu } from './gpu-work';
 import { cropFrame } from './crop';
 
 export interface RectifyOptions {
-  /** Pixels of the result at most. Larger pages are scaled down. */
-  readonly maxPixels?: number;
+  /** Pixels of the result at most. Larger pages are scaled down. A function is asked for each page. */
+  readonly maxPixels?: number | (() => number);
 }
 
 /**
@@ -167,7 +167,7 @@ export const createRectifyStage =
         const size = limitSize(
           pageOutputSize(source.quad, proportions.aspectRatio),
           maxTextureSize,
-          maxPixels,
+          typeof maxPixels === 'function' ? maxPixels() : maxPixels,
         );
         const outputToSource = homographyBetweenQuads(
           quadFromSize(size),

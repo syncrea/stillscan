@@ -190,6 +190,25 @@ export type ScannerDiagnostic =
       readonly total: number;
       readonly byteSize: number;
     }
+  /**
+   * The phone took the graphics context away, mostly for want of memory. The
+   * scanner gets a new one and works with less from now on: it merges no more
+   * frames and makes pages of 8 megapixels at most.
+   */
+  | {
+      readonly type: 'graphics-lost';
+      /** How often it happened to this scanner. */
+      readonly count: number;
+    }
+  /**
+   * The camera was opened again by itself. `no-picture`: none came for 3
+   * seconds after an interruption. `black-pictures`: the browser had lost what
+   * was in them.
+   */
+  | {
+      readonly type: 'camera-restarted';
+      readonly reason: 'no-picture' | 'black-pictures';
+    }
   /** Memory the pages take, after the pages that are not in use were packed. */
   | { readonly type: 'memory'; readonly pageBytes: number }
   /** Something failed and the scanner found a way around it, or returned the code elsewhere. */

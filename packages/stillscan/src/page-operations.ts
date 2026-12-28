@@ -54,6 +54,12 @@ export interface WorkerProblem {
   readonly detail: string;
 }
 
+/** Something the page has to do something about. */
+export interface WorkerTrouble {
+  /** The phone took the GPU away, or several frames in a row were black. */
+  readonly type: 'graphics-lost' | 'black-pictures';
+}
+
 export interface PageOperationsOptions {
   readonly stages: Partial<Stages>;
   readonly onProgress: (progress: CollectionProgress) => void;
@@ -61,6 +67,7 @@ export interface PageOperationsOptions {
   readonly onTaken: (taken: CollectionTaken) => void;
   readonly onProblem: (problem: WorkerProblem) => void;
   readonly onLoading: (loading: LoadingProgress) => void;
+  readonly onTrouble: (trouble: WorkerTrouble) => void;
   /** Finds the page in a small picture, in its pixels. The frame is borrowed. */
   readonly findPage: FindPage;
 }
@@ -87,6 +94,7 @@ export const createPageOperations = ({
   onTaken,
   onProblem,
   onLoading,
+  onTrouble,
   findPage,
   // The handlers' types are what the worker's side is typed with.
   // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
@@ -138,6 +146,10 @@ export const createPageOperations = ({
     },
     problem: async (input: WorkerProblem): Answer<undefined> => {
       onProblem(input);
+      return succeed(undefined);
+    },
+    trouble: async (input: WorkerTrouble): Answer<undefined> => {
+      onTrouble(input);
       return succeed(undefined);
     },
     loading: async (input: LoadingProgress): Answer<undefined> => {

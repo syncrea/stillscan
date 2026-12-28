@@ -38,6 +38,7 @@ import {
   createEnhanceStage,
   createExporter,
   createRectifyStage,
+  DEFAULT_MAX_PIXELS,
 } from '@stillscan/imaging';
 import { connect, type WorkerClient } from '@stillscan/runtime';
 import type { CaptureStep, PictureTimings } from '../options';
@@ -50,7 +51,9 @@ import {
 import { chooseCorners } from './corners';
 import { clock, setClock } from './clock';
 import { createFinder, scaleQuad } from './finder';
+import { isLostPicture, isPlausible } from './plausible';
 import {
+  measureBrightness,
   shrinkFrame,
   smallSize,
   toFrame,
@@ -110,13 +113,25 @@ const timed = async <T>(
   return [value, performance.now() - start];
 };
 
-/** A phone may take the GPU away at any time. The next attempt gets a new context. */
-const withSecondChance = async <T>(work: () => Answer<T>): Answer<T> => {
-  const first = await work();
-  return !first.success && first.error.code === 'graphics-lost'
-    ? work()
-    : first;
-};
+/**
+ * Waits before each new attempt after the GPU was taken away, in milliseconds.
+ * An iPhone 11 showed nothing for 1.4 s, and a context that is made before the
+ * browser is back is lost at once.
+ */
+const NEW_ATTEMPTS = [0, 300, 1500] as const;
+
+/**
+ * Pixels of a page after a context was lost, about 290 dpi on A4 and half of
+ * the usual limit. Straightening and enhancing take several pictures of this
+ * size.
+ */
+const FRUGAL_PIXELS = 8_000_000;
+
+/** So many impossible frames in a row are no accident. */
+const MAX_IMPLAUSIBLE = 3;
+
+const wait = (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /**
  * Everything the scanner's worker can do. The page starts the same file twice:
@@ -127,6 +142,49 @@ const withSecondChance = async <T>(work: () => Answer<T>): Answer<T> => {
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export const createOperations = () => {
   const graphics = createGraphicsProvider();
+  /** The page has seen a loss before, perhaps in another scanner. */
+  let wasLostBefore = false;
+  /** Whether the built-in stage may merge frames in this browser. */
+  let mayMerge = true;
+  let toldLosses = 0;
+  let implausibleCount = 0;
+
+  /**
+   * Whether to get by with less memory, for as long as the page lives: a phone
+   * that took the GPU away once does it again for the same amount.
+   */
+  const isFrugal = (): boolean => {
+    const losses = graphics.losses();
+    if (losses > toldLosses) {
+      toldLosses = losses;
+      void page?.call('trouble', { type: 'graphics-lost' });
+    }
+    return wasLostBefore || losses > 0;
+  };
+
+  /** A phone may take the GPU away at any time. The next attempt gets a new context. */
+  const withSecondChance = async <T>(
+    work: () => Answer<T>,
+    { signal }: StageContext,
+  ): Answer<T> => {
+    let result = await work();
+    for (const pause of NEW_ATTEMPTS) {
+      if (result.success || signal.aborted) {
+        break;
+      }
+      const { code } = result.error;
+      const hasLost = isFrugal();
+      if (
+        code !== 'graphics-lost' &&
+        !(code === 'graphics-unavailable' && hasLost)
+      ) {
+        break;
+      }
+      await wait(pause);
+      result = await work();
+    }
+    return result;
+  };
   const exportPicture = createExporter(graphics);
   let page: WorkerClient<PageOperations> | undefined;
   let remote: RemoteStages | undefined;
@@ -138,7 +196,7 @@ export const createOperations = () => {
         const { timestamp } = frame;
         const { strategy, noiseTarget } = {
           ...DEFAULT_CAPTURE_SETTINGS,
-          ...captureSettings,
+          ...currentSettings(),
         };
         // Only a noisy frame is going to be aligned.
         if (strategy === 'stacked' && noise > noiseTarget) {
@@ -152,7 +210,9 @@ export const createOperations = () => {
     }),
     align: createAlignStage({ halves }),
     fuse: createFuseStage(graphics),
-    rectify: createRectifyStage(graphics),
+    rectify: createRectifyStage(graphics, {
+      maxPixels: () => (isFrugal() ? FRUGAL_PIXELS : DEFAULT_MAX_PIXELS),
+    }),
     enhance: createEnhanceStage(graphics),
   };
   let stages: typeof builtIn & Partial<Pick<Stages, 'detect'>> = builtIn;
@@ -194,6 +254,12 @@ export const createOperations = () => {
     return value;
   };
 
+  /** What the app asked for, without merging where that is not safe. */
+  const currentSettings = (): Partial<CaptureSettings> =>
+    stages.fuse === builtIn.fuse && (!mayMerge || isFrugal())
+      ? { ...captureSettings, strategy: 'sharpest' }
+      : captureSettings;
+
   /** The stages a collection needs, with every call remembered. */
   const notedStages = ({
     score,
@@ -220,6 +286,10 @@ export const createOperations = () => {
         },
       ),
     fuse: async (input, context) => {
+      // Lost while these frames were collected. One good one has to do.
+      if (fuse === builtIn.fuse && isFrugal()) {
+        return fail('graphics-lost', 'no more merging after a loss');
+      }
       const opened = await note('open', () => fuse(input, context));
       if (!opened.success) {
         return opened;
@@ -232,6 +302,27 @@ export const createOperations = () => {
       });
     },
   });
+
+  /** Turns black frames away, and asks for another camera when nothing else comes. */
+  const checkFrame = (score: FrameScore): boolean => {
+    if (stages.score !== builtIn.score || isPlausible(score)) {
+      implausibleCount = 0;
+      return true;
+    }
+    implausibleCount++;
+    if (implausibleCount % MAX_IMPLAUSIBLE === 0) {
+      void page?.call('trouble', { type: 'black-pictures' });
+    }
+    return false;
+  };
+
+  /** The collector was asked for a single frame, but not by the app. */
+  const explain = (origin: CaptureOrigin): CaptureOrigin =>
+    origin.strategy === 'sharpest' &&
+    origin.reason === 'requested' &&
+    captureSettings.strategy !== 'sharpest'
+      ? { ...origin, reason: 'unsafe-to-merge' }
+      : origin;
 
   const endCollection = (): void => {
     collection?.collector.discard();
@@ -249,7 +340,7 @@ export const createOperations = () => {
         framesSeen: 0,
         collector: createCollector({
           stages: notedStages(stages),
-          settings: captureSettings,
+          settings: currentSettings(),
           onState: ({ progress, isReady, isNoisy }) =>
             void page?.call('progress', {
               collectionId: id,
@@ -258,6 +349,7 @@ export const createOperations = () => {
               isNoisy,
             }),
           onProblem: (problem) => void page?.call('problem', problem),
+          isPlausible: checkFrame,
         }),
       };
       collection = created;
@@ -299,10 +391,9 @@ export const createOperations = () => {
   const findCorners = async (
     source: Frame,
     expected: Quad | undefined,
-    known: SmallPicture | undefined,
+    small: SmallPicture | undefined,
     context: StageContext,
   ): Promise<Quad | undefined> => {
-    const small = known ?? shrinkFrame(source);
     if (!small) {
       return expected;
     }
@@ -333,12 +424,13 @@ export const createOperations = () => {
     frameCount: number,
     context: StageContext,
   ): Answer<Frame> =>
-    withSecondChance(() =>
-      stages.enhance({ frame, steps, frameCount }, context),
+    withSecondChance(
+      () => stages.enhance({ frame, steps, frameCount }, context),
+      context,
     );
 
-  /** Straightens and enhances a borrowed source. */
-  const makePage = async (
+  /** Straightens and enhances a borrowed source, whatever comes out. */
+  const tryPage = async (
     source: Frame,
     quad: Quad,
     proportions: PageProportions | undefined,
@@ -347,16 +439,18 @@ export const createOperations = () => {
     context: StageContext,
   ): Answer<PageImages> => {
     const [rectified, rectifyTime] = await timed(() =>
-      withSecondChance(() =>
-        stages.rectify(
-          {
-            frame: source,
-            quad,
-            ...(proportions && { proportions }),
-            ...(focalLength !== undefined && { focalLength }),
-          },
-          context,
-        ),
+      withSecondChance(
+        () =>
+          stages.rectify(
+            {
+              frame: source,
+              quad,
+              ...(proportions && { proportions }),
+              ...(focalLength !== undefined && { focalLength }),
+            },
+            context,
+          ),
+        context,
       ),
     );
     if (!rectified.success) {
@@ -381,6 +475,37 @@ export const createOperations = () => {
   };
 
   /**
+   * Straightens and enhances a borrowed source. A page that comes out black is
+   * made again once, and then it is an error. On an iPhone 13 a frame that had
+   * been measured bright was empty after the context was lost.
+   *
+   * @param expected - How bright the page was in the source, if anybody knows.
+   */
+  const makePage = async (
+    expected: number | undefined,
+    ...input: Parameters<typeof tryPage>
+  ): Answer<PageImages> => {
+    for (const pause of [NEW_ATTEMPTS[1], undefined]) {
+      const made = await tryPage(...input);
+      if (
+        !made.success ||
+        !(
+          isLostPicture(made.value.straightened, expected) ||
+          isLostPicture(made.value.image, expected)
+        )
+      ) {
+        return made;
+      }
+      made.value.straightened.close();
+      made.value.image.close();
+      if (pause !== undefined) {
+        await wait(pause);
+      }
+    }
+    return fail('graphics-lost', 'the page came out black');
+  };
+
+  /**
    * Turns a picture into a page. The page is looked for in this very picture,
    * because the hand moved since the last look at the live one, and then the
    * corners move onto the paper's edges. Without `expected` nothing tells a
@@ -388,7 +513,8 @@ export const createOperations = () => {
    *
    * @param source - Taken over: it is in the result, or closed.
    * @param expected - Where the page was last seen, in the source's pixels.
-   * @param known - A small copy of exactly this source, if there is one.
+   * @param known - A small copy of exactly this source, if there is one. It
+   *   also tells how bright the page has to be.
    */
   const finishPicture = async (
     source: Frame,
@@ -399,11 +525,17 @@ export const createOperations = () => {
     known?: SmallPicture,
   ): Answer<FinishedPicture> => {
     try {
+      const small = known ?? shrinkFrame(source);
       const [quad, detect] = await timed(() =>
-        findCorners(source, expected, known, context),
+        findCorners(source, expected, small, context),
       );
       await breathe();
       const made = await makePage(
+        small &&
+          measureBrightness(
+            small,
+            quad ? scaleQuad(quad, source, small) : quadFromSize(small),
+          ),
         source,
         quad ?? quadFromSize(source),
         // The whole picture keeps its shape: there is no page to measure.
@@ -446,12 +578,18 @@ export const createOperations = () => {
       replaced,
       capture,
       now,
+      wasGraphicsLost,
+      mayMergeFrames,
     }: {
       readonly port: MessagePort;
       readonly replaced: readonly StageName[];
       readonly capture: Partial<CaptureSettings>;
       /** The page's time, by `clock`. */
       readonly now: number;
+      /** A worker of this page has lost its GPU before. */
+      readonly wasGraphicsLost: boolean;
+      /** Whether merging is safe in this browser. */
+      readonly mayMergeFrames: boolean;
     }): Answer<undefined> => {
       setClock(now);
       const { client } = connect<PageOperations>(port, () => port.close());
@@ -460,6 +598,8 @@ export const createOperations = () => {
       remote = createRemoteStages(client, replaced);
       stages = { ...stages, ...remote.stages };
       captureSettings = capture;
+      wasLostBefore = wasGraphicsLost;
+      mayMerge = mayMergeFrames;
       return succeed(undefined);
     },
 
@@ -494,7 +634,7 @@ export const createOperations = () => {
         }
         if (
           stages.align === builtIn.align &&
-          captureSettings.strategy !== 'sharpest'
+          currentSettings().strategy !== 'sharpest'
         ) {
           await stages.align(
             { reference: page, frames: [page], quad },
@@ -504,7 +644,7 @@ export const createOperations = () => {
         }
         if (
           stages.fuse === builtIn.fuse &&
-          captureSettings.strategy !== 'sharpest'
+          currentSettings().strategy !== 'sharpest'
         ) {
           const opened = await stages.fuse({ reference: page, quad }, context);
           if (opened.success) {
@@ -587,7 +727,8 @@ export const createOperations = () => {
       if (!captured.success) {
         return captured;
       }
-      const { frame, origin, quad } = captured.value;
+      const { frame, quad } = captured.value;
+      const origin = explain(captured.value.origin);
       const { x: left, y: top } = frameArea(frame);
       // A stack lies on the grid of its reference and has its time.
       const small = smallCopies.find(
@@ -638,7 +779,7 @@ export const createOperations = () => {
       },
       context: StageContext,
     ): Answer<PageImages> =>
-      makePage(frame, quad, undefined, recipe, frameCount, context),
+      makePage(undefined, frame, quad, undefined, recipe, frameCount, context),
 
     /** Makes another look from the straightened page. */
     enhance: async (
@@ -656,9 +797,14 @@ export const createOperations = () => {
       const [image, milliseconds] = await timed(() =>
         enhance(frame, steps, frameCount, context),
       );
-      return image.success
-        ? succeed({ image: image.value, milliseconds })
-        : image;
+      if (!image.success) {
+        return image;
+      }
+      if (isLostPicture(image.value)) {
+        image.value.close();
+        return fail('graphics-lost', 'the page came out black');
+      }
+      return succeed({ image: image.value, milliseconds });
     },
 
     /** Writes a picture to a file. */
@@ -669,7 +815,7 @@ export const createOperations = () => {
       }: { readonly frame: Frame; readonly options: ExportOptions },
       context: StageContext,
     ): Answer<Blob> =>
-      withSecondChance(() => exportPicture(frame, options, context)),
+      withSecondChance(() => exportPicture(frame, options, context), context),
   };
 };
 

@@ -18,6 +18,7 @@ import {
   startWorker,
   type WorkerClient,
 } from '@stillscan/runtime';
+import { rememberGraphicsLoss, wasGraphicsLost } from './graphics-losses';
 import {
   createPageOperations,
   type PageOperationsOptions,
@@ -36,6 +37,14 @@ const MAX_FAILURES = 3;
  * pages; the `maker` collects frames and makes pages of them.
  */
 export type WorkerRole = 'finder' | 'maker';
+
+/**
+ * Whether frames are merged in this browser. Not with Apple's engine: an
+ * iPhone 11 and an iPhone 13 lost the graphics context in the middle of it,
+ * and with it every picture at hand. All iPhones so far had less noise in one
+ * frame than merging aims for. To be taken back when merging is proven there.
+ */
+const mergesSafely = (): boolean => !navigator.vendor.startsWith('Apple');
 
 /** What the finder does. Everything else is the maker's. */
 const FINDER_CALLS: ReadonlySet<string> = new Set<keyof ScannerOperations>([
@@ -140,6 +149,8 @@ const createStation = (
       replaced,
       capture,
       now: clock(),
+      wasGraphicsLost: wasGraphicsLost(),
+      mayMergeFrames: mergesSafely(),
     });
     if (!connected.success) {
       end();
@@ -225,6 +236,7 @@ export const createWorkerLink = ({
   wasmUrl,
   onBroken,
   onModelLoaded,
+  onTrouble,
   ...options
 }: WorkerLinkOptions): WorkerLink => {
   /** Which finder has the model, or is loading it. */
@@ -240,6 +252,12 @@ export const createWorkerLink = ({
     createStation(
       {
         ...options,
+        onTrouble: (trouble) => {
+          if (trouble.type === 'graphics-lost') {
+            rememberGraphicsLoss();
+          }
+          onTrouble(trouble);
+        },
         findPage: async ({ frame }, { signal }) => {
           // Without a model there is nothing to ask, and nothing to start a worker for.
           // One that is still loading is waited for, but nobody waits for ever.
