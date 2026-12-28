@@ -18,7 +18,7 @@ const here = import.meta.dirname;
 const samples = ['vite', 'webpack', 'angular'] as const;
 const packages = {
   '@syncrea/stillscan': 'stillscan',
-  '@syncrea/stillscan-model-docaligner': 'model-docaligner',
+  '@syncrea/stillscan-model': 'model',
 } as const;
 
 const TYPES: Readonly<Record<string, string>> = {

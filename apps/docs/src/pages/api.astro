@@ -2,7 +2,7 @@
 import ApiEntry from '../components/ApiEntry.astro';
 import ApiText from '../components/ApiText.astro';
 import DocsLayout from '../layouts/DocsLayout.astro';
-import { API_GROUPS, createLinks, fillGroups, loadApi, MODEL, SDK } from '../lib/api-reference';
+import { API_GROUPS, createLinks, fillGroups, loadApi, MODEL, OTHER_MODEL, SDK } from '../lib/api-reference';
 
 const api = await loadApi();
 const groups = fillGroups(api);
@@ -22,12 +22,12 @@ const sidebar = [
 
 <DocsLayout
   title="API reference"
-  description="Every export of the stillscan SDK and its model package: signatures, defaults and what they mean."
+  description="Every export of the stillscan SDK and its model packages: signatures, defaults and what they mean."
   sidebarLabel="API reference"
   sidebar={sidebar}
 >
   <p>
-    This page is made from the types that ship with <code>{SDK}</code> and <code>{MODEL}</code>, so it says the same as your editor. Types
+    This page is made from the types that ship with <code>{SDK}</code>, <code>{MODEL}</code> and <code>{OTHER_MODEL}</code>, so it says the same as your editor. Types
     marked "not exported" cannot be imported by name. They are listed because exported ones use them. The elements of{' '}
     <code>@syncrea/stillscan-ui</code> are on the <a href="/components/#elements">components page</a>.
   </p>

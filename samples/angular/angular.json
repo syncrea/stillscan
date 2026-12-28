@@ -22,7 +22,7 @@
               },
               {
                 "glob": "*.onnx",
-                "input": "node_modules/@syncrea/stillscan-model-docaligner/dist",
+                "input": "node_modules/@syncrea/stillscan-model/dist",
                 "output": "scanner"
               }
             ]

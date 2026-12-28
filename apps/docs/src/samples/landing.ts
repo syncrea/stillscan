@@ -6,9 +6,9 @@ declare const save: (image: Blob) => void;
 
 // #region scan
 import { createScanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
-const scanner = createScanner({ model: docaligner() });
+const scanner = createScanner({ model: pageDetector() });
 
 scanner.subscribe(({ hint, outline }) => draw(hint, outline));
 

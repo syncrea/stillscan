@@ -5,9 +5,9 @@ declare const save: (page: ScannedPage) => void;
 // #region component
 import '@syncrea/stillscan-ui';
 import { createScanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 
-const scanner = createScanner({ model: docaligner() });
+const scanner = createScanner({ model: pageDetector() });
 const element = document.querySelector('stillscan-scanner');
 
 if (element) {

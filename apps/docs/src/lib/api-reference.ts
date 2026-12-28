@@ -7,7 +7,8 @@ import { readApi, type ApiEntry } from './api-parser';
 import { ERROR_TEXTS, HINT_TEXTS } from './codes';
 
 export const SDK = '@syncrea/stillscan';
-export const MODEL = '@syncrea/stillscan-model-docaligner';
+export const MODEL = '@syncrea/stillscan-model';
+export const OTHER_MODEL = '@syncrea/stillscan-model-docaligner';
 
 export interface ApiGroup {
   readonly id: string;
@@ -95,8 +96,10 @@ export const API_GROUPS: readonly ApiGroup[] = [
     id: 'model',
     title: 'Model',
     intro:
-      'What describes a page detection model, and the ready-made one. See [Use another model](/guide/own-model/).',
+      'What describes a page detection model, and the two ready-made ones. See [Use another model](/guide/own-model/).',
     names: [
+      'pageDetector',
+      'PageDetectorOptions',
       'docaligner',
       'DocalignerOptions',
       'ModelDefinition',
@@ -159,7 +162,7 @@ const readPackage = async (
 };
 
 export const loadApi = async (): Promise<readonly ApiEntry[]> =>
-  readApi(await Promise.all([SDK, MODEL].map(readPackage)));
+  readApi(await Promise.all([SDK, MODEL, OTHER_MODEL].map(readPackage)));
 
 export interface FilledGroup extends ApiGroup {
   readonly entries: readonly ApiEntry[];

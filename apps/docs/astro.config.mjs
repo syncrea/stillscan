@@ -17,7 +17,7 @@ export default defineConfig({
     // They find their WASM file and model next to their own file, which the
     // dev server would otherwise bundle elsewhere.
     optimizeDeps: {
-      exclude: ['@syncrea/stillscan', '@syncrea/stillscan-model-docaligner'],
+      exclude: ['@syncrea/stillscan', '@syncrea/stillscan-model'],
     },
   },
 });
