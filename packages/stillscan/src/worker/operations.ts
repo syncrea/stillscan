@@ -1,6 +1,8 @@
 import {
+  createFrame,
   fail,
   frameArea,
+  IDENTITY_HOMOGRAPHY,
   mapQuad,
   moveFrame,
   quadFromSize,
@@ -83,6 +85,21 @@ const MAX_TIMELINE = 500;
 
 type Answer<T> = Promise<Result<T, ErrorCode>>;
 
+/** Paper with a few dark lines, in the size that the light of a real page is measured at. */
+const madeUpPage = (): Frame => {
+  const [width, height] = [362, 512];
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const isLine = Math.floor(i / width) % 12 < 3 && i % width > 40;
+    data.fill(isLine && i % 7 < 4 ? 60 : 220, i * 4, i * 4 + 3);
+    data[i * 4 + 3] = 255;
+  }
+  return createFrame({
+    type: 'pixels',
+    pixels: { format: 'rgba8', width, height, data },
+  });
+};
+
 const timed = async <T>(
   work: () => Promise<T>,
 ): Promise<readonly [value: T, milliseconds: number]> => {
@@ -111,7 +128,7 @@ export const createOperations = () => {
   const exportPicture = createExporter(graphics);
   let page: WorkerClient<PageOperations> | undefined;
   let remote: RemoteStages | undefined;
-  let stages: Omit<Stages, 'detect'> & Partial<Pick<Stages, 'detect'>> = {
+  const builtIn: Omit<Stages, 'detect'> = {
     score: createScoreStage({
       // While the camera's picture is in memory anyway, a small copy costs next to nothing.
       onPlanes: ({ timestamp }, planes) => {
@@ -126,6 +143,7 @@ export const createOperations = () => {
     rectify: createRectifyStage(graphics),
     enhance: createEnhanceStage(graphics),
   };
+  let stages: typeof builtIn & Partial<Pick<Stages, 'detect'>> = builtIn;
   let captureSettings: Partial<CaptureSettings> = {};
   /** Of the page's part of the latest frames, for finding the corners in the finished picture. */
   let smallCopies: readonly {
@@ -410,6 +428,62 @@ export const createOperations = () => {
       stages = { ...stages, ...remote.stages };
       captureSettings = capture;
       return succeed(undefined);
+    },
+
+    /**
+     * Compiles the shaders and runs the code once, on a small made-up page.
+     * On the first phone that took 0.3 to 0.8 s of the first page. It is
+     * called while the model loads, when there is nothing else to do.
+     */
+    prepare: async (
+      { steps }: { readonly steps: readonly EnhancementStep[] },
+      context: StageContext,
+    ): Answer<undefined> => {
+      const page = madeUpPage();
+      const quad = quadFromSize(page);
+      try {
+        if (stages.rectify === builtIn.rectify) {
+          const made = await stages.rectify({ frame: page, quad }, context);
+          if (made.success) {
+            made.value.frame.close();
+          }
+          await breathe();
+        }
+        if (stages.enhance === builtIn.enhance) {
+          const made = await stages.enhance(
+            { frame: page, steps, frameCount: 1 },
+            context,
+          );
+          if (made.success) {
+            made.value.close();
+          }
+          await breathe();
+        }
+        if (
+          stages.fuse === builtIn.fuse &&
+          captureSettings.strategy !== 'sharpest'
+        ) {
+          const opened = await stages.fuse({ reference: page, quad }, context);
+          if (opened.success) {
+            await opened.value.add(
+              {
+                frame: page,
+                referenceToFrame: IDENTITY_HOMOGRAPHY,
+                earlier: [],
+              },
+              context,
+            );
+            const read = await opened.value.read(context);
+            if (read.success) {
+              read.value.close();
+            }
+            opened.value.close();
+          }
+        }
+        return succeed(undefined);
+      } finally {
+        page.close();
+      }
     },
 
     /** Gives a live frame to a collection, which starts with its first frame. Answers when the frame was looked at. */

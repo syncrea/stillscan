@@ -67,10 +67,32 @@ export interface CaptureLight {
   readonly exposureTime?: number;
 }
 
+/** How a file got to the phone. */
+export interface DownloadTiming {
+  readonly milliseconds: number;
+  /** Size of the file itself. */
+  readonly bytes: number;
+  /** What went over the network: less with compression, 0 from the cache. Left out when the browser does not tell. */
+  readonly transferred?: number;
+}
+
 /** Something worth knowing for a developer's log. Times are in milliseconds. */
 export type ScannerDiagnostic =
   /** The model and the ONNX Runtime are loaded and warm. */
-  | { readonly type: 'model-loaded'; readonly milliseconds: number }
+  | {
+      readonly type: 'model-loaded';
+      /** Altogether. */
+      readonly milliseconds: number;
+      /** The two files load at the same time. */
+      readonly modelFile: DownloadTiming;
+      readonly wasmFile: DownloadTiming;
+      /** The browser compiles the ONNX Runtime. */
+      readonly compile: number;
+      /** The runtime reads the model. */
+      readonly session: number;
+      /** The first run is slow and happens before any picture. */
+      readonly firstRun: number;
+    }
   /** A live picture was searched for a page. */
   | {
       readonly type: 'detection';

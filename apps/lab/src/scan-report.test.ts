@@ -17,6 +17,19 @@ describe('formatScanReport', () => {
       requested: '4x3',
       granted: { width: 3072, height: 4080 },
       diagnostics: [
+        {
+          type: 'model-loaded',
+          milliseconds: 2100,
+          modelFile: { milliseconds: 300, bytes: 2_400_000, transferred: 0 },
+          wasmFile: {
+            milliseconds: 1500,
+            bytes: 14_800_000,
+            transferred: 3_800_000,
+          },
+          compile: 250,
+          session: 120,
+          firstRun: 230,
+        },
         { type: 'detection', found: true, milliseconds: 150, roundTrip: 170 },
         {
           type: 'capture',
@@ -49,6 +62,11 @@ describe('formatScanReport', () => {
       ],
       errors: ['Camera: camera-ended'],
     });
+    expect(text).toContain('modelFile: 300 ms, 2.4 MB, from the cache');
+    expect(text).toContain(
+      'wasmFile: 1500 ms, 14.8 MB, 3.8 MB over the network',
+    );
+    expect(text).toContain('compileRuntime: 250 ms');
     expect(text).toContain('shutterToPictureTaken: 712 ms');
     expect(text).toContain('shutterToPage: 1234 ms');
     expect(text).toContain('framesUsed: 6 of 9 looked at');

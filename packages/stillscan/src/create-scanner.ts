@@ -239,8 +239,7 @@ export const createScanner = ({
       }
     },
     onProblem: ({ step, detail }) => reportProblem(step, undefined, detail),
-    onModelLoaded: (milliseconds) =>
-      tell({ type: 'model-loaded', milliseconds }),
+    onModelLoaded: (timings) => tell({ type: 'model-loaded', ...timings }),
     onBroken: (role, detail) => {
       reportProblem(`worker (${role})`, 'worker-failed', detail);
       if (isDisposed) {
@@ -651,6 +650,12 @@ export const createScanner = ({
     dispatch({ type: 'start-requested' });
     // Side by side, so that the live picture does not wait for the model.
     void prepareDetection();
+    link
+      .prepareMaker(enhancementSteps(defaultEnhancement))
+      // Nothing is lost but the head start.
+      .catch((error: unknown) =>
+        reportProblem('prepare', undefined, String(error)),
+      );
     const started: Result<CameraInfo, StartFailureCode> =
       await cameraFor(video).start(deviceId);
     if (thisStart !== startCount || isDisposed) {

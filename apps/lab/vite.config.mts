@@ -14,6 +14,7 @@ export default defineConfig({
     labServer({
       models: join(import.meta.dirname, 'models'),
       results: join(import.meta.dirname, 'results'),
+      assets: join(import.meta.dirname, 'dist/assets'),
     }),
   ],
   build: {

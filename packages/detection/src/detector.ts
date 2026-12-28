@@ -14,6 +14,7 @@ import {
   describeError,
   fetchBytes,
   loadRuntime,
+  type Download,
 } from './onnx-runtime';
 import { frameToInput } from './preprocess';
 
@@ -29,8 +30,22 @@ export interface DetectorOptions {
   readonly signal?: AbortSignal;
 }
 
+/** Where the time of loading went. All times are in milliseconds. */
+export interface LoadTimings {
+  /** The two files load at the same time. */
+  readonly modelFile: Download;
+  readonly wasmFile: Download;
+  /** The browser compiles the runtime. */
+  readonly compile: number;
+  /** The runtime reads the model. */
+  readonly session: number;
+  /** The first run is slow and happens before any picture. */
+  readonly firstRun: number;
+}
+
 /** A loaded model. */
 export interface Detector {
+  readonly timings: LoadTimings;
   readonly detect: DetectStage;
   /** Frees the model once running detections are done. Later ones fail with `detection-failed`. */
   readonly dispose: () => Promise<void>;
@@ -170,13 +185,24 @@ export const createDetector = async ({
   }
 
   let session: ort.InferenceSession | undefined;
+  let timings: LoadTimings;
   let run: ReturnType<typeof bindModel>;
   try {
-    session = await createSession(file.value);
+    const start = performance.now();
+    const started = await createSession(file.value.data);
+    session = started.session;
+    const ready = performance.now();
     run = bindModel(session, model);
     // Shows whether the shapes fit, and takes the slow first run out of the
     // way of the first frame.
     await run(emptyInput(model.input));
+    timings = {
+      modelFile: file.value.download,
+      wasmFile: runtime.value,
+      compile: started.compile,
+      session: ready - start - started.compile,
+      firstRun: performance.now() - ready,
+    };
   } catch (error) {
     await session?.release();
     return fail('model-load-failed', `${model.url}: ${describeError(error)}`);
@@ -216,6 +242,7 @@ export const createDetector = async ({
   };
 
   return succeed({
+    timings,
     detect: async ({ frame }, context) => {
       if (context.signal.aborted) {
         return fail('aborted');

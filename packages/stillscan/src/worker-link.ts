@@ -4,12 +4,14 @@ import {
   moveFrame,
   succeed,
   type CaptureSettings,
+  type EnhancementStep,
   type ErrorCode,
   type ModelDefinition,
   type Result,
   type Stages,
 } from '@stillscan/core';
 import { resolveModelUrl } from '@stillscan/detection';
+import type { LoadTimings } from '@stillscan/detection/worker';
 import {
   closeFramesIn,
   serveOperations,
@@ -58,7 +60,9 @@ export interface WorkerLinkOptions extends Omit<
   readonly capture: Partial<CaptureSettings>;
   /** A worker broke. The next call starts a new one, without what the old one held. The other one goes on. */
   readonly onBroken: (role: WorkerRole, detail: string | undefined) => void;
-  readonly onModelLoaded: (milliseconds: number) => void;
+  readonly onModelLoaded: (
+    timings: LoadTimings & { readonly milliseconds: number },
+  ) => void;
 }
 
 /** The page's connection to its workers. Each starts with the first call it is needed for, and again after it broke. */
@@ -68,6 +72,8 @@ export interface WorkerLink {
   readonly loadDetector: () => Promise<Result<undefined>>;
   /** Allows new attempts after too many failures. */
   readonly forgetFailures: () => void;
+  /** Gets the maker ready, so that the first page does not wait for it. */
+  readonly prepareMaker: (steps: readonly EnhancementStep[]) => Promise<void>;
   readonly close: () => void;
 }
 
@@ -222,6 +228,8 @@ export const createWorkerLink = ({
   let detector:
     | { readonly owner: Running; readonly loaded: Promise<Result<undefined>> }
     | undefined;
+  /** Which maker is ready for its first page. */
+  let prepared: Running | undefined;
   /** Aborted when the scanner is disposed, so that nothing goes on loading. */
   const closing = new AbortController();
 
@@ -260,7 +268,7 @@ export const createWorkerLink = ({
       detector = undefined;
       return loaded as Result<undefined>;
     }
-    onModelLoaded(loaded.value.milliseconds);
+    onModelLoaded(loaded.value);
     return succeed(undefined);
   };
 
@@ -279,6 +287,13 @@ export const createWorkerLink = ({
         detector = { owner: connected.value, loaded: load() };
       }
       return detector.loaded;
+    },
+    prepareMaker: async (steps) => {
+      const connected = await maker.connection();
+      if (connected.success && connected.value !== prepared) {
+        prepared = connected.value;
+        await maker.call('prepare', { steps }, { signal: closing.signal });
+      }
     },
     forgetFailures: () => {
       finder.forgetFailures();

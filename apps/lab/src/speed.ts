@@ -25,6 +25,7 @@ import {
   type Outcome,
   type ReportEntry,
 } from './report';
+import { describeDownload } from './scan-report';
 import {
   SHRINK_WAYS,
   STRIP_WAYS,
@@ -184,15 +185,18 @@ const measureAll = async (): Promise<void> => {
       for (let i = 0; i < 2; i++) {
         clients.push(unwrap(await startWorker<SpeedOperations>({ source })));
       }
+      const { modelFile, wasmFile, compile, session, firstRun } = unwrap(
+        await clients[0].call('load', {
+          model: resolveModelUrl(docaligner(), location.href),
+          wasmUrl: new URL(wasmPath, location.href).href,
+        }),
+      );
       return {
-        modelLoadedIn: `${Math.round(
-          unwrap(
-            await clients[0].call('load', {
-              model: resolveModelUrl(docaligner(), location.href),
-              wasmUrl: new URL(wasmPath, location.href).href,
-            }),
-          ),
-        )} ms`,
+        modelFile: describeDownload(modelFile),
+        wasmFile: describeDownload(wasmFile),
+        compileRuntime: `${Math.round(compile)} ms`,
+        createSession: `${Math.round(session)} ms`,
+        firstRun: `${Math.round(firstRun)} ms`,
       };
     });
     if (!hasCamera || !hasWorkers) {
@@ -207,6 +211,8 @@ const measureAll = async (): Promise<void> => {
           ? {
               format: content.videoFrame.format ?? 'hidden by the browser',
               matrix: content.videoFrame.colorSpace.matrix ?? 'not known',
+              isFullRange:
+                content.videoFrame.colorSpace.fullRange ?? 'not known',
             }
           : {};
       frame.close();

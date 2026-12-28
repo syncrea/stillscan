@@ -14,7 +14,11 @@ import {
   type StageContext,
   type Stages,
 } from '@stillscan/core';
-import { createDetector, type Detector } from '@stillscan/detection/worker';
+import {
+  createDetector,
+  type Detector,
+  type LoadTimings,
+} from '@stillscan/detection/worker';
 import { createPageSignature, type PageSignature } from '@stillscan/session';
 import {
   measureBrightness,
@@ -132,7 +136,7 @@ export const createFinder = (replaced: () => Stages['detect'] | undefined) => {
     load: async (
       options: { readonly model: ModelDefinition; readonly wasmUrl: string },
       { signal }: StageContext,
-    ): Answer<{ readonly milliseconds: number }> => {
+    ): Answer<LoadTimings & { readonly milliseconds: number }> => {
       const start = clock();
       const loaded = await createDetector({ ...options, signal });
       if (!loaded.success) {
@@ -140,7 +144,10 @@ export const createFinder = (replaced: () => Stages['detect'] | undefined) => {
       }
       await detector?.dispose();
       detector = loaded.value;
-      return succeed({ milliseconds: clock() - start });
+      return succeed({
+        ...loaded.value.timings,
+        milliseconds: clock() - start,
+      });
     },
 
     /** Looks at a live frame. */

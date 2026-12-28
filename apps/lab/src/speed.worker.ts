@@ -12,7 +12,11 @@ import {
   type Result,
   type StageContext,
 } from '@stillscan/core';
-import { createDetector, type Detector } from '@stillscan/detection/worker';
+import {
+  createDetector,
+  type Detector,
+  type LoadTimings,
+} from '@stillscan/detection/worker';
 import {
   createAlignStage,
   createFuseStage,
@@ -99,14 +103,13 @@ const handlers = {
   load: async (input: {
     readonly model: ModelDefinition;
     readonly wasmUrl: string;
-  }): Answer<number> => {
-    const start = performance.now();
+  }): Answer<LoadTimings> => {
     const loaded = await createDetector(input);
     if (!loaded.success) {
       return loaded;
     }
     detector = loaded.value;
-    return succeed(performance.now() - start);
+    return succeed(loaded.value.timings);
   },
 
   /** The model alone, on a picture that is small already. Its content does not matter for the time. */
