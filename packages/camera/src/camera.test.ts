@@ -120,7 +120,10 @@ describe('start', () => {
 });
 
 describe('pictures that stop coming', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] }));
+  // Both timer functions: the real `clearTimeout` does not stop a fake timer.
+  beforeEach(() =>
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }),
+  );
   afterEach(() => vi.useRealTimers());
 
   /** Lets time pass and everything settle that follows from it. */

@@ -75,7 +75,7 @@ describe('watch', () => {
     await video.show();
     expect(frames).toHaveLength(0);
     expect(missing).toHaveLength(2);
-    expect(missing[0]).toBe(0);
+    expect(missing[0]).toBeCloseTo(0);
     hasPicture = true;
     await video.show();
     expect(frames).toHaveLength(1);

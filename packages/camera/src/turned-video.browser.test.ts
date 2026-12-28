@@ -114,8 +114,11 @@ describe.each([0, 90, 180, 270])(
       expect(differenceOf(lookAt(copy), shown)).toBeLessThan(3);
 
       const planes = await createPlaneReader()(frame, area);
-      // WebKit on Linux has no planes for this file; iPhones do.
-      expect(planes === undefined).toBe(isWebKit);
+      // Whether WebKit on Linux has planes for this file depends on the video
+      // decoder of the machine. iPhones have them.
+      if (!isWebKit) {
+        expect(planes).toBeDefined();
+      }
       if (planes) {
         const { data, ...size } = shrinkPlanes(planes, area);
         const picture = await createImageBitmap(

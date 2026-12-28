@@ -81,6 +81,7 @@ export const createTimedGraphics = (): TimedGraphics => {
         }
         return { success: true, value: known.timed };
       },
+      losses: inner.losses,
       dispose: inner.dispose,
     },
     take: () => {
