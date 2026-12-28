@@ -1,0 +1,37 @@
+# The pilot. Everything random derives from `seed`.
+seed = 7
+
+[documents]
+train = 5000
+holdout = 600
+
+[scene]
+size = 256          # network input
+oversample = 1.5    # scenes are drawn at size * oversample, then reduced
+page_free = 0.15    # share of scenes without a page
+cropped = 0.22      # share of pages with at least one corner outside the frame
+
+[model]
+width = 1.0         # LCNet width multiplier
+neck = 64
+heatmap = 128       # output heatmap side
+
+[training]
+steps = 40000
+batch = 128
+render_batch = 64
+pool = 24576        # rendered scenes kept on the GPU
+reuse = 3           # times each scene is drawn on average, flipped and turned
+memory_share = 0.7  # of the GPU's memory, at most
+learning_rate = 2e-3
+weight_decay = 0.02
+warmup = 1000
+ema = 0.9995
+sigma = 1.6         # of the target Gaussian, in heatmap pixels
+evaluate_every = 4000
+
+[evaluation]
+seed = 7            # the same in every config, so runs are scored on the same scenes
+synthetic_scenes = 4000
+page_free_scenes = 2000
+smartdoc_every = 1  # 1 scores all 24,889 frames
