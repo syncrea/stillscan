@@ -292,6 +292,17 @@ describe('the exposure limit', () => {
     expect(events).toHaveLength(3);
   });
 
+  it('does not measure the light from before the torch', async () => {
+    const { run, control, model } = setUp();
+    await run(INTERVAL);
+    // Still automatic. The torch is on, and the camera starts over.
+    control.restart();
+    await run(400);
+    expect(model.requests).toEqual([]);
+    await run(400);
+    expect(control.exposure().mode).toBe('manual');
+  });
+
   it('does not keep a picture waiting for long', async () => {
     const { run, control, show } = setUp({ told: 1.5 });
     show({ page: 1, picture: 0.7, demand: 'waiting' });

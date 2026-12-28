@@ -225,11 +225,10 @@ export const createExposureControl = ({
     if (isGivenUp) {
       return;
     }
-    const wasManual = describe().mode === 'manual';
     goAutomatic({
       type: 'automatic',
-      // The light may have changed right now, for example the camera's own.
-      from: now() + (wasManual ? TIME_TO_AUTOMATIC : 0),
+      // While the camera runs, frames under way may still show the light from before.
+      from: now() + (phase.type === 'off' ? 0 : TIME_TO_AUTOMATIC),
     });
   };
 
@@ -444,10 +443,11 @@ export const createExposureControl = ({
       limits,
       exposure,
     );
-    change(next, reading, {
-      expected: productOf(next) / productOf(exposure),
-      light: shareOf(reading),
-    });
+    const expected = productOf(next) / productOf(exposure);
+    // At the camera's lowest setting there is nothing darker to try.
+    if (!isWithin(expected, SETTLED)) {
+      change(next, reading, { expected, light: shareOf(reading) });
+    }
   };
 
   const follow = (exposure: Exposure, reading: LightReading): void => {
