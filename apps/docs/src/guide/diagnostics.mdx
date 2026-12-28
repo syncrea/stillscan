@@ -27,11 +27,13 @@ Nothing is sent anywhere. What happens with the messages is up to your app. They
 
 A capture that took long explains itself in `timeline`: every step of the two workers on that page, from before the shutter on, with its start and duration. `finder` looks for pages, `maker` does the rest.
 
-`light` has the noise and the brightness of the frames, and how they were exposed. With [`maxExposureTime`](/guide/camera/#limit-the-exposure-time), `exposureMode` is `manual` and `exposureTime` and `iso` are what the scanner set. In `automatic` mode they are left out: on the one phone that was measured, the browser said ISO 100 and 8.3 ms whatever the camera did.
+`light` has the noise and the brightness of the frames and, where the browser tells, the sensitivity (`iso`) and the exposure time. Do not rely on the last two: on the one phone that was measured they stayed at ISO 100 and 8.3 ms whatever the light was. The scanner decides nothing by them.
 
 Phones remove noise before a browser sees the picture. A dark picture can therefore measure clean and still be smeared. A low `brightness` is the best sign of that.
 
 All times are in milliseconds. The [reference](/api/#ScannerDiagnostic) lists every field.
+
+With [`maxExposureTime`](/guide/camera/#limit-the-exposure-time), `light.exposureMode` is `manual`, and `exposureTime` and `iso` are what the scanner set. In `automatic` mode both are left out, because browsers do not keep them up to date.
 
 ## Read the problems
 

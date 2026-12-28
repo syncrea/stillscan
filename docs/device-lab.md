@@ -193,4 +193,4 @@ The same phone and size, two runs of `/exposure.html` under a lamp in the evenin
 - **Above ISO 1800 or so the light no longer keeps up.** The scanner goes to ISO 2000 before it exposes longer.
 - The exposure time the browser tells may be that of the moment the camera opened: 1.5 ms in good light, 8.3 ms here, 33 ms in dim light. The scanner uses it for a first guess only, and then measures.
 
-The scanner's own exposure limit came out of these numbers. **It has only been tried in simulations, not on a phone.** With the delays above, a page that lies still from the first moment waits 0.6 s longer for its first picture, and 1.2 s when the first guess is far off. Once the camera has run for a moment, the limit adds no time.
+The scanner's own exposure limit came out of these numbers. In a simulation with the delays above, a page that lies still from the first moment waits 0.6 s longer for its first picture, and 1.2 s when the first guess is far off. Once the camera has run for a moment, the limit adds no time.

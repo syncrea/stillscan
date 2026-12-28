@@ -28,8 +28,8 @@ export interface CameraSettings {
    * when the hand moves, and has more noise, which merging frames removes. The
    * scanner makes up for the lost light with the ISO and follows the light. In
    * dim light, where the ISO is not enough, it exposes longer than this. It
-   * works where the browser lets a page set exposure time and ISO, which is
-   * Chrome on Android. Anywhere else, also on iPhones, nothing changes.
+   * needs a browser that offers a manual exposure mode, exposure time and ISO
+   * to the page. Safari does not today. Without them nothing changes.
    * Multiples of 10 suit lamps on 50 Hz mains.
    *
    * Left out, the camera decides by itself.
