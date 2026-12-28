@@ -29,8 +29,11 @@ app would:
   shows the pages with their size, a download and the technical facts of each:
   granted camera size, strategy, frames used, why it stopped, noise, and why it
   fell back to a single frame. The numbers are saved in `apps/lab/results/`
-  after every **Done**; **Save the numbers** repeats that, also after
-  **Cancel** or a failed start.
+  without a tap: after every finished page, and again after **Done** and
+  **Cancel**. Each file has all numbers since the page was opened, so the
+  newest one is enough. For every capture it says when the picture was taken
+  (`shutterToPictureTaken`) and when the page was ready (`shutterToPage`).
+  **Save the numbers** saves once more, for example after a failed start.
 - `/scan.html` is a bare page that shows every hint, code and timing while it
   scans, and lets you choose the resolution.
 
