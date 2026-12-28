@@ -535,7 +535,7 @@ describe('createCollector', () => {
     expect((await finish(scene)).origin).toMatchObject({ frameCount: 4 });
   });
 
-  it('gives up a reference that nothing fits to', async () => {
+  it('gives up a reference that two frames do not fit to, and keeps those two', async () => {
     const scene = createScene(
       {},
       {
@@ -555,8 +555,56 @@ describe('createCollector', () => {
       },
     );
     await offerAll(scene, 10, 9.9, 9.8, 9.7, 9.6, 9.5, 9.4);
-    expect(scene.stacks).toEqual([[10], [9.7, 9.6, 9.5, 9.4]]);
+    expect(scene.stacks).toEqual([[10], [9.8, 9.9, 9.7, 9.6, 9.5, 9.4]]);
     scene.collector.discard();
+  });
+
+  it('merges on a phone where the first frame is from before the page came to rest', async () => {
+    // The first capture that a phone wanted to merge, with its sharpness and
+    // its order: everything that was compared with the first frame failed, and
+    // the page came out as a single noisy frame.
+    const tried: string[] = [];
+    const [first, ...others] = [42.3, 38.9, 39.2, 37.3, 38.8, 42, 44.8];
+    const scene = createScene(
+      { noiseTarget: 0.012, timeLimit: 40, noisyTimeLimit: 40 },
+      {
+        score: scoreWithNoise(0.0153),
+        align: async ({ reference, frames: [frame] }) => {
+          tried.push(`${reference.timestamp} ${frame.timestamp}`);
+          const isAligned = ![reference, frame].some(
+            ({ timestamp }) => timestamp === first,
+          );
+          return succeed([
+            isAligned
+              ? {
+                  aligned: true,
+                  referenceToFrame: IDENTITY_HOMOGRAPHY,
+                  residual: 0,
+                }
+              : { aligned: false },
+          ]);
+        },
+      },
+    );
+    await offerAll(scene, first, ...others);
+    const { origin } = await finish(scene);
+    expect(origin.strategy).toBe('stacked');
+    expect(origin.frameCount).toBeGreaterThanOrEqual(3);
+    // Nothing is tried twice, in neither direction.
+    const pairs = tried.map((pair) => pair.split(' ').sort().join(' '));
+    expect(new Set(pairs).size).toBe(pairs.length);
+  });
+
+  it('does not count on frames at hand after one that did not fit', async () => {
+    const scene = createScene(
+      { noiseTarget: 0.01, timeLimit: 30, noisyTimeLimit: 30 },
+      { ...noAlignment, score: scoreWithNoise(0.015) },
+    );
+    await offerAll(scene, 10, 9.9, 9.8);
+    expect((await finish(scene)).origin).toMatchObject({
+      reason: 'too-few-aligned',
+      stopReason: 'time-up',
+    });
   });
 
   it('only picks when the app wants one frame', async () => {

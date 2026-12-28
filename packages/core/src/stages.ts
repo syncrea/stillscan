@@ -93,6 +93,40 @@ export interface AlignInput {
   readonly frames: readonly Frame[];
   /** The page in the reference, if known. */
   readonly quad?: Quad;
+  /**
+   * The page in each of `frames`, in the same order, where it is known. Only
+   * a place to start from: they may be a moment older than their frames.
+   */
+  readonly quads?: readonly (Quad | undefined)[];
+}
+
+/** Why a frame could not be laid over the reference. */
+export type MisalignmentReason =
+  /** There is next to nothing on the page to hold on to. */
+  | 'too-few-features'
+  /** Too few places of the reference were found again where they should be. */
+  | 'too-few-matches'
+  /** They were found, but fit too badly or leave parts of the page to chance. */
+  | 'error-too-large'
+  /** The page would have changed its size or shape more than a hand can do. */
+  | 'moved-too-far';
+
+/** Why a frame was not aligned, with the numbers behind it. Lengths are in pixels of the frame. */
+export interface Misalignment {
+  /** The first check that failed. */
+  readonly reason: MisalignmentReason;
+  /** Places on the reference that were looked for. */
+  readonly features: number;
+  /** Those that were found again somewhere. */
+  readonly tracked: number;
+  /** Those that agree on one movement of the page. */
+  readonly agreeing: number;
+  /** Typical distance between them after aligning. Missing when it did not come to that. */
+  readonly residual?: number;
+  /** How far off the mapping may be at the worst corner of the page. */
+  readonly uncertainty?: number;
+  /** How far the page's corners moved in the picture, on average, as far as anybody knows. */
+  readonly moved?: number;
 }
 
 /** How a frame lies relative to the reference. */
@@ -106,7 +140,11 @@ export type Alignment =
       readonly residual: number;
     }
   /** It does not fit and is left out. */
-  | { readonly aligned: false };
+  | {
+      readonly aligned: false;
+      /** For a developer's log. */
+      readonly why?: Misalignment;
+    };
 
 /**
  * Finds out how frames lie over each other. One entry per input frame, in the same order. A running stack asks for one

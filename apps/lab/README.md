@@ -37,6 +37,19 @@ It saves by itself, as `...-speed-...`. The stopwatch makes the GPU finish
 after every part, so the parts together take a little longer than in the
 scanner.
 
+### Test merging in any light
+
+Frames are only merged when they are noisy. The button **Only test merging, in
+any light** on `/speed.html` sets that limit to 0, so it works by day too:
+
+1. Point the camera at a printed page and tap the button.
+2. Hold still when it says so, for four seconds.
+
+It saves by itself, as `...-speed-...`. The line `merging` tells how many of the
+frames that were tried fitted over each other. In the timeline, each frame that
+did not fit says why: too few places found again, too large an error, or how far
+the page had moved. No picture is saved.
+
 ## Find out whether the exposure can be limited
 
 `/exposure.html` takes one tap and less than a minute. In dim light a phone

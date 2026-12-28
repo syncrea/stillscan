@@ -215,3 +215,13 @@ The same phone and size, `/scanner.html` under a lamp. **The exposure limit burn
 - **The phone squeezes highlights.** 1.6 times the light of automatic mode still counted in full, 2.4 times came out as 0.95 and 3.4 times as 0.97.
 
 The rules were changed after this visit, see D6b in the design. In a simulated visit with ten pages the old rules burn out most pages at 30 ms, as the phone did. The new ones keep all of them between 0.46 and 0.74 at the limit, the darkest being a coloured page at 5 ms. **The new rules have not been tried on a phone yet.**
+
+## The first capture that wanted to merge, 2026-12-28
+
+The same phone at 3072 x 4080. One of nine captures was noisy (0.015 to 0.019, at a brightness of 0.46) and was to be merged. One frame of five fitted, so the page is a single frame (`too-few-aligned`).
+
+- **All four failures had the first frame in them.** Replaying the queue with the sharpness from the report gives the pairs: the first frame against three later ones, a new start from the third, one success without the first frame, then the first frame once more. The report does not name the pairs, so this is worked out, not read off.
+- **That first frame came 3 s before the shutter, most likely before the page was at rest.** A page at rest is taken after about half a second. In simulations a page that is turned by up to 4 degrees, tilted by up to 5 and up to 9 % further away failed the same way in 4 of 12 tries, all of them against the first frame. Noise, blotches, a fixed pattern, low contrast, little print, a changing focus and a trembling hand alone did not cause a single failure. A strong shadow edge caused one in three.
+- **The noise may not be noise.** The other pages in the same minutes had 0.003 to 0.004, and less light explains about 0.006. In the fourth visit even ISO 3640 gave only 0.007. A printed or structured surface measures as noise too, and merging does not remove it.
+
+Since then alignment starts from the page's corners, and an odd reference is given up after two frames. The half-size pictures for it come from the camera's planes instead of a canvas. None of this has run on the phone yet.

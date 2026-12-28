@@ -52,7 +52,23 @@ describe('formatScanReport', () => {
               sharpness: 0.4212,
               noise: 0.0154,
             },
+            { step: 'align', worker: 'maker', start: 10, duration: 25 },
             { step: 'merge', worker: 'maker', start: 40, duration: 410 },
+            {
+              step: 'align',
+              worker: 'maker',
+              start: 450,
+              duration: 90,
+              misalignment: {
+                reason: 'error-too-large',
+                features: 400,
+                tracked: 131,
+                agreeing: 75,
+                residual: 1.234,
+                uncertainty: 0.5,
+                moved: 310.4,
+              },
+            },
           ],
           light: {
             noise: 0.0154,
@@ -110,6 +126,10 @@ describe('formatScanReport', () => {
       '-120 ms: score 35 ms (maker), sharpness 0.421, noise 0.0154',
     );
     expect(text).toContain('40 ms: merge 410 ms (maker)');
+    expect(text).toContain('merging: 1 of 2 frames fitted, 1 error-too-large');
+    expect(text).toContain(
+      '450 ms: align 90 ms (maker), not merged: error-too-large, 400 places, 131 found again, 75 agree, off by 1.23 px, uncertain by 0.50 px, page moved 310 px',
+    );
     expect(text).toContain('pageFound: 1 of 1');
     expect(text).toContain('- align: too dark');
     expect(text).toContain('- Camera: camera-ended');

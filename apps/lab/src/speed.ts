@@ -9,7 +9,7 @@ import {
 } from '@stillscan/core';
 import { resolveModelUrl } from '@stillscan/detection';
 import { startWorker, type WorkerClient } from '@stillscan/runtime';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { pageDetector } from '@syncrea/stillscan-model';
 import wasmPath from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { describeCamera, openCamera, pageCrop } from './camera';
 import {
@@ -25,7 +25,8 @@ import {
   type Outcome,
   type ReportEntry,
 } from './report';
-import { describeDownload } from './scan-report';
+import { runMergeTest } from './merge-test';
+import { describeDownload, formatScanReport } from './scan-report';
 import {
   SHRINK_WAYS,
   STRIP_WAYS,
@@ -47,6 +48,7 @@ const MERGES = 5;
 
 const video = element<HTMLVideoElement>('video');
 const startButton = element<HTMLButtonElement>('start');
+const mergeButton = element<HTMLButtonElement>('merge');
 const copyButton = element<HTMLButtonElement>('copy');
 const status = element('status');
 const output = element<HTMLTextAreaElement>('output');
@@ -187,7 +189,7 @@ const measureAll = async (): Promise<void> => {
       }
       const { modelFile, wasmFile, compile, session, firstRun } = unwrap(
         await clients[0].call('load', {
-          model: resolveModelUrl(docaligner(), location.href),
+          model: resolveModelUrl(pageDetector(), location.href),
           wasmUrl: new URL(wasmPath, location.href).href,
         }),
       );
@@ -318,17 +320,49 @@ const measureAll = async (): Promise<void> => {
   }
 };
 
-startButton.addEventListener('click', async () => {
-  startButton.disabled = true;
-  try {
-    await measureAll();
-  } catch (error) {
-    status.textContent = `Stopped: ${String(error)}`;
-  } finally {
-    startButton.disabled = false;
-    startButton.textContent = 'Measure again';
-  }
-});
+const testMerging = async (): Promise<void> => {
+  const { granted, diagnostics } = await runMergeTest(
+    video,
+    { model: pageDetector() },
+    (text) => {
+      status.textContent = text;
+    },
+  );
+  const log = {
+    device: describeDevice(),
+    requested: '4x3',
+    errors: [],
+    diagnostics,
+    ...(granted && { granted }),
+  } as const;
+  output.value = `Merging was forced: the noise limit was 0.\n\n${formatScanReport(log)}`;
+  status.textContent = 'Saving ...';
+  status.textContent = `Done, you can put the phone down. ${await sendReport({
+    page: 'speed',
+    test: 'merging',
+    resolution: '4x3',
+    granted: granted && `${granted.width}x${granted.height}`,
+    text: output.value,
+    log,
+  })}`;
+};
+
+/** Both need the camera, so only one can run. */
+const onTap = (button: HTMLButtonElement, run: () => Promise<void>): void =>
+  button.addEventListener('click', async () => {
+    startButton.disabled = true;
+    mergeButton.disabled = true;
+    try {
+      await run();
+    } catch (error) {
+      status.textContent = `Stopped: ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      startButton.disabled = false;
+      mergeButton.disabled = false;
+    }
+  });
+onTap(startButton, measureAll);
+onTap(mergeButton, testMerging);
 
 copyButton.addEventListener('click', async () => {
   status.textContent = await copyText(output);

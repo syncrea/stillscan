@@ -5,6 +5,7 @@ import {
   succeed,
   type CameraPlanes,
   type Frame,
+  type FrameScore,
   type ScoreStage,
 } from '@stillscan/core';
 import { readFailure } from './failure';
@@ -17,7 +18,11 @@ export interface ScoreStageOptions {
    * Called with the page's part of a camera frame while it is in memory, for
    * whoever else wants to look at it. Gone when the function returns.
    */
-  readonly onPlanes?: (frame: Frame, planes: CameraPlanes) => void;
+  readonly onPlanes?: (
+    frame: Frame,
+    planes: CameraPlanes,
+    score: FrameScore,
+  ) => void;
 }
 
 /**
@@ -48,10 +53,13 @@ export const createScoreStage = ({
       if (!planes) {
         return succeed(measureSampledSharpness(read, frame, quad));
       }
-      onPlanes?.(frame, planes);
-      return succeed(
-        measureSampledSharpness(readFromPlanes(planes), frame, quad),
+      const score = measureSampledSharpness(
+        readFromPlanes(planes),
+        frame,
+        quad,
       );
+      onPlanes?.(frame, planes, score);
+      return succeed(score);
     } catch (error) {
       return readFailure(error);
     }

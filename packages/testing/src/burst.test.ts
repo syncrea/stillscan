@@ -178,4 +178,48 @@ describe('createBurst', () => {
     expect(dim.deviation).toBeGreaterThan(2 * good.deviation);
     expect(good.deviation).toBeGreaterThan(1);
   });
+
+  it('comes to rest from another position', () => {
+    const options = {
+      seed: 3,
+      imageSize,
+      page: patternPage,
+      framesPerSecond: 4,
+    };
+    const still = createBurst(options).truth;
+    const arriving = createBurst({
+      ...options,
+      arrival: { duration: 1, turn: 8, shift: { x: 0.1, y: 0 }, distance: 0.2 },
+    }).truth;
+    const apart = still.map(({ quad }, i) => {
+      const other = arriving[i].quad;
+      return quad && other ? distance(quad.topLeft, other.topLeft) : NaN;
+    });
+    expect(apart[0]).toBeGreaterThan(15);
+    expect(apart[2]).toBeLessThan(apart[0]);
+    expect(apart[4]).toBe(0);
+  });
+
+  it('leaves noise as strong when it is made of blotches', () => {
+    const [clean, fine, soft] = [
+      { noise: 0 },
+      { noise: 3 },
+      { noise: 3, grain: 2 },
+    ].map((noise) =>
+      createBurst({ seed: 3, imageSize, frameCount: 1, ...noise }).render(0),
+    );
+    const noiseOf = ({ data }: PixelImage): Float32Array =>
+      Float32Array.from(
+        { length: data.length / 4 },
+        (_, i) => data[i * 4 + 1] - clean.data[i * 4 + 1],
+      );
+    /** Mean product with the pixel this far to the right. */
+    const product = (values: Float32Array, step: number): number =>
+      values.reduce((sum, v, i) => sum + v * (values[i + step] ?? 0), 0) /
+      values.length;
+    const [a, b] = [noiseOf(fine), noiseOf(soft)];
+    expect(product(b, 0) / product(a, 0)).toBeCloseTo(1, 1);
+    expect(Math.abs(product(a, 1) / product(a, 0))).toBeLessThan(0.05);
+    expect(product(b, 1) / product(b, 0)).toBeGreaterThan(0.6);
+  });
 });

@@ -89,6 +89,8 @@ export const API_GROUPS: readonly ApiGroup[] = [
       'DownloadTiming',
       'CaptureLight',
       'CaptureStep',
+      'Misalignment',
+      'MisalignmentReason',
       'PictureTimings',
     ],
   },

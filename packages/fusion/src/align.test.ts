@@ -2,15 +2,16 @@ import {
   applyHomography,
   distance,
   homographyFromPairs,
+  mapQuad,
   type Alignment,
   type Frame,
   type Homography,
   type Point,
   type Quad,
 } from '@stillscan/core';
-import type { BurstOptions } from '@stillscan/testing';
+import type { Burst, BurstOptions } from '@stillscan/testing';
 import { createAlignStage } from './align';
-import { notAborted, paintFrame } from './frames.testing';
+import { notAborted, paintFrame, pixelsOf } from './frames.testing';
 import {
   createBoxPage,
   createDetailBurst,
@@ -141,10 +142,114 @@ describe('createAlignStage', { timeout: 60_000 }, () => {
       burst.truth[0].quad,
     );
     expect(good.aligned).toBe(true);
-    expect(wrong).toEqual({ aligned: false });
+    expect(wrong).toMatchObject({
+      aligned: false,
+      why: { reason: 'error-too-large', features: expect.any(Number) },
+    });
 
     const blank = (): Frame => paintFrame(300, 400, () => [240, 240, 240]);
-    expect(await alignAll(blank(), [blank()])).toEqual([{ aligned: false }]);
+    expect(await alignAll(blank(), [blank()])).toEqual([
+      {
+        aligned: false,
+        why: {
+          reason: 'too-few-features',
+          features: 0,
+          tracked: 0,
+          agreeing: 0,
+        },
+      },
+    ]);
+  });
+
+  /** The page as a hand brings it into view and as it rests, with the noise of a dark picture. */
+  const DARK = { brightness: 0.18, noise: 1.5, frameCount: 2, coverage: 0.7 };
+  const errorBetween = (
+    [from, i]: readonly [Burst, number],
+    [to, j]: readonly [Burst, number],
+    alignment: Alignment,
+  ): number => {
+    if (!alignment.aligned) {
+      return Infinity;
+    }
+    const errors = PAGE_POINTS.map((p) =>
+      distance(
+        applyHomography(
+          alignment.referenceToFrame,
+          applyHomography(from.truth[i].tableToFrame, p),
+        ),
+        applyHomography(to.truth[j].tableToFrame, p),
+      ),
+    );
+    return errors.reduce((sum, error) => sum + error, 0) / errors.length;
+  };
+
+  it.each<readonly [string, Partial<BurstOptions>]>([
+    ['tilted', { tilt: { x: 9, y: -8 } }],
+    ['turned', { turn: 9 }],
+    ['further away', { coverage: 0.58 }],
+    ['all of it', { turn: -5, tilt: { x: 7, y: 5 }, coverage: 0.62 }],
+  ])(
+    'follows a page that came to rest after the reference, %s',
+    async (_, before) => {
+      const early = createDetailBurst({ ...DARK, ...before });
+      const late = createDetailBurst(DARK);
+      // Corners are found in an older frame, so they are a little off.
+      const old = (quad: Quad | undefined): Quad | undefined =>
+        quad && mapQuad(quad, ({ x, y }) => ({ x: x - 12, y: y + 9 }));
+      const quad = old(early.truth[0].quad);
+      const quads = [old(late.truth[1].quad)];
+      const result = await createAlignStage()(
+        {
+          reference: early.frame(0),
+          frames: [late.frame(1)],
+          quads,
+          ...(quad && { quad }),
+        },
+        notAborted(),
+      );
+      const [alignment] = result.success ? result.value : [];
+      expect(errorBetween([early, 0], [late, 1], alignment)).toBeLessThan(0.15);
+    },
+  );
+
+  it('follows the page and not a shadow that moves over it', async () => {
+    // Little print and a strong edge of light, which thumbnails could follow.
+    const lines = [18, 40, 75, 110].flatMap((top) =>
+      NEARLY_BLANK_PAGE.map(
+        ([x, , width, height]) => [x + top / 4, top, width, height] as const,
+      ),
+    );
+    const burst = createDetailBurst({
+      ...DARK,
+      frameCount: 3,
+      page: createBoxPage(lines),
+    });
+    const shaded = (index: number, edge: number): Frame => {
+      const frame = burst.frame(index);
+      const { data, width } = pixelsOf(frame);
+      for (let i = 0; i < data.length; i++) {
+        const pixel = i >> 2;
+        const along = (pixel % width) + 0.4 * Math.floor(pixel / width) - edge;
+        data[i] *= i % 4 === 3 ? 1 : 1 - 0.45 / (1 + Math.exp(along / 20));
+      }
+      return frame;
+    };
+    const frames = [shaded(1, 620), shaded(2, 860)];
+    const quads = burst.truth.slice(1).map(({ quad }) => quad);
+    const result = await createAlignStage()(
+      {
+        reference: shaded(0, 380),
+        frames,
+        quads,
+        ...(burst.truth[0].quad && { quad: burst.truth[0].quad }),
+      },
+      notAborted(),
+    );
+    const alignments = result.success ? result.value : [];
+    const errors = alignments.map((alignment, i) =>
+      errorBetween([burst, 0], [burst, i + 1], alignment),
+    );
+    expect(Math.max(...errors)).toBeLessThan(0.2);
   });
 
   it('stops when aborted and leaves the frames to their owner', async () => {

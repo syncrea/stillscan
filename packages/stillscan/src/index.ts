@@ -38,6 +38,8 @@ export type {
   FuseInput,
   FuseStage,
   HintCode,
+  Misalignment,
+  MisalignmentReason,
   ModelDefinition,
   ModelInput,
   ModelLicence,

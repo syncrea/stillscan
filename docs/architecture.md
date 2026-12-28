@@ -205,7 +205,7 @@ flowchart TD
   queue --> better{Clearly sharper<br/>than the reference?}
   better -- yes --> restart[Start again from it,<br/>earlier frames go in again]
   better -- no --> align{Aligns with<br/>the reference?}
-  align -- no --> close2[Close]
+  align -- no --> close2[Close. Two in a row:<br/>start again from the second]
   align -- yes --> merge[Merge on the GPU]
   restart --> read
   merge --> read[Read noise and sharpness]
@@ -218,7 +218,7 @@ flowchart TD
 
 - **Score.** Sharpness and noise are measured on the CPU, only on the page, and directly on the brightness plane that the camera delivers ([`planes.ts`](../packages/core/src/planes.ts)). A canvas took seven times as long on the measured phone and is only the way out for browsers without such planes. A frame is copied only when it is kept. A frame below 85 % of the best one is dropped. Noise is measured on blank paper, relative to its brightness, on the same scale as the noise of a stack.
 - **Decide.** One number, `noiseTarget`, answers two questions. A single frame with no more noise than that is the picture: no GPU work and no waiting. A noisier one is merged with others until the stack is that clean, which takes (noise of one / target)² frames. [The benchmark](benchmark.md) says where that number comes from.
-- **Align.** Corner features, Lucas-Kanade tracking and a homography found with RANSAC, all in TypeScript.
+- **Align.** Corner features, Lucas-Kanade tracking and a homography found with RANSAC, all in TypeScript. It starts from the page's corners in both frames, and tries other places when too few points agree there. A frame that does not fit says why, with numbers, in the timeline of the `capture` diagnostic.
 - **Merge.** A sum on the GPU, in half floats. Its memory does not grow with the number of frames. Where a frame disagrees with the others, such as at a finger or a moving shadow, its part does not count. If that only turns out later, the covered part is taken from frames that are still at hand.
 - **Stop.** Frames at hand count as soon as they fit into 1.5 s of merging after the shutter, by the time that merges took on this device. The target is a noise level, never "sharp enough", because more frames remove noise and not blur. People hold still for `timeLimit` at most, and in noisy light for `noisyTimeLimit`, with the hint `hold-longer`. When a stack cannot be ready in that time, the capture ends at once with the best frame.
 - **Fall back.** With too few frames, or when the stack loses too much of the best frame's edge sharpness, the best frame is the result. `CaptureOrigin` says which one it was and why. A stack may lose 15 %, or 45 % when single frames are noisy, because it then wins far more than it loses.

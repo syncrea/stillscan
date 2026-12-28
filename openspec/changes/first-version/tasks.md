@@ -97,6 +97,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
   - the limits behind the hints with people who do not know the scanner
   - a content security policy outside Chromium
 - [ ] 11.7 Run `/speed.html` and `/scanner.html` on the Android phone, in good and in dim light; check the noise target and the limits against the numbers
+- [ ] 11.13 On the Android phone: tap "Only test merging" on `/speed.html`, then scan the dark page of the third visit again with `/scanner.html`; check in the reports that frames are merged and how long `align` takes
 
 ## Later, after the first version
 

@@ -47,8 +47,30 @@ export interface BurstOptions {
   readonly falloff?: number;
   /** 0 is no noise, 1 a phone in good light, 3 a phone in dim light. */
   readonly noise?: number;
+  /**
+   * Pixels on each side over which the noise is smoothed, like the noise
+   * removal of a phone leaves it: soft blotches that neighbours share. 0 is
+   * independent from pixel to pixel. The strength stays the same.
+   */
+  readonly grain?: number;
   /** Blur of the lens in pixels (standard deviation). */
   readonly lensBlur?: number;
+  /** How the phone still moves when the burst begins. Left out, it only trembles. */
+  readonly arrival?: Arrival;
+}
+
+/** The way into the final position. All numbers are what is still to go at the first frame. */
+export interface Arrival {
+  /** Seconds until the phone rests. */
+  readonly duration: number;
+  /** Degrees. */
+  readonly tilt?: Point;
+  /** Degrees. */
+  readonly turn?: number;
+  /** As a share of the picture. */
+  readonly shift?: Point;
+  /** How much further away the phone is, as a share of the final distance. */
+  readonly distance?: number;
 }
 
 /** What is known for certain about a simulated frame. */
@@ -154,12 +176,60 @@ const createWobble = (random: Random): ((seconds: number) => number) => {
     );
 };
 
+/** From 1 at the start to 0 at rest, slow at both ends. */
+const shareToGo = (seconds: number, duration: number): number => {
+  if (seconds >= duration) {
+    return 0;
+  }
+  const done = Math.max(seconds / duration, 0);
+  return 1 - done * done * (3 - 2 * done);
+};
+
 const invert = (h: Homography): Homography => {
   const inverse = invertHomography(h);
   if (!inverse) {
     throw new Error('stillscan testing: the table is seen edge-on');
   }
   return inverse;
+};
+
+/** Smooth noise with a deviation of 1. All colours share it, as brightness noise does. */
+const drawBlotches = (
+  { width, height }: Size,
+  radius: number,
+  random: Random,
+): Float32Array => {
+  const [padded, rows] = [width + 2 * radius, height + 2 * radius];
+  const count = 2 * radius + 1;
+  // The sum over a square of independent values deviates by its side.
+  const share = 1 / count;
+  const sums = new Float32Array(width);
+  const lines: Float32Array[] = [];
+  const output = new Float32Array(width * height);
+  const table = Float32Array.from({ length: NOISE_TABLE_SIZE }, random.normal);
+  for (let y = 0; y < rows; y++) {
+    const start = random.integer(0, NOISE_TABLE_SIZE - 1);
+    const line = new Float32Array(width);
+    let sum = 0;
+    for (let x = 0; x < padded; x++) {
+      sum += table[(start + x) & (NOISE_TABLE_SIZE - 1)];
+      if (x >= count) {
+        sum -= table[(start + x - count) & (NOISE_TABLE_SIZE - 1)];
+      }
+      if (x >= count - 1) {
+        line[x - count + 1] = sum * share;
+      }
+    }
+    lines.push(line);
+    const leaving = lines[y - count];
+    for (let x = 0; x < width; x++) {
+      sums[x] += line[x] - (leaving?.[x] ?? 0);
+    }
+    if (y >= count - 1) {
+      output.set(sums, (y - count + 1) * width);
+    }
+  }
+  return output;
 };
 
 /**
@@ -185,7 +255,9 @@ export const createBurst = ({
   flicker = 0.03,
   falloff = 0.15,
   noise = 1,
+  grain = 0,
   lensBlur = 0.5,
+  arrival = { duration: 0 },
 }: BurstOptions): Burst => {
   if (page && page.image.format !== 'rgba8') {
     throw new Error('stillscan testing: the page image has to be rgba8');
@@ -205,16 +277,24 @@ export const createBurst = ({
     const [w0, w1, w2, w3, w4] = wobbles.map(
       (wobble) => radians(tremor) * wobble(seconds),
     );
+    const toGo = shareToGo(seconds, arrival.duration);
+    const { tilt: farTilt, shift: farShift } = arrival;
     // Turning the phone moves the picture far more than it tilts it.
     return projectTable(
       {
-        tiltX: radians(tilt.x) + w0 * 0.3,
-        tiltY: radians(tilt.y) + w1 * 0.3,
-        turn: radians(turn) + w2,
-        x: (shift.x * width) / pixelsPerMillimetre + w3 * distance,
-        y: (shift.y * height) / pixelsPerMillimetre + w4 * distance,
+        tiltX: radians(tilt.x + toGo * (farTilt?.x ?? 0)) + w0 * 0.3,
+        tiltY: radians(tilt.y + toGo * (farTilt?.y ?? 0)) + w1 * 0.3,
+        turn: radians(turn + toGo * (arrival.turn ?? 0)) + w2,
+        x:
+          ((shift.x + toGo * (farShift?.x ?? 0)) * width) /
+            pixelsPerMillimetre +
+          w3 * distance,
+        y:
+          ((shift.y + toGo * (farShift?.y ?? 0)) * height) /
+            pixelsPerMillimetre +
+          w4 * distance,
       },
-      distance,
+      distance * (1 + toGo * (arrival.distance ?? 0)),
       focal,
       imageSize,
     );
@@ -338,6 +418,10 @@ export const createBurst = ({
     }
 
     const output = new Uint8ClampedArray(width * height * 4);
+    const blotches =
+      grain > 0
+        ? drawBlotches(imageSize, grain, frameRandom.fork(1))
+        : undefined;
     const [lx, ly] = [Math.cos(lightAngle), Math.sin(lightAngle)];
     const reach = (Math.abs(lx) * width + Math.abs(ly) * height) / 2;
     let noiseIndex = frameRandom.integer(0, NOISE_TABLE_SIZE - 1);
@@ -352,7 +436,9 @@ export const createBurst = ({
           const value = light[o + c] * gain;
           // Photon noise grows with the light, read noise is always there.
           const deviation = noise * Math.sqrt(3.6e-5 + 4e-4 * value);
-          const noisy = value + deviation * noiseTable[noiseIndex];
+          const noisy =
+            value +
+            deviation * (blotches?.[y * width + x] ?? noiseTable[noiseIndex]);
           noiseIndex = (noiseIndex + 1) & (NOISE_TABLE_SIZE - 1);
           output[i + c] =
             toEncoded[Math.min(Math.max(Math.round(noisy * 4096), 0), 4096)];

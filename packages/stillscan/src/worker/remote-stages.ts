@@ -41,7 +41,7 @@ export const createRemoteStages = (
   const keepFrames = true;
 
   const align: Stages['align'] = async (
-    { reference, frames, quad },
+    { reference, frames, quad, quads },
     { signal },
   ) => {
     const referenceId = idOf(reference);
@@ -54,6 +54,7 @@ export const createRemoteStages = (
         frames,
         ...(!isKnown && { reference }),
         ...(quad && { quad }),
+        ...(quads && { quads }),
       },
       { signal, keepFrames },
     )) as Awaited<ReturnType<Stages['align']>>;
