@@ -1,0 +1,85 @@
+---
+/** A drawn phone showing the planned scanner component in one theme. */
+import { PHONE_SCENE } from '../lib/scene';
+import Scene from './Scene.astro';
+
+interface Props {
+  readonly theme: 'stillscan' | 'other';
+  readonly hint: string;
+  readonly hintLang: 'en' | 'de';
+}
+
+const { theme, hint, hintLang } = Astro.props;
+---
+
+<div class:list={['phone', `theme-${theme}`]}>
+  <div class="screen">
+    <Scene scene={PHONE_SCENE} />
+    <p class="hint" lang={hintLang}>{hint}</p>
+    <span class="shutter"></span>
+  </div>
+</div>
+
+<style>
+  .phone {
+    flex: none;
+    width: calc(232px * var(--scene-scale, 1));
+    height: calc(470px * var(--scene-scale, 1));
+    border: calc(7px * var(--scene-scale, 1)) solid var(--device);
+    border-radius: calc(30px * var(--scene-scale, 1));
+    background: var(--device);
+  }
+
+  .theme-stillscan {
+    --screen: var(--desk);
+    --accent: var(--signal);
+    --hint-bg: #fff;
+    --hint-text: #0e1233;
+    --hint-radius: 6px;
+    --shutter-radius: 50%;
+  }
+
+  .theme-other {
+    --screen: #3b3a36;
+    --accent: #1f7a5c;
+    --found: #7fe0b8;
+    --hint-bg: #e4f3ec;
+    --hint-text: #0f3d2e;
+    --hint-radius: 22px;
+    --shutter-radius: 31%;
+  }
+
+  .screen {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    border-radius: calc(23px * var(--scene-scale, 1));
+    background: var(--screen);
+  }
+
+  .hint {
+    position: absolute;
+    top: calc(22px * var(--scene-scale, 1));
+    right: calc(14px * var(--scene-scale, 1));
+    left: calc(14px * var(--scene-scale, 1));
+    padding: calc(8px * var(--scene-scale, 1));
+    border-radius: var(--hint-radius);
+    background: var(--hint-bg);
+    color: var(--hint-text);
+    font-size: max(12.5px, 15px * var(--scene-scale, 1));
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .shutter {
+    position: absolute;
+    bottom: calc(20px * var(--scene-scale, 1));
+    left: 50%;
+    width: calc(58px * var(--scene-scale, 1));
+    height: calc(58px * var(--scene-scale, 1));
+    border: calc(4px * var(--scene-scale, 1)) solid #fff;
+    border-radius: var(--shutter-radius);
+    background: var(--accent);
+    translate: -50%;
+  }
+</style>
