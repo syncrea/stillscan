@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>stillscan brand sheet</title
+  ><link rel="stylesheet" href="base.css" />
+  <style>
+    body {
+      width: 1440px;
+      background: #fff;
+    }
+    .a {
+      display: grid;
+      grid-template-columns: 840px 600px;
+      height: 470px;
+    }
+    .a > div {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .w {
+      gap: 24px;
+      font-weight: 600;
+      font-size: 116px;
+      letter-spacing: -0.05em;
+      color: #fff;
+      background: var(--desk);
+    }
+    .b {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      height: 190px;
+    }
+    .b div {
+      padding: 18px 20px;
+      font-weight: 500;
+      line-height: 1.35;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+    .b code {
+      font-size: 14px;
+    }
+    .c {
+      display: grid;
+      grid-template-columns: 560px 1fr;
+      gap: 56px;
+      padding: 52px 56px;
+    }
+    .s {
+      display: flex;
+      align-items: flex-end;
+      gap: 34px;
+      margin-top: 22px;
+    }
+    .fav {
+      border-radius: 22%;
+      background: var(--desk);
+      display: grid;
+      place-items: center;
+    }
+  </style>
+  <div class="a">
+    <div class="w"><span id="m1" style="display: flex"></span>stillscan</div>
+    <div style="background: var(--bg); color: var(--desk)" id="m2"></div>
+  </div>
+  <div class="b">
+    <div style="background: #2438e8; color: #fff">Desk<code>#2438E8</code></div>
+    <div style="background: #1a29b8; color: #fff">
+      Desk, deep<code>#1A29B8</code>
+    </div>
+    <div style="background: #ff5b35; color: #0e1233">
+      Signal, for the found page<code>#FF5B35</code>
+    </div>
+    <div style="background: #0e1233; color: #fff">Ink<code>#0E1233</code></div>
+    <div style="background: #f5f6fb">Ground<code>#F5F6FB</code></div>
+    <div style="background: #fff">Paper<code>#FFFFFF</code></div>
+  </div>
+  <div class="c">
+    <div>
+      <h2 style="font-size: 28px">The mark at work</h2>
+      <div class="s" id="s"></div>
+      <p style="color: var(--soft); margin-top: 26px; font-size: 16px">
+        Two frames still moving, one page at rest. The filled page is always
+        upright.
+      </p>
+    </div>
+    <div>
+      <h2 style="font-size: 58px">Geist, set tight, for headlines</h2>
+      <p
+        style="
+          font-size: 19px;
+          color: var(--soft);
+          margin-top: 18px;
+          max-width: 34em;
+        "
+      >
+        Body text is Geist Regular. Geist Mono appears only for code. The same
+        two families as exprit, so the projects read as siblings.
+      </p>
+    </div>
+  </div>
+  <script src="base.js"></script>
+  <script>
+    m1.innerHTML = mark(132, '#fff', '#fff');
+    m2.innerHTML = mark(330);
+    s.innerHTML =
+      [96, 64, 40, 24]
+        .map(
+          (n) =>
+            `<div class="fav" style="width:${n}px;height:${n}px">${mark(n * 0.74, '#fff', '#fff')}</div>`,
+        )
+        .join('') +
+      `<span style="color:#0e1233">${mark(64)}</span><span style="color:#2438e8">${mark(24)}</span>`;
+  </script>
+</html>

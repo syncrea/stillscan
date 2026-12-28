@@ -1,0 +1,7 @@
+schema: spec-driven
+
+context: |
+  stillscan is a headless document scanner for the browser (Nx monorepo, TypeScript, WebGL2, ONNX model in a worker).
+  Before writing artifacts, read AGENTS.md (rules, package map, dependency direction) and docs/typescript.md.
+  Shipped behaviour lives in openspec/specs; check related specs before proposing changes.
+  The repository is meant to be public: no customer names, no private projects, no real documents.

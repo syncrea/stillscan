@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>stillscan docs mockup</title
+  ><link rel="stylesheet" href="base.css" />
+  <style>
+    body {
+      width: 1440px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      height: 68px;
+      padding: 0 32px;
+      border-bottom: 1px solid var(--line);
+    }
+    header a.n {
+      color: var(--soft);
+      text-decoration: none;
+      font-size: 15.5px;
+    }
+    .g {
+      display: grid;
+      grid-template-columns: 250px 1fr 210px;
+      gap: 64px;
+      padding: 0 32px;
+    }
+    aside {
+      padding: 36px 0;
+      font-size: 15.5px;
+    }
+    aside b {
+      display: block;
+      font-weight: 600;
+      margin: 0 0 8px;
+    }
+    aside ul {
+      list-style: none;
+      margin: 0 0 26px;
+      padding: 0;
+    }
+    aside li {
+      padding: 5px 10px;
+      margin-left: -10px;
+      border-radius: 5px;
+      color: var(--soft);
+    }
+    aside li.on {
+      background: var(--desk);
+      color: #fff;
+    }
+    article {
+      padding: 44px 0 90px;
+      max-width: 720px;
+    }
+    article h1 {
+      font-size: 46px;
+    }
+    article h2 {
+      font-size: 27px;
+      margin: 42px 0 12px;
+    }
+    article p {
+      margin-top: 16px;
+      color: var(--soft);
+    }
+    pre {
+      margin: 20px 0 0;
+      background: #0e1233;
+      color: #e8ebff;
+      padding: 22px 24px;
+      border-radius: 6px;
+      font-size: 14px;
+      line-height: 1.75;
+    }
+    pre i {
+      font-style: normal;
+      color: #ff9b80;
+    }
+    pre u {
+      text-decoration: none;
+      color: #9fb0ff;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 18px;
+      font-size: 15.5px;
+    }
+    td,
+    th {
+      text-align: left;
+      padding: 10px 12px 10px 0;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th {
+      font-weight: 600;
+    }
+    td code {
+      font-size: 14px;
+      white-space: nowrap;
+    }
+  </style>
+  <body>
+    <header>
+      <a class="brand" style="color: var(--link)"
+        ><span id="m"></span><span style="color: var(--ink)">stillscan</span></a
+      ><a class="n" style="color: var(--ink); font-weight: 500">Guide</a
+      ><a class="n">Components</a><a class="n">API</a><a class="n">Try it</a>
+    </header>
+    <div class="g">
+      <aside>
+        <b>Start</b>
+        <ul>
+          <li>Install</li>
+          <li class="on">Your first scan</li>
+          <li>Hosting the model</li>
+        </ul>
+        <b>Camera</b>
+        <ul>
+          <li>Permission and errors</li>
+          <li>Resolution</li>
+          <li>Photo library</li>
+        </ul>
+        <b>Quality</b>
+        <ul>
+          <li>How the burst works</li>
+          <li>Enhancement</li>
+        </ul>
+        <b>Extend</b>
+        <ul>
+          <li>Replace a step</li>
+          <li>Use another model</li>
+        </ul>
+      </aside>
+      <article>
+        <h1>Your first scan</h1>
+        <p>
+          This page takes you from an empty video element to a straight,
+          readable image. You need a page served over HTTPS, because browsers
+          only open the camera there.
+        </p>
+        <h2>Start the camera</h2>
+        <p>
+          Create a scanner with a model and hand it a video element. Starting
+          asks for permission.
+        </p>
+        <pre><i>const</i> scanner = createScanner({ model: docaligner() });
+<i>const</i> started = <i>await</i> scanner.start(video);
+
+<i>if</i> (!started.success) show(started.error.code);</pre>
+        <h2>Tell people what to do</h2>
+        <p>
+          While the camera runs, the scanner reports one hint at a time. Turn
+          each code into a sentence in your app's language.
+        </p>
+        <table>
+          <tr>
+            <th>Code</th>
+            <th>What is going on</th>
+          </tr>
+          <tr>
+            <td><code>no-page</code></td>
+            <td>No document in view</td>
+          </tr>
+          <tr>
+            <td><code>too-dark</code></td>
+            <td>Not enough light for a clean scan</td>
+          </tr>
+          <tr>
+            <td><code>too-far</code></td>
+            <td>The page fills too little of the picture</td>
+          </tr>
+          <tr>
+            <td><code>hold-still</code></td>
+            <td>Page found, waiting for a steady hand</td>
+          </tr>
+        </table>
+      </article>
+      <aside>
+        <b>On this page</b>
+        <ul>
+          <li>Start the camera</li>
+          <li>Tell people what to do</li>
+          <li>Take the picture</li>
+        </ul>
+      </aside>
+    </div>
+    <script src="base.js"></script>
+    <script>
+      if (location.hash === '#dark') document.body.classList.add('dark');
+      m.innerHTML = mark(26);
+    </script>
+  </body>
+</html>

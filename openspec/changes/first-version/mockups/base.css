@@ -1,0 +1,145 @@
+/* stillscan mockups: the planned tokens. Light "paper" pages, the blue desk for hero moments. */
+@font-face {
+  font-family: Geist;
+  font-weight: 400;
+  src: url(../../../../apps/docs/node_modules/@fontsource/geist-sans/files/geist-sans-latin-400-normal.woff2);
+}
+@font-face {
+  font-family: Geist;
+  font-weight: 500;
+  src: url(../../../../apps/docs/node_modules/@fontsource/geist-sans/files/geist-sans-latin-500-normal.woff2);
+}
+@font-face {
+  font-family: Geist;
+  font-weight: 600;
+  src: url(../../../../apps/docs/node_modules/@fontsource/geist-sans/files/geist-sans-latin-600-normal.woff2);
+}
+@font-face {
+  font-family: GeistMono;
+  font-weight: 400;
+  src: url(../../../../apps/docs/node_modules/@fontsource/geist-mono/files/geist-mono-latin-400-normal.woff2);
+}
+:root {
+  --desk: #2438e8;
+  --desk-deep: #1a29b8;
+  --desk-line: #5b6bff;
+  --paper: #fff;
+  --bg: #f5f6fb;
+  --raised: #e9ebf6;
+  --line: #d5d9ec;
+  --ink: #0e1233;
+  --soft: #3d4368;
+  --muted: #5d6388;
+  --signal: #ff5b35;
+  --signal-ink: #c2330f;
+  --on-desk: #fff;
+  --on-desk-soft: #d9deff;
+  --link: #2438e8;
+}
+.dark {
+  --bg: #0b0e26;
+  --raised: #151a3d;
+  --line: #262d5c;
+  --ink: #f1f3ff;
+  --soft: #bcc3ea;
+  --muted: #8e96c4;
+  --link: #9aa6ff;
+  --signal-ink: #ff8a6b;
+  --paper: #121738;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    400 17px/1.6 Geist,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+code,
+pre {
+  font-family: GeistMono, monospace;
+}
+a {
+  color: var(--link);
+}
+.wrap {
+  max-width: 1168px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  font-size: 21px;
+  letter-spacing: -0.045em;
+  color: inherit;
+  text-decoration: none;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 6px;
+  font-weight: 500;
+  font-size: 16px;
+  text-decoration: none;
+}
+/* The fictional sheet, 420 x 594 */
+.sheet {
+  width: 420px;
+  height: 594px;
+  background: #fff;
+  color: #1b1d2a;
+  padding: 38px 36px;
+  font: 400 10.5px/1.5 Geist;
+  position: relative;
+  overflow: hidden;
+}
+.sheet b {
+  font-weight: 600;
+}
+.sheet .t {
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin: 30px 0 16px;
+}
+.sheet .row {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #cfd2df;
+  padding: 7px 0;
+}
+.sheet .sum {
+  font-weight: 600;
+  font-size: 14px;
+  border-bottom: 2px solid #1b1d2a;
+}
+.sheet .logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 0 50% 50%;
+  background: #3d7a4c;
+}
