@@ -4,49 +4,99 @@
  * number, small values are the problem; otherwise large ones are.
  */
 export interface Threshold {
+  /** From this value on it is a problem. */
   readonly enter: number;
+  /** From this value on it no longer is. */
   readonly leave: number;
 }
 
 /** When a page counts as gone. Times in milliseconds. */
 export interface PresenceSettings {
-  /** Detections in a row that have to miss the page, so that one failure never counts. */
+  /**
+   * Detections in a row that have to miss the page, so that one failure never counts.
+   * @defaultValue `2`
+   */
   readonly minMisses: number;
-  /** The page is lost after this long without a sighting: `no-page`, and steadiness starts over. */
+  /**
+   * The page is lost after this long without a sighting: `no-page`, and steadiness starts over.
+   * @defaultValue `400`
+   */
   readonly lostAfter: number;
-  /** The page has left after this long: the next one may be captured automatically. */
+  /**
+   * The page has left after this long: the next one may be captured automatically.
+   * @defaultValue `1000`
+   */
   readonly leftAfter: number;
 }
 
 /** When which hint shows. Times in milliseconds. */
 export interface HintSettings {
-  /** `too-dark`: mean brightness of the page, 0 to 1, sRGB-encoded. */
+  /**
+   * `too-dark`: mean brightness of the page, 0 to 1, sRGB-encoded.
+   * @defaultValue `{ enter: 0.25, leave: 0.3 }`
+   */
   readonly brightness: Threshold;
-  /** `too-far`: the page's share of the picture's area. */
+  /**
+   * `too-far`: the page's share of the picture's area.
+   * @defaultValue `{ enter: 0.2, leave: 0.23 }`
+   */
   readonly pageArea: Threshold;
-  /** `too-tilted`: angle between the camera's axis and straight above, in degrees. */
+  /**
+   * `too-tilted`: angle between the camera's axis and straight above, in degrees.
+   * @defaultValue `{ enter: 30, leave: 25 }`
+   */
   readonly tilt: Threshold;
-  /** `page-cut-off`: distance of the closest corner to the picture's edge, as a share of the short side. */
+  /**
+   * `page-cut-off`: distance of the closest corner to the picture's edge, as a share of the short side.
+   * @defaultValue `{ enter: 0.01, leave: 0.02 }`
+   */
   readonly edgeDistance: Threshold;
-  /** Another hint has to be true for this long before it shows. */
+  /**
+   * Another hint has to be true for this long before it shows.
+   * @defaultValue `300`
+   */
   readonly settleTime: number;
-  /** A hint stays at least this long. */
+  /**
+   * A hint stays at least this long.
+   * @defaultValue `800`
+   */
   readonly minDuration: number;
 }
 
 /** When a capture starts by itself. Times in milliseconds. */
 export interface AutoCaptureSettings {
-  /** How far a corner may move within `steadyTime`, as a share of the page's size (the square root of its area). */
+  /**
+   * How far a corner may move within `steadyTime`, as a share of the page's size (the square root of its area).
+   * @defaultValue `0.02`
+   */
   readonly tolerance: number;
-  /** How long the page has to be steady. */
+  /**
+   * How long the page has to be steady.
+   * @defaultValue `300`
+   */
   readonly steadyTime: number;
-  /** Detections the steady time has to contain, so that a slow phone does not decide on two. */
+  /**
+   * Detections the steady time has to contain.
+   * @defaultValue `2`
+   */
   readonly minDetections: number;
-  /** After a longer pause between two detections, steadiness starts over: nobody saw what happened in between. */
+  /**
+   * After a longer pause between two detections, steadiness starts over: nobody saw what happened in between.
+   * It has to be well above the time one detection takes, or a slow phone never captures by itself.
+   * @defaultValue `2000`
+   */
   readonly maxGap: number;
-  /** From this `signatureDistance` on, two pictures show different pages. */
+  /**
+   * How different the page in view has to look from the captured one to count
+   * as another page. 0 is the same, about 1 is unrelated.
+   * @defaultValue `0.3`
+   */
   readonly signatureChange: number;
-  /** Without signatures: from this corner movement on, a captured page counts as changed. A share of the page's size. */
+  /**
+   * When the looks cannot be compared: from this corner movement on, a
+   * captured page counts as changed. A share of the page's size.
+   * @defaultValue `0.2`
+   */
   readonly cornerChange: number;
 }
 
@@ -58,8 +108,11 @@ export interface SessionSettings {
 
 /** Changes to the defaults, per group. */
 export interface SessionSettingsOverrides {
+  /** When a page counts as gone. */
   readonly presence?: Partial<PresenceSettings>;
+  /** When which hint shows. */
   readonly hints?: Partial<HintSettings>;
+  /** When a capture starts by itself. */
   readonly autoCapture?: Partial<AutoCaptureSettings>;
 }
 
@@ -96,15 +149,20 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
     minDuration: 800,
   },
   autoCapture: {
-    // 7 mm on A4. With the simulator's normal tremor (0.1 degrees) and corners
-    // 0.4 % off, a capture always came at the first chance, with twice the
-    // tremor nearly always, with five times as much almost never.
-    tolerance: 0.03,
-    // Five detections on the measured phone. Shorter fires while the phone still passes by,
-    // longer tires the arm.
-    steadyTime: 800,
-    minDetections: 3,
-    maxGap: 1000,
+    // 5 mm on A4. All this time people hold still, so it is as short as it can
+    // be. Simulated hands that come to rest, with tremor and corners 0.4 % off,
+    // waited 0.46 s for the shutter with 150 ms per detection, 0.65 s with 300
+    // and 0.87 s with 380 (median; before, with 800 ms and three detections,
+    // 0.93, 1.25 and 1.52 s). A phone that passes by at 2 cm per second set it
+    // off in 3 % of the cases, at 1 cm per second nearly always. The capture
+    // picks a sharp frame, so that is no harm.
+    tolerance: 0.02,
+    steadyTime: 300,
+    minDetections: 2,
+    // On the first phone a detection took 0.8 to 1.4 s while frames were being
+    // collected. With 1000 here, steadiness started over again and again, and
+    // people held still for ten seconds and more.
+    maxGap: 2000,
     // Simulated pictures of the same page reach 0.26, see `PageSignature`.
     signatureChange: 0.3,
     // 5 cm on A4: more than a hand drifts, less than moving to the next page.

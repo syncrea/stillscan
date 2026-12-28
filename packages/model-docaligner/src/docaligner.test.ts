@@ -11,6 +11,7 @@ describe('docaligner', () => {
     );
     const hash = createHash('sha256').update(file).digest('hex');
     expect(readme).toContain(hash);
+    expect(docaligner().byteSize).toBe(file.length);
   });
 
   it('points at the copy an app hosts', () => {

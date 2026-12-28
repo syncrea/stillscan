@@ -115,17 +115,21 @@ declare module 'react' {
 
 All elements have the properties `scanner`, `labels` and `theme` (`'light'` or `'dark'`, also as an attribute; without it they follow the system). They fill the width and height of their container.
 
-| Element                     | Further properties                                                                                                     | Methods              |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| `<stillscan-scanner>`       | `exportOptions` for the finished files; `isAutoStarted` (attribute `autostart`) skips the start screen                 | `start()`, `reset()` |
-| `<stillscan-viewfinder>`    | `isPaused` (attribute `paused`) pauses the scanner and keeps the camera on; slots `start` and `end` beside the shutter | `start(deviceId?)`   |
-| `<stillscan-corner-editor>` | `pageId` (attribute `page-id`)                                                                                         |                      |
-| `<stillscan-review>`        | `pageId` (attribute `page-id`)                                                                                         |                      |
-| `<stillscan-pages>`         |                                                                                                                        |                      |
+| Element                     | Further properties                                                                                                                  | Methods              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `<stillscan-scanner>`       | `exportOptions` for the finished files; `isAutoStarted` (attribute `autostart`) skips the start screen; `preload`: `auto` or `none` | `start()`, `reset()` |
+| `<stillscan-viewfinder>`    | `isPaused` (attribute `paused`) pauses the scanner and keeps the camera on; slots `start` and `end` beside the shutter              | `start(deviceId?)`   |
+| `<stillscan-corner-editor>` | `pageId` (attribute `page-id`)                                                                                                      |                      |
+| `<stillscan-review>`        | `pageId` (attribute `page-id`)                                                                                                      |                      |
+| `<stillscan-pages>`         |                                                                                                                                     |                      |
 
 `<stillscan-scanner>` is the complete flow. The parts work alone, with the same `scanner`, if you want to build your own flow. For a retake, call `scanner.setRetake(pageId)` and show the viewfinder: the next picture then replaces that page.
 
 While a page is checked or the list of pages is open, `<stillscan-scanner>` pauses the scanner. The camera stays on, so the next page needs no new start. It is switched off when the person taps Done, cancels, or the element leaves the page.
+
+Finding pages needs about 6 MB (compressed) that are loaded once. `<stillscan-scanner>` begins with it as soon as it can be seen, before anybody taps Start. Set `preload="none"` to wait for the camera instead; a browser that is set to save data does so anyway. If the camera is there first, the hint says that the scanner is getting ready, with a line for the progress. If loading fails, the hint says that the shutter takes the whole picture and offers to try again. The words are `labels.camera.preparing` and `labels.camera.notFinding`.
+
+A capture shows in two steps. While frames are needed, the hint asks to keep holding still, and the ring around the shutter shows how far the picture is. Once it is taken, the live picture freezes with a short flash and the hint says so, until the page is ready or the capture has failed. The words are `labels.camera.capturing` and `labels.camera.processing`.
 
 ## Events
 
@@ -281,12 +285,13 @@ The components set a few inline `style` attributes. A strict `style-src 'self'` 
 - Everything works with a keyboard. Corners move with the arrow keys, in larger steps with Shift, and their position is spoken. Pages move with the menu below each one.
 - The focus moves to the title of each new step, but never away from another part of your app.
 - Hints are spoken only when they last, and never in quick succession.
-- With reduced motion the frames around the page do not shake, transitions are off and the waiting sign turns slowly.
+- "Picture taken" is spoken at once, and only once.
+- With reduced motion there is no flash when a picture is taken, the frames around the page do not shake, transitions are off and the waiting sign turns slowly.
 - Colours reach a contrast of 4.5:1 with the default tokens. Check it again when you set single colours yourself.
 
 ## Without a camera
 
-`createSimulatedScanner()` from `@syncrea/stillscan-ui/simulated` plays a person scanning three made-up documents. For tests, `show()` sets what the camera sees and `failNext()` makes the next call fail:
+`createSimulatedScanner()` from `@syncrea/stillscan-ui/simulated` plays a person scanning three made-up documents. `delay` and `processingDelay` set how long a picture and its page take. For tests, `show()` sets what the camera sees and `failNext()` makes the next call fail:
 
 ```ts
 const scanner = createSimulatedScanner({ isPlaying: false, delay: 0 });

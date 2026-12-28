@@ -20,6 +20,23 @@ sharpness scoring and page detection. No picture leaves the phone.
 Anyone in the same network can open the page and send it reports while it
 runs. It serves only the built page and the model folder.
 
+## Find out where the time goes
+
+`/speed.html` takes one tap and less than a minute. It answers what the
+scanner's timeline cannot: which way to read a camera frame is the fastest on
+this phone, and how much the two workers of the scanner slow each other down.
+It opens the largest 4:3 picture and measures on real, new camera frames:
+
+- several ways to get the brightness that the sharpness is measured on, and to
+  get the small picture that the detection starts from,
+- the model alone, and while the other worker merges,
+- one merge and one read, split into shaders, upload, passes and readback,
+- the ways to read a frame once more while the model runs.
+
+It saves by itself, as `...-speed-...`. The stopwatch makes the GPU finish
+after every part, so the parts together take a little longer than in the
+scanner.
+
 ## Scan with it
 
 The same server has two pages that scan with the published packages, like an
@@ -29,8 +46,18 @@ app would:
   shows the pages with their size, a download and the technical facts of each:
   granted camera size, strategy, frames used, why it stopped, noise, and why it
   fell back to a single frame. The numbers are saved in `apps/lab/results/`
-  after every **Done**; **Save the numbers** repeats that, also after
-  **Cancel** or a failed start.
+  without a tap: after every finished page, and again after **Done** and
+  **Cancel**. Each file has all numbers since the page was opened, so the
+  newest one is enough. For every capture it says when the picture was taken
+  (`shutterToPictureTaken`) and when the page was ready (`shutterToPage`).
+  `stillToPictureTaken` is what a person feels: the time from the first frame
+  that showed the page at rest. `light` has the noise, the brightness, and the
+  ISO and exposure time if the browser tells.
+  **Save the numbers** saves once more, for example after a failed start.
+  `model-loaded` says where the time of loading went: the download of each file
+  with its size on the wire, compiling, and starting the model. The server sends
+  the files compressed and lets the browser keep them, so the second visit shows
+  the time without the network.
 - `/scan.html` is a bare page that shows every hint, code and timing while it
   scans, and lets you choose the resolution.
 
@@ -38,7 +65,8 @@ app would:
 
 "Resolution to ask for" changes what the next run requests:
 
-- **4K, 16:9** is the default and what the SDK asks for.
+- **4K, 16:9** is the default of this measurement. The SDK itself asks for the
+  largest 4:3 picture, up to 4096 x 3072.
 - **Largest 4:3 picture** asks for the camera's reported maximum. It shows
   whether a phone grants it and how fast it is then.
 - **1080p only** simulates a phone that offers no more. It accepts nothing but

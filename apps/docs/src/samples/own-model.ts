@@ -6,6 +6,7 @@ const model: ModelDefinition = {
   version: '1.0.0',
   format: 'onnx',
   url: '/scanner/our-page-model.onnx',
+  byteSize: 1_840_000, // so that the progress of loading can be shown
   licence: { spdx: 'MIT' },
   input: {
     width: 256,

@@ -15,6 +15,29 @@ While the camera runs, `hint` in the snapshot holds at most one code: the most i
 
 A hint has to last a moment before it replaces another one, so your text does not flicker. The limits behind the hints come from geometry and simulated pictures. They have not been tried with people yet and may change.
 
+There is no hint before the scanner has looked at a picture for the first time.
+
+## Before pages can be found
+
+Finding pages needs [two files](/guide/hosting/) that are loaded the first time. On a slow connection the camera is there seconds earlier. `pageFinding` in the snapshot tells how far it is, so that nobody wonders why no outline shows up:
+
+| `status`     | Meaning                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `not-loaded` | Nobody has asked for it yet.                                                                 |
+| `loading`    | It is being downloaded and started. `progress` is the share that is downloaded, from 0 to 1. |
+| `ready`      | Pages are found.                                                                             |
+| `failed`     | It did not load. `error` has the reason.                                                     |
+
+- **`progress` can be missing.** A compressed file does not say how large it is. For the files that come with stillscan the size is known. For your own model, set `byteSize` in its definition.
+- **At 1 it is still loading.** The model has to be started, which can take a second or more on a phone.
+- **Say it after a short wait.** From the browser's cache it is ready within a moment. The components wait 0.3 seconds.
+
+<Sample file="results" region="page-finding" />
+
+To save the wait, call `scanner.preload()` before the camera starts, for example when the person opens the page with your scan button. It downloads about 6 MB when your server compresses the files, so think of people on mobile data. `<stillscan-scanner>` does this by itself once it can be seen, unless you set `preload="none"` or the browser is set to save data.
+
+A picture taken while the model is loading is taken at once. The page is cut out when the model is there. After 15 seconds, or if loading fails, you get the whole picture.
+
 ## Results
 
 Whatever can fail in an expected way returns a result. Check `success` before you use the value:
@@ -30,6 +53,19 @@ An exception means a mistake in the code, in yours or in stillscan.
 Some failures belong to no call, for example a camera that stops by itself or an automatic capture. They show up as `lastError` in the snapshot, until the camera starts again or a capture begins.
 
 <Sample file="results" region="last-error" />
+
+`lastFailure` holds the same failure with its `detail`.
+
+## When the model does not load
+
+The scanner goes on without it:
+
+- **The camera runs.** There is no outline, no hint and no automatic capture. `lastError` is `model-load-failed`, and `pageFinding.status` is `failed`.
+- **`capture()` works.** It takes the whole picture and sets `isDetected` to `false`. Let the person [set the corners](/guide/pages/#correct-the-corners).
+- **`preload()` tries again** while the camera runs. The next `start()` and the next imported photo do as well.
+- **A download that stalls counts as failed** when nothing has arrived for 20 seconds.
+
+So show a button for the picture at all times, not only while a page is found. The components do this, say that the picture has to be checked, and offer to try again.
 
 ## Errors
 

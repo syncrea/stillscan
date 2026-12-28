@@ -1,6 +1,7 @@
 import type { ModelDefinition } from '@stillscan/core';
 import { canScan, setUpScanner, valueOf, type Bench } from './bench.testing';
 import { loadModel, wasmUrl } from './model.testing';
+import type { ScannerSnapshot } from './scanner';
 import { countOpenPictures } from './open-pictures.testing';
 import { createScene, type Scene } from './simulated-camera.testing';
 
@@ -39,6 +40,113 @@ describe.runIf(canScan)('the life of a scanner', () => {
     });
     expect(bench.scanner.snapshot.camera).toBeUndefined();
   });
+
+  it('loads the model before the camera when asked to, and tells how far it is', async () => {
+    bench = setUpScanner(model, form, { camera });
+    const { scanner, video, until } = bench;
+    const seen: ScannerSnapshot['pageFinding'][] = [];
+    scanner.subscribe(({ pageFinding }) => seen.push(pageFinding));
+    expect(scanner.snapshot.pageFinding).toEqual({ status: 'not-loaded' });
+    valueOf(await scanner.preload());
+    expect(scanner.snapshot).toMatchObject({
+      status: 'idle',
+      pageFinding: { status: 'ready' },
+    });
+    expect(seen[0]).toEqual({ status: 'loading' });
+    const shares = seen.flatMap((finding) =>
+      finding.status === 'loading' && finding.progress !== undefined
+        ? [finding.progress]
+        : [],
+    );
+    expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    expect(shares.at(-1)).toBe(1);
+
+    valueOf(await scanner.start(video));
+    await until(({ outline }) => outline !== undefined);
+    expect(count(bench, 'model-loaded')).toBe(1);
+  }, 60_000);
+
+  it('makes a page of a picture that was taken before the model was there', async () => {
+    bench = setUpScanner(model, form, { camera, isAutoCaptureEnabled: false });
+    const { scanner, video } = bench;
+    const hints: ScannerSnapshot['hint'][] = [];
+    scanner.subscribe(({ hint, pageFinding }) => {
+      if (pageFinding.status !== 'ready') {
+        hints.push(hint);
+      }
+    });
+    valueOf(await scanner.start(video));
+    expect(scanner.snapshot.pageFinding.status).toBe('loading');
+    expect(valueOf(await scanner.capture()).isDetected).toBe(true);
+    // Nobody has looked yet, so nothing is said about the page.
+    expect(hints.filter((hint) => hint !== undefined)).toEqual([]);
+  }, 60_000);
+
+  it('says that the model did not load, and tries again when asked to', async () => {
+    bench = setUpScanner({ ...model, url: '/missing.onnx' }, form, { camera });
+    const { scanner, video, until } = bench;
+    expect(await scanner.preload()).toMatchObject({
+      error: { code: 'model-load-failed' },
+    });
+    expect(scanner.snapshot.pageFinding).toMatchObject({
+      status: 'failed',
+      error: { code: 'model-load-failed' },
+    });
+    valueOf(await scanner.start(video));
+    await until(({ pageFinding }) => pageFinding.status === 'failed');
+    const again = scanner.preload();
+    expect(scanner.snapshot.pageFinding.status).toBe('loading');
+    expect(await again).toMatchObject({ success: false });
+    expect(scanner.snapshot).toMatchObject({
+      status: 'running',
+      pageFinding: { status: 'failed' },
+    });
+  }, 60_000);
+
+  it('switches the camera in the middle of a capture, and its light', async () => {
+    bench = setUpScanner(model, form, { camera, isAutoCaptureEnabled: false });
+    const { scanner, video, until } = bench;
+    const constraints: MediaTrackConstraints[] = [];
+    vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(
+      async () => {
+        const stream = await bench.camera.getUserMedia();
+        const [track] = stream.getVideoTracks();
+        const capabilities = track.getCapabilities();
+        vi.spyOn(track, 'getCapabilities').mockReturnValue({
+          ...capabilities,
+          torch: true,
+        } as MediaTrackCapabilities);
+        vi.spyOn(track, 'applyConstraints').mockImplementation(
+          async (constraint = {}) => void constraints.push(constraint),
+        );
+        return stream;
+      },
+    );
+    expect(await scanner.setTorch(true)).toMatchObject({
+      error: { code: 'not-running' },
+    });
+    valueOf(await scanner.start(video));
+    const { id } = valueOf(await scanner.capture());
+    valueOf(await scanner.setTorch(true));
+    expect(JSON.stringify(constraints)).toContain('"torch":true');
+    expect(scanner.snapshot.camera).toMatchObject({
+      hasTorch: true,
+      isTorchOn: true,
+    });
+
+    const interrupted = scanner.capture();
+    valueOf(await scanner.start(video, { deviceId: 'other' }));
+    expect(await interrupted).toMatchObject({ error: { code: 'aborted' } });
+    // The new camera starts dark, and the pages are still there.
+    expect(scanner.snapshot).toMatchObject({
+      status: 'running',
+      camera: { isTorchOn: false },
+      pages: [{ id }],
+    });
+    await until(({ outline }) => outline !== undefined);
+    valueOf(await scanner.capture());
+    expect(scanner.snapshot.pages).toHaveLength(2);
+  }, 60_000);
 
   it('does not capture a page twice, also after a pause', async () => {
     bench = setUpScanner(model, form, { camera });
@@ -123,12 +231,22 @@ describe.runIf(canScan)('the life of a scanner', () => {
     expect(requests).not.toHaveBeenCalled();
     requests.mockRestore();
     const channel = new BroadcastChannel('stillscan-requests');
-    const asked = await new Promise((resolve) => {
-      channel.onmessage = ({ data }) => resolve(data);
-      channel.postMessage('list');
-    });
+    const answers = await new Promise<readonly (readonly string[])[]>(
+      (resolve) => {
+        const lists: string[][] = [];
+        channel.onmessage = ({ data }) => {
+          lists.push(data as string[]);
+          if (lists.length === 2) {
+            resolve(lists);
+          }
+        };
+        channel.postMessage('list');
+      },
+    );
     channel.close();
-    expect(asked).toHaveLength(2);
+    // Only one of the two workers loads the model.
+    expect(answers.map((list) => list.length).sort()).toEqual([0, 2]);
+    const asked = answers.flat();
     expect(asked).toEqual(expect.arrayContaining([wasmUrl, model.url]));
   }, 60_000);
 
@@ -160,7 +278,10 @@ describe.runIf(canScan)('the life of a scanner', () => {
     channel.close();
   }, 60_000);
 
-  it('goes on after the worker broke', async () => {
+  /** Starts a scanner and hands out its workers: first the finder, then the maker. */
+  const setUpWithWorkers = async (
+    run: (workers: readonly Worker[]) => Promise<void>,
+  ): Promise<void> => {
     const RealWorker = Worker;
     const workers: Worker[] = [];
     vi.stubGlobal(
@@ -177,27 +298,58 @@ describe.runIf(canScan)('the life of a scanner', () => {
         camera,
         isAutoCaptureEnabled: false,
       });
-      const { scanner, video, until } = bench;
-      valueOf(await scanner.start(video));
-      await until(({ outline }) => outline !== undefined);
+      valueOf(await bench.scanner.start(bench.video));
+      await bench.until(({ outline }) => outline !== undefined);
+      await run(workers);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  };
+
+  const breakDown = (worker: Worker): void =>
+    void worker.dispatchEvent(new ErrorEvent('error', { message: 'broken' }));
+
+  it('goes on after the maker broke', async () => {
+    await setUpWithWorkers(async (workers) => {
+      const { scanner, until } = bench;
       const first = valueOf(await scanner.capture());
+      expect(workers).toHaveLength(2);
       const interrupted = scanner.capture();
       await wait(0);
-      workers[0].dispatchEvent(new ErrorEvent('error', { message: 'broken' }));
+      breakDown(workers[1]);
       expect(await interrupted).toMatchObject({
         error: { code: 'worker-failed' },
       });
       expect(scanner.snapshot.status).toBe('running');
       // The pages live on the page and survive.
       valueOf(await scanner.exportPage(first.id));
+      await until(({ outline }) => outline !== undefined);
+      expect(valueOf(await scanner.capture()).isDetected).toBe(true);
+      expect(workers).toHaveLength(3);
+      // The finder had nothing to do with it.
+      expect(count(bench, 'model-loaded')).toBe(1);
+    });
+  }, 60_000);
+
+  it('goes on after the finder broke, also in the middle of a capture', async () => {
+    await setUpWithWorkers(async (workers) => {
+      const { scanner, until } = bench;
+      const capture = scanner.capture();
+      await wait(0);
+      breakDown(workers[0]);
+      // The live corners are good enough for this one.
+      expect(valueOf(await capture).isDetected).toBe(true);
+      expect(scanner.snapshot.lastError).toBe('worker-failed');
       await vi.waitFor(() => expect(count(bench, 'model-loaded')).toBe(2), {
         timeout: 10_000,
       });
-      expect(valueOf(await scanner.capture()).isDetected).toBe(true);
-      expect(workers).toHaveLength(2);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+      const before = count(bench, 'detection');
+      await vi.waitFor(() =>
+        expect(count(bench, 'detection')).toBeGreaterThan(before),
+      );
+      await until(({ outline }) => outline !== undefined);
+      expect(workers).toHaveLength(3);
+    });
   }, 60_000);
 
   it('says so when no worker can start', async () => {

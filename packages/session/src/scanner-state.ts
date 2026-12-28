@@ -16,6 +16,7 @@ import {
 import { DEFAULT_SESSION_SETTINGS, type SessionSettings } from './settings';
 import { steadyProgress } from './steadiness';
 import {
+  forgetPosition,
   INITIAL_TRACKING,
   markCaptured,
   markCaptureFailed,
@@ -25,17 +26,30 @@ import {
   type Tracking,
 } from './tracking';
 
-/** `capturing` lasts until the page is ready; the camera keeps running. */
-export type ScannerStatus = 'idle' | 'starting' | 'running' | 'capturing';
+/**
+ * What the scanner is doing. `idle` means the camera is off, `starting` that
+ * the browser is asking for it, `running` that it looks for a page.
+ *
+ * A capture has two parts. During `capturing` frames are still needed, so the
+ * person has to keep holding still. During `processing` the picture is taken
+ * and the page is being made of it: the phone may move, and nothing is
+ * detected or collected until the page is ready. The camera keeps running in
+ * both.
+ */
+export type ScannerStatus =
+  'idle' | 'starting' | 'running' | 'capturing' | 'processing';
 
 /** The page's corners for drawing over the live picture. */
 export interface PageOutline {
+  /** The corners, smoothed over time. */
   readonly quad: Quad;
   /** Size of the picture the corners refer to. */
   readonly pictureSize: Size;
 }
 
+/** How far the automatic capture is. */
 export interface AutoCaptureState {
+  /** Whether a steady page is captured by itself. */
   readonly isEnabled: boolean;
   /** How close the next automatic capture is, 0 to 1. It changes with every detection, so a UI should animate in between. */
   readonly progress: number;
@@ -48,12 +62,15 @@ export interface AutoCaptureState {
  * nothing changed, it is the same object.
  */
 export interface ScannerState {
+  /** What the scanner is doing. */
   readonly status: ScannerStatus;
-  /** What to do next. Left out while the camera is off. */
+  /** What to do next. Left out while the camera is off, and while a page is being made: then there is nothing to do. */
   readonly hint?: HintCode;
-  /** Left out when no page is in view. */
+  /** Left out when no page is in view, and while a page is being made. */
   readonly outline?: PageOutline;
+  /** How far the automatic capture is. */
   readonly autoCapture: AutoCaptureState;
+  /** The pages so far, in order. */
   readonly pages: readonly PageInfo[];
   /** The last failure, until the camera starts or a capture begins. */
   readonly lastError?: ErrorCode;
@@ -65,6 +82,8 @@ export interface SessionState {
   readonly tracking: Tracking;
   /** How many captures were started; the last one's id. */
   readonly captureCount: number;
+  /** Single frames of the page in view have too much noise, so a capture takes longer. */
+  readonly isNoisy: boolean;
 }
 
 export type SessionEvent =
@@ -90,9 +109,17 @@ export type SessionEvent =
    * there stays captured.
    */
   | { readonly type: 'resumed'; readonly time: number }
+  /** Whether single frames have too much noise, as far as anybody knows. While that is so, a capture says `hold-longer`. */
+  | { readonly type: 'noise-measured'; readonly isNoisy: boolean }
   /** What is in view may be captured again, for example for a retake. */
   | { readonly type: 'rearmed' }
   | { readonly type: 'capture-requested' }
+  /**
+   * The capture with this id has all the frames it needs. No observations
+   * until it is over; the next one after that comes with `resumed`, as after
+   * a pause.
+   */
+  | { readonly type: 'picture-taken'; readonly captureId: number }
   /** The capture with this id is over. Report its page with `page-added` or `page-replaced` first. */
   | {
       readonly type: 'capture-ended';
@@ -126,11 +153,13 @@ export type SessionEvent =
 export type SessionEffect =
   | {
       readonly type: 'capture';
-      /** To be given back with `capture-ended`. */
+      /** To be given back with `picture-taken` and `capture-ended`. */
       readonly captureId: number;
       readonly trigger: 'auto' | 'manual';
       /** Where the page was last seen. Left out when there is none: then the whole picture is taken. */
       readonly quad?: Quad;
+      /** Since when the page has not moved, as the time of an observation. For measurements. */
+      readonly stillSince?: number;
     }
   /** Pass the ids to `PageStore.release`. */
   | { readonly type: 'release-pages'; readonly ids: readonly string[] };
@@ -154,6 +183,7 @@ export const createSessionState = ({
   },
   tracking: INITIAL_TRACKING,
   captureCount: 0,
+  isNoisy: false,
 });
 
 /** Applies changes, but returns the same object when nothing differs, so subscribers are only told news. */
@@ -164,6 +194,10 @@ const patch = <T extends object>(target: T, changes: Partial<T>): T =>
     ? { ...target, ...changes }
     : target;
 
+/** Whether the live picture is looked at. */
+const isLooking = (status: ScannerStatus): boolean =>
+  status === 'running' || status === 'capturing';
+
 /** Brings what subscribers see in line with the tracking. */
 const refresh = (
   state: SessionState,
@@ -171,13 +205,18 @@ const refresh = (
 ): SessionState => {
   const { scanner, tracking } = state;
   const { status, autoCapture } = scanner;
-  const isOn = status === 'running' || status === 'capturing';
+  const isOn = isLooking(status) || status === 'processing';
   const isWaitingForChange = isOn && tracking.captured !== undefined;
   const canCapture =
     status === 'running' && autoCapture.isEnabled && !isWaitingForChange;
   return patch(state, {
     scanner: patch(scanner, {
-      hint: isOn ? tracking.hint.shown : undefined,
+      hint:
+        status === 'capturing' && state.isNoisy
+          ? 'hold-longer'
+          : isLooking(status)
+            ? tracking.hint.shown
+            : undefined,
       autoCapture: patch(autoCapture, {
         isWaitingForChange,
         progress: canCapture
@@ -198,9 +237,11 @@ const startCapture = (
   trigger: 'auto' | 'manual',
 ): SessionStep => {
   const captureId = state.captureCount + 1;
-  const quad = state.tracking.page?.quad;
+  const { page, still } = state.tracking;
+  const quad = page?.quad;
   return {
     state: {
+      ...state,
       scanner: patch(state.scanner, {
         status: 'capturing',
         lastError: undefined,
@@ -208,7 +249,15 @@ const startCapture = (
       tracking: markCaptured(state.tracking),
       captureCount: captureId,
     },
-    effects: [{ type: 'capture', captureId, trigger, ...(quad && { quad }) }],
+    effects: [
+      {
+        type: 'capture',
+        captureId,
+        trigger,
+        ...(quad && { quad }),
+        ...(still && { stillSince: still.time }),
+      },
+    ],
   };
 };
 
@@ -269,7 +318,7 @@ const step = (
     case 'failed':
       return only(patchScanner(state, { lastError: event.error }));
     case 'observed': {
-      if (status !== 'running' && status !== 'capturing') {
+      if (!isLooking(status)) {
         return only(state);
       }
       const tracked = trackObservation(tracking, event, settings);
@@ -285,7 +334,7 @@ const step = (
     }
     case 'outline-changed':
       return only(
-        status === 'running' || status === 'capturing'
+        isLooking(status)
           ? patchScanner(state, { outline: event.outline })
           : state,
       );
@@ -307,10 +356,7 @@ const step = (
             },
       );
     case 'paused':
-      return only({
-        ...state,
-        tracking: { ...tracking, page: undefined, steadyRun: [] },
-      });
+      return only({ ...state, tracking: forgetPosition(tracking) });
     case 'resumed':
       return only({
         ...state,
@@ -321,14 +367,30 @@ const step = (
           steadyRun: [],
         },
       });
+    case 'noise-measured':
+      return only(patch(state, { isNoisy: event.isNoisy }));
     case 'rearmed':
       return only({ ...state, tracking: rearm(tracking) });
     case 'capture-requested':
       return status === 'running' ? startCapture(state, 'manual') : only(state);
+    case 'picture-taken':
+      return only(
+        status === 'capturing' && event.captureId === captureCount
+          ? {
+              ...state,
+              scanner: patch(scanner, {
+                status: 'processing',
+                outline: undefined,
+              }),
+              tracking: forgetPosition(tracking),
+            }
+          : state,
+      );
     case 'capture-ended':
       // A capture from before a stop or a restart no longer counts.
       return only(
-        status === 'capturing' && event.captureId === captureCount
+        (status === 'capturing' || status === 'processing') &&
+          event.captureId === captureCount
           ? {
               ...state,
               scanner: patch(scanner, {

@@ -57,6 +57,8 @@ export interface Tracking {
   /** Sightings of a page without problems that has not moved. */
   readonly steadyRun: readonly Sighting[];
   readonly captured?: CapturedPage;
+  /** Since when the page has not moved, however long that is. Only for measuring how long people hold still. */
+  readonly still?: Sighting;
 }
 
 export const INITIAL_TRACKING: Tracking = {
@@ -139,6 +141,7 @@ export const trackObservation = (
           ...seen,
           problems: [],
           steadyRun: [],
+          still: undefined,
           hint: advanceHint(tracking.hint, 'no-page', time, hints, lastSeen),
         }
       : { ...tracking, ...seen };
@@ -152,6 +155,11 @@ export const trackObservation = (
     problems.length > 0
       ? []
       : extendSteadyRun(tracking.steadyRun, sighting, autoCapture);
+  const { still } = tracking;
+  const isStill =
+    still !== undefined &&
+    cornerMovement(still.quad, sighting.quad) <= autoCapture.tolerance &&
+    !looksDifferent(still, sighting, autoCapture);
   const hint: HintCode =
     problems[0] ??
     (steadyProgress(steadyRun, autoCapture) === 1 ? 'ready' : 'hold-still');
@@ -160,6 +168,7 @@ export const trackObservation = (
     page: sighting,
     problems,
     steadyRun,
+    still: problems.length > 0 ? undefined : isStill ? still : sighting,
     hint: advanceHint(tracking.hint, hint, time, hints),
   };
 };
@@ -186,9 +195,18 @@ export const markCaptureFailed = (tracking: Tracking): Tracking => ({
   },
 });
 
+/** Before a time without observations: where the page is now says nothing about where it is afterwards. */
+export const forgetPosition = (tracking: Tracking): Tracking => ({
+  ...tracking,
+  page: undefined,
+  steadyRun: [],
+  still: undefined,
+});
+
 /** Forgets the captured page and starts the steady time over. */
 export const rearm = (tracking: Tracking): Tracking => ({
   ...tracking,
   captured: undefined,
   steadyRun: [],
+  still: undefined,
 });

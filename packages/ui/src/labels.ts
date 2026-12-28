@@ -30,7 +30,17 @@ export interface ScannerLabels {
   };
   readonly camera: {
     readonly starting: string;
+    /** The camera is on, but pages cannot be found yet. */
+    readonly preparing: string;
+    /** Pages cannot be found, but the shutter still works. With the button `common.retry`. */
+    readonly notFinding: string;
+    /** Frames are still needed. */
     readonly capturing: string;
+    /** The picture is taken and the phone may move, but the page is not ready yet. */
+    readonly processing: string;
+    /** The same while pages cannot be found yet, which takes longer. */
+    readonly processingLater: string;
+    /** Only spoken, when a page arrives and `processing` was not on show. */
     readonly captured: string;
     /** Instead of the `ready` hint when auto-capture is off. */
     readonly readyToTap: string;
@@ -120,6 +130,7 @@ export const DEFAULT_LABELS: ScannerLabels = {
     'too-far': 'Move closer to the page',
     'too-tilted': 'Hold the phone flat above the page',
     'page-cut-off': 'Show the whole page',
+    'hold-longer': 'Little light. Hold still a bit longer',
     'hold-still': 'Hold still',
     ready: 'Ready',
   },
@@ -233,7 +244,12 @@ export const DEFAULT_LABELS: ScannerLabels = {
   },
   camera: {
     starting: 'Allow the camera if your browser asks',
-    capturing: 'Taking the picture',
+    preparing: 'Getting ready to find pages',
+    notFinding:
+      'The page cannot be found automatically. The button takes the whole picture, please check it.',
+    capturing: 'Keep holding still',
+    processing: 'Picture taken. Preparing the page',
+    processingLater: 'Picture taken. The page follows in a moment',
     captured: 'Picture taken',
     readyToTap: 'Ready. Tap the button',
     nextPage: 'Show the next page',

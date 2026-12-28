@@ -1,0 +1,30 @@
+---
+/** The text of a comment in the source: paragraphs and lists with links on known names. */
+import { splitComment, toBlocks, type FindLink } from '../lib/rich-text';
+import Pieces from './Pieces.astro';
+
+interface Props {
+  readonly text: string;
+  readonly findLink: FindLink;
+}
+
+const { text, findLink } = Astro.props;
+---
+
+{
+  toBlocks(text).map((block) =>
+    block.type === 'list' ? (
+      <ul>
+        {block.items.map((item) => (
+          <li>
+            <Pieces pieces={splitComment(item, findLink)} />
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p>
+        <Pieces pieces={splitComment(block.text, findLink)} />
+      </p>
+    ),
+  )
+}

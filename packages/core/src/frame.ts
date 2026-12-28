@@ -17,8 +17,11 @@ export type PixelImage =
 
 /** What a frame can be made of. All three are sRGB-encoded and opaque. */
 export type FrameContent =
+  /** A picture of the camera. There are only a few at a time, so close it soon. */
   | { readonly type: 'video-frame'; readonly videoFrame: VideoFrame }
+  /** A decoded picture, for example of a file. */
   | { readonly type: 'bitmap'; readonly bitmap: ImageBitmap }
+  /** Plain pixels that code can read and write. */
   | { readonly type: 'pixels'; readonly pixels: PixelImage };
 
 /** Where a cropped frame sits in the full picture. */
@@ -43,13 +46,20 @@ export interface Frame extends Size {
   readonly timestamp: number;
   /** Set when the frame is a crop. */
   readonly origin?: FrameOrigin;
+  /** Whether the memory was released or handed on. */
   readonly isClosed: boolean;
   /** Releases the memory. Calling it again does nothing. */
   close(): void;
 }
 
+/** What can be said about a frame besides its content. */
 export interface FrameOptions {
+  /**
+   * Capture time in milliseconds.
+   * @defaultValue `0`
+   */
   readonly timestamp?: number;
+  /** Where the frame sits in the full picture, when it is a crop. */
   readonly origin?: FrameOrigin;
 }
 

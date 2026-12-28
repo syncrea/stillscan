@@ -2,14 +2,20 @@
 
 ## ADDED Requirements
 
-### Requirement: Stack frames until the picture is good enough
+### Requirement: Merge only as many frames as the noise needs
 
-A capture SHALL drop blurry frames, align the others and merge them one by one, and SHALL stop when the picture reaches the set quality or the time is up.
+A capture SHALL measure the noise of single frames relative to the brightness of the paper. When one frame meets the noise target, it SHALL return the sharpest frame at hand without merging. Otherwise it SHALL drop blurry frames, align the others and merge them one by one until the noise target is met or the time is up.
 
 #### Scenario: Good light
 
-- **WHEN** the noise target is reached after a few frames
-- **THEN** the capture ends without taking more frames
+- **WHEN** a single frame has no more noise than the target
+- **THEN** the result is the sharpest of the frames at hand
+- **AND** it names the strategy `sharpest` and the reason `low-noise`
+
+#### Scenario: Noisy light
+
+- **WHEN** a single frame has more noise than the target, and the frames at hand suffice to meet it
+- **THEN** the capture takes no more frames
 - **AND** the result names the strategy `stacked`, the number of frames used and that the target was reached
 
 #### Scenario: Dim light
@@ -17,6 +23,26 @@ A capture SHALL drop blurry frames, align the others and merge them one by one, 
 - **WHEN** the noise target is not reached within the time limit
 - **THEN** the capture ends with what it has
 - **AND** the result says that the time was up
+
+### Requirement: Never make people wait for the device
+
+By default, a person SHALL hold still for no longer than 0.5 s after the shutter, or 1.5 s when single frames are noisy. The picture SHALL count as taken once its frames are at hand, before they are merged, read or compared. The limit SHALL hold while a worker is busy. Only when no frame at all has arrived may it take longer, up to 2 s.
+
+#### Scenario: Busy worker
+
+- **WHEN** the time is up while the device still works on a frame
+- **THEN** the status changes to `processing` at once
+
+#### Scenario: Slow device
+
+- **WHEN** the measured time per merge says that no stack can be ready in time
+- **THEN** the capture ends at once with the best frame
+- **AND** the result says that a stack was out of reach
+
+#### Scenario: Longer than usual
+
+- **WHEN** a capture goes on because single frames are noisy
+- **THEN** the hint `hold-longer` is reported
 
 ### Requirement: Use the frames from before the shutter
 
@@ -43,7 +69,17 @@ While frames are being stacked, the SDK SHALL report how far the picture is from
 
 ### Requirement: Never return less than the sharpest frame
 
-The SDK SHALL return the sharpest frame when stacking fails or its result is less sharp than that frame.
+The SDK SHALL return the sharpest frame when stacking fails or when its result loses more sharpness against that frame than the lower noise is worth. By default a stack may lose 15 %, and 45 % when the frames are noisy, as in dim light.
+
+#### Scenario: Dim light
+
+- **WHEN** a stack of noisy frames is a little less sharp than the sharpest frame
+- **THEN** the result is the stack
+
+#### Scenario: Blurred stack
+
+- **WHEN** a stack loses more sharpness than allowed
+- **THEN** the result is the sharpest frame with the reason `less-sharp`
 
 #### Scenario: Page moved during the burst
 

@@ -14,7 +14,7 @@ stillscan brings no service worker. If your app has one, add these to the files 
 - your app's own scripts, which contain the SDK
 - the model, `lcnet100-256-fp16.onnx`
 - the WebAssembly file, `ort-wasm-simd-threaded.wasm`
-- the worker file, if you set `workerUrl`
+- the worker file, if you set `workerUrl`. It is started twice, so the browser may ask for it twice
 
 Together they take about 17 MB. Give the files [fixed addresses](/guide/hosting/#when-it-does-not), so that your service worker can name them.
 
@@ -32,7 +32,9 @@ If your site sends a `Content-Security-Policy` header, it has to allow the follo
 
 If you would rather not allow inline styles everywhere, `style-src-attr 'unsafe-inline'` is enough for the components.
 
-The codes tell what is missing: without `'wasm-unsafe-eval'` you get `model-load-failed`, and a blocked worker gives `worker-failed`.
+The automated tests run the built SDK in Chromium under such a policy, once with the worker inside the SDK and once with a hosted one. Other browsers have not been tried.
+
+The codes tell what is missing: without `'wasm-unsafe-eval'` you get `model-load-failed` and pages are no longer found, and a blocked worker gives `worker-failed`.
 
 ### Without blob workers
 
@@ -44,7 +46,7 @@ cp node_modules/@syncrea/stillscan/dist/scanner.worker.js public/scanner/
 
 <Sample file="hosting" region="worker" />
 
-Then `worker-src 'self'` is enough. The worker file needs the policy for WebAssembly as well: a worker loaded from an address follows the header that came with its own file.
+Then `worker-src 'self'` is enough. A worker loaded from an address follows the header that came with its own file. If your server sends a policy with that file, it has to allow `'wasm-unsafe-eval'` and `connect-src` as well.
 
 ### Permissions policy
 

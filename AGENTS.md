@@ -31,25 +31,28 @@ agent working in the repo. Read it fully before changing code.
 
 ## Map of the repo
 
-| Path                        | Package                                       | What lives there                                               |
-| --------------------------- | --------------------------------------------- | -------------------------------------------------------------- |
-| `packages/core`             | `@stillscan/core` (internal)                  | Contracts and pure helpers: frames, quads, homographies, codes |
-| `packages/graphics`         | `@stillscan/graphics` (internal)              | WebGL2 context, textures and shader passes                     |
-| `packages/runtime`          | `@stillscan/runtime` (internal)               | The worker shell: calls, frame transfer, cancellation          |
-| `packages/testing`          | `@stillscan/testing` (internal, tests only)   | Fictional documents and simulated bursts with known truth      |
-| `packages/camera`           | `@stillscan/camera` (internal)                | Permission, device choice, resolution, live frame source       |
-| `packages/detection`        | `@stillscan/detection` (internal)             | Runs a pluggable model in a worker, decodes the corners        |
-| `packages/fusion`           | `@stillscan/fusion` (internal)                | Sharpness scoring, alignment, stacking                         |
-| `packages/imaging`          | `@stillscan/imaging` (internal)               | Straightening and enhancement                                  |
-| `packages/session`          | `@stillscan/session` (internal)               | Hints, auto-capture and multiple pages                         |
-| `packages/stillscan`        | `@syncrea/stillscan` (published)              | The public SDK; bundles the internal packages                  |
-| `packages/model-docaligner` | `@syncrea/stillscan-model-docaligner` (publ.) | The temporary page detection model                             |
-| `packages/ui`               | `@syncrea/stillscan-ui` (published)           | Themeable web components (Lit), also the example app           |
-| `apps/docs`                 | `@stillscan/docs` (private app)               | Astro documentation site                                       |
-| `apps/lab`                  | `@stillscan/lab` (private app)                | Device lab: measures a phone and scans with it, see its README |
-| `apps/example`              | `@stillscan/example` (private app)            | The scanner component in two looks, on the simulated scanner   |
-| `docs/`                     |                                               | Architecture, TypeScript guidelines, device lab results        |
-| `openspec/`                 |                                               | Requirements (`specs/`) and changes in progress (`changes/`)   |
+| Path                        | Package                                       | What lives there                                                    |
+| --------------------------- | --------------------------------------------- | ------------------------------------------------------------------- |
+| `packages/core`             | `@stillscan/core` (internal)                  | Contracts and pure helpers: frames, quads, homographies, codes      |
+| `packages/graphics`         | `@stillscan/graphics` (internal)              | WebGL2 context, textures and shader passes                          |
+| `packages/runtime`          | `@stillscan/runtime` (internal)               | The worker shell: calls, frame transfer, cancellation               |
+| `packages/testing`          | `@stillscan/testing` (internal, tests only)   | Fictional documents and simulated bursts with known truth           |
+| `packages/camera`           | `@stillscan/camera` (internal)                | Permission, device choice, resolution, live frame source            |
+| `packages/detection`        | `@stillscan/detection` (internal)             | Runs a pluggable model in a worker, decodes the corners             |
+| `packages/fusion`           | `@stillscan/fusion` (internal)                | Sharpness scoring, alignment, stacking                              |
+| `packages/imaging`          | `@stillscan/imaging` (internal)               | Straightening and enhancement                                       |
+| `packages/session`          | `@stillscan/session` (internal)               | Hints, auto-capture and multiple pages                              |
+| `packages/stillscan`        | `@syncrea/stillscan` (published)              | The public SDK; bundles the internal packages                       |
+| `packages/model-docaligner` | `@syncrea/stillscan-model-docaligner` (publ.) | The temporary page detection model                                  |
+| `packages/ui`               | `@syncrea/stillscan-ui` (published)           | Themeable web components (Lit), also the example app                |
+| `apps/docs`                 | `@stillscan/docs` (private app)               | Astro documentation site                                            |
+| `apps/lab`                  | `@stillscan/lab` (private app)                | Device lab: measures a phone and scans with it, see its README      |
+| `apps/example`              | `@stillscan/example` (private app)            | The scanner component in two looks, on the simulated scanner        |
+| `training/`                 | (Python project)                              | Trains our own page detection model, see its README                 |
+| `apps/benchmark`            | `@stillscan/benchmark` (private app)          | Runs the real SDK on simulated pages, see `docs/benchmark.md`       |
+| `samples/`                  | outside the workspace                         | Small apps with Vite, webpack and Angular that install the packages |
+| `docs/`                     |                                               | Architecture, TypeScript guidelines, device lab results             |
+| `openspec/`                 |                                               | Requirements (`specs/`) and changes in progress (`changes/`)        |
 
 ## Planning
 
@@ -61,18 +64,20 @@ lives in `openspec/specs/`.
 
 Always run tasks through Nx with pnpm (`pnpm nx ...`), never the tools directly.
 
-| Goal                  | Command                                      |
-| --------------------- | -------------------------------------------- |
-| Everything CI runs    | `pnpm check`                                 |
-| One project           | `pnpm nx test core` (or `lint`, `typecheck`) |
-| Tests in browsers     | `pnpm nx test-browser graphics`              |
-| Device lab for phones | `pnpm lab`                                   |
-| Build the packages    | `pnpm build`                                 |
-| Format                | `pnpm format`                                |
-| Release (asks first)  | `pnpm nx release --dry-run`                  |
-| Example app           | `pnpm nx dev example`                        |
-| Docs site: dev server | `pnpm nx dev docs`                           |
-| Docs site: build      | `pnpm nx build docs`                         |
+| Goal                      | Command                                      |
+| ------------------------- | -------------------------------------------- |
+| Everything CI runs        | `pnpm check`                                 |
+| One project               | `pnpm nx test core` (or `lint`, `typecheck`) |
+| Tests in browsers         | `pnpm nx test-browser graphics`              |
+| Device lab for phones     | `pnpm lab`                                   |
+| Benchmark                 | `pnpm bench`                                 |
+| Sample apps (after build) | `pnpm samples`                               |
+| Build the packages        | `pnpm build`                                 |
+| Format                    | `pnpm format`                                |
+| Release (asks first)      | `pnpm nx release --dry-run`                  |
+| Example app               | `pnpm nx dev example`                        |
+| Docs site: dev server     | `pnpm nx dev docs`                           |
+| Docs site: build          | `pnpm nx build docs`                         |
 
 ## Tests
 

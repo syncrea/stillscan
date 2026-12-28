@@ -1,7 +1,9 @@
 import type { ScannerError } from '@syncrea/stillscan';
 import type { CompleteDetail, ErrorDetail } from './events';
+import { createSimulatedScanner, type SimulatedScanner } from './simulated';
 import {
   click,
+  createSlowlyProcessingScanner,
   createSlowScanner,
   createStillScanner,
   eventually,
@@ -46,6 +48,49 @@ describe('stillscan-scanner', () => {
     // Memory is freed, and the next person starts fresh.
     expect(scanner.snapshot.pages).toEqual([]);
     await findButton('Start camera');
+  });
+
+  it('loads what finds pages once it can be seen, unless told not to', async () => {
+    const create = (): SimulatedScanner =>
+      createSimulatedScanner({ isPlaying: false, delay: 0, loadingTime: 0 });
+    const patient = create();
+    await mount('stillscan-scanner', { scanner: patient, preload: 'none' });
+    const eager = create();
+    const element = await mount('stillscan-scanner', { scanner: eager });
+    await eventually(() =>
+      expect(eager.snapshot.pageFinding.status).toBe('ready'),
+    );
+    expect(patient.snapshot.pageFinding.status).toBe('not-loaded');
+
+    const hidden = create();
+    element.style.display = 'none';
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    element.scanner = hidden;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(hidden.snapshot.pageFinding.status).toBe('not-loaded');
+    element.style.display = '';
+    await eventually(() =>
+      expect(hidden.snapshot.pageFinding.status).toBe('ready'),
+    );
+  });
+
+  it('tells the app when pages cannot be found, and the person in the viewfinder only', async () => {
+    const scanner = createSimulatedScanner({
+      isPlaying: false,
+      delay: 0,
+      loadingTime: 0,
+    });
+    scanner.failNext('preload', 'model-load-failed');
+    const element = await mount('stillscan-scanner', {
+      scanner,
+      preload: 'none',
+    });
+    const failed = vi.fn<(detail: ErrorDetail) => void>();
+    element.addEventListener('stillscan-error', ({ detail }) => failed(detail));
+    await click('Start camera');
+    await findText('The page cannot be found automatically');
+    await eventually(() => expect(failed).toHaveBeenCalledOnce());
+    expect(visibleText()).not.toContain('Finding pages is not available');
   });
 
   it('keeps the pages when the app prevents the default', async () => {
@@ -118,6 +163,71 @@ describe('stillscan-scanner', () => {
     expect(scanner.snapshot.pages).toHaveLength(1);
     shutter.click();
     await findText('No page was found');
+  });
+
+  describe('the picture is taken, but its page is not ready', () => {
+    const takePicture = async (): Promise<{
+      readonly scanner: ReturnType<typeof createSlowlyProcessingScanner>;
+      readonly spoken: () => readonly string[];
+    }> => {
+      const scanner = createSlowlyProcessingScanner();
+      const element = await mount('stillscan-scanner', { scanner });
+      await openCamera(scanner);
+      const roots = [
+        element.shadowRoot,
+        element.shadowRoot?.querySelector('stillscan-viewfinder')?.shadowRoot,
+      ];
+      const texts: string[] = [];
+      roots.forEach((root) => {
+        const region = root?.querySelector('[role=status]') as Node;
+        new MutationObserver(() =>
+          texts.push(region.textContent?.trim() ?? ''),
+        ).observe(region, {
+          characterData: true,
+          childList: true,
+          subtree: true,
+        });
+      });
+      await click('Take picture');
+      await findText('Picture taken. Preparing the page');
+      return {
+        scanner,
+        spoken: () => texts.filter((text) => text.includes('Picture taken')),
+      };
+    };
+
+    it('says so once, and not again when the review opens', async () => {
+      const { spoken } = await takePicture();
+      await findButton('Keep page');
+      expect(spoken()).toEqual(['Picture taken. Preparing the page']);
+    });
+
+    it('waits for the page when the person finishes', async () => {
+      const { scanner } = await takePicture();
+      const element = document.querySelector('stillscan-scanner');
+      const completed = vi.fn<(detail: CompleteDetail) => void>();
+      element?.addEventListener('stillscan-complete', ({ detail }) =>
+        completed(detail),
+      );
+      await click('Keep page');
+      void scanner.capture();
+      await eventually(() =>
+        expect(scanner.snapshot.status).toBe('processing'),
+      );
+      await click('Finish, 1 page');
+      await click('Done');
+      await eventually(() => expect(completed).toHaveBeenCalledOnce());
+      expect(completed.mock.calls[0][0].pages).toHaveLength(2);
+    });
+
+    it('shows the camera again with a message when it fails', async () => {
+      const { scanner } = await takePicture();
+      scanner.failNext('capture', 'capture-failed');
+      await findText('That picture did not work');
+      await findText('Hold still');
+      expect(scanner.snapshot.status).toBe('running');
+      await findButton('Auto');
+    });
   });
 
   describe('a capture that is still running', () => {

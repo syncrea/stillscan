@@ -1,6 +1,11 @@
-/** The looks an app can choose from. */
+/**
+ * The looks an app can choose from: `original` changes nothing, `colour` evens
+ * out the light and makes the paper white, `grey` does the same without colour,
+ * and `black-white` leaves only black and white pixels.
+ */
 export type EnhancementPreset = 'original' | 'colour' | 'grey' | 'black-white';
 
+/** All looks, in the order to show them in. */
 export const ENHANCEMENT_PRESETS = [
   'original',
   'colour',
@@ -8,6 +13,10 @@ export const ENHANCEMENT_PRESETS = [
   'black-white',
 ] as const satisfies readonly EnhancementPreset[];
 
+/**
+ * The look of new pages unless `enhancement` in the options says otherwise.
+ * @defaultValue `'colour'`
+ */
 export const DEFAULT_ENHANCEMENT_PRESET: EnhancementPreset = 'colour';
 
 /**
@@ -28,6 +37,7 @@ export type EnhancementStep =
   | { readonly type: 'contrast'; readonly strength: number }
   /** Removes the colour. */
   | { readonly type: 'grey' }
+  /** Makes edges clearer. */
   | {
       readonly type: 'sharpen';
       readonly strength: number;
@@ -47,17 +57,24 @@ export type EnhancementStepType = EnhancementStep['type'];
  * a step it does not have is ignored.
  */
 export interface EnhancementParameters {
+  /** Strength of `even-light`, 0 to 1. */
   readonly evenLight?: number;
+  /** Strength of `white-balance`, 0 to 1. */
   readonly whiteBalance?: number;
+  /** Strength of `contrast`, 0 to 1. */
   readonly contrast?: number;
+  /** Strength of `sharpen`, 0 to 1. */
   readonly sharpen?: number;
+  /** `bias` of `threshold`: above 0 keeps more white, below 0 more black. */
   readonly thresholdBias?: number;
 }
 
 /** A look: a preset with optional changes, or an own list of steps. */
 export type Enhancement =
+  /** A ready-made look. */
   | {
       readonly preset: EnhancementPreset;
       readonly parameters?: EnhancementParameters;
     }
+  /** A look of your own. The steps run in this order. */
   | { readonly steps: readonly EnhancementStep[] };

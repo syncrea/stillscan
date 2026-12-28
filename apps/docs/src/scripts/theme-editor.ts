@@ -8,20 +8,10 @@ import {
   themeTokens,
   type ThemeSettings,
 } from '../lib/theme-css';
+import { find } from './find';
 
 /** All tokens the editor can set, so that a reset takes them away again. */
 const TOKENS = ['--stillscan-brand', '--stillscan-radius', '--stillscan-font'];
-
-const find = <TElement extends Element>(
-  root: ParentNode,
-  selector: string,
-): TElement => {
-  const element = root.querySelector<TElement>(selector);
-  if (!element) {
-    throw new Error(`${selector} is missing in ThemeEditor.astro`);
-  }
-  return element;
-};
 
 const readSettings = (form: HTMLFormElement): ThemeSettings => {
   const data = new FormData(form);

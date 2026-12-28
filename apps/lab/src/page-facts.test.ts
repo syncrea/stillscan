@@ -30,6 +30,9 @@ describe('pageFacts', () => {
       trigger: 'auto',
       origin: of,
       framesSeen: 9,
+      timeline: [],
+      light: {},
+      taken: 700,
       total,
       steps: { collect: 700 },
     });

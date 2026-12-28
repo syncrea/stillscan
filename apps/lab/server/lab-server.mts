@@ -1,13 +1,17 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import type { Plugin } from 'vite';
 import { reportName } from './report-name.mts';
 
 interface LabFolders {
   readonly models: string;
   readonly results: string;
+  /** The built files with a hash in their name. */
+  readonly assets: string;
 }
 
 const MAX_REPORT_BYTES = 1_000_000;
@@ -102,6 +106,53 @@ const handle = async (
   }
 };
 
+const COMPRESSED: Readonly<Record<string, string>> = {
+  '.js': 'text/javascript',
+  '.wasm': 'application/wasm',
+  '.onnx': 'application/octet-stream',
+};
+
+/**
+ * Sends the built files compressed: the WASM file is 3.8 instead of 14.8 MB.
+ * Their names change with their content, so the phone may keep them.
+ */
+const createFileSender = (
+  folder: string,
+): ((
+  request: IncomingMessage,
+  response: ServerResponse,
+) => Promise<boolean>) => {
+  const compress = async (name: string): Promise<Buffer> =>
+    promisify(gzip)(await readFile(join(folder, name)));
+  // At once, so that the first phone does not wait for it and measures it.
+  const files = readdir(folder).then(
+    (names) =>
+      new Map(
+        names
+          .filter((name) => extname(name) in COMPRESSED)
+          .map((name) => [name, compress(name)]),
+      ),
+    () => new Map<string, Promise<Buffer>>(),
+  );
+  return async (request, response) => {
+    const { pathname } = new URL(request.url ?? '/', 'https://lab');
+    const name = pathname.replace(/^\/assets\//, '');
+    const file = (await files).get(name);
+    if (!file || !/\bgzip\b/.test(String(request.headers['accept-encoding']))) {
+      return false;
+    }
+    const data = await file;
+    response.writeHead(200, {
+      'content-type': COMPRESSED[extname(name)],
+      'content-encoding': 'gzip',
+      'cache-control': 'public, max-age=31536000, immutable',
+      vary: 'accept-encoding',
+    });
+    response.end(data);
+    return true;
+  };
+};
+
 /** Private IPv4 addresses that are not container or virtual machine networks (best effort). */
 const lanAddresses = (): readonly string[] =>
   Object.values(networkInterfaces())
@@ -122,10 +173,11 @@ const lanAddresses = (): readonly string[] =>
 export const labServer = (folders: LabFolders): Plugin => ({
   name: 'stillscan:lab-server',
   configurePreviewServer(server) {
+    const sendFile = createFileSender(folders.assets);
     server.middlewares.use(async (request, response, next) => {
       try {
         await handle(request, response, folders);
-        if (!response.headersSent) {
+        if (!response.headersSent && !(await sendFile(request, response))) {
           next();
         }
       } catch (error) {
@@ -140,6 +192,7 @@ export const labServer = (folders: LabFolders): Plugin => ({
         console.log(
           [
             `    https://${address}:${port}/scanner.html  the complete scanner`,
+            `    https://${address}:${port}/speed.html    where the time goes, one tap`,
             `    https://${address}:${port}/scan.html     a bare page with every number`,
             `    https://${address}:${port}/              measure the phone`,
           ].join('\n'),

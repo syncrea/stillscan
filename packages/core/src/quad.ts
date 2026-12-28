@@ -126,6 +126,7 @@ export const validateQuad = (quad: Quad): Result<Quad, 'invalid-corners'> => {
   return fail('invalid-corners', detail);
 };
 
+/** Whether `validateQuad` accepts the corners. */
 export const isValidQuad = (quad: Quad): boolean => validateQuad(quad).success;
 
 /** Smallest upright rectangle around a quad. */

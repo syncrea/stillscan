@@ -1,0 +1,78 @@
+---
+/** The properties and methods of a type. */
+import type { ApiMember } from '../lib/api-parser';
+import type { FindLink } from '../lib/rich-text';
+import ApiSignature from './ApiSignature.astro';
+import ApiText from './ApiText.astro';
+
+interface Props {
+  readonly members: readonly ApiMember[];
+  readonly findLink: FindLink;
+  /** Name of the type, for the anchors. Left out where names can repeat. */
+  readonly owner?: string;
+}
+
+const { members, findLink, owner } = Astro.props;
+---
+
+<dl>
+  {
+    members.map(({ name, isOptional, isMethod, signature, doc }) => (
+      <div id={owner && `${owner}.${name}`}>
+        <dt>
+          <code>
+            <b>{name}</b>
+            {isOptional && '?'}
+            {!isMethod && ': '}
+            <ApiSignature signature={signature} findLink={findLink} />
+          </code>
+        </dt>
+        {(doc.text || doc.defaultValue) && (
+          <dd>
+            <ApiText text={doc.text} findLink={findLink} />
+            {doc.defaultValue && (
+              <p>
+                Default: <code>{doc.defaultValue.replaceAll('`', '')}</code>
+              </p>
+            )}
+          </dd>
+        )}
+      </div>
+    ))
+  }
+</dl>
+
+<style>
+  dl {
+    margin: 0;
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  dl > div {
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  dl > div:target {
+    background: var(--raised);
+  }
+
+  dt code {
+    /* `code` is written on several lines above, which must not show. */
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  dt b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  dd {
+    display: grid;
+    gap: 6px;
+    max-width: 720px;
+    margin: 4px 0 0;
+  }
+</style>

@@ -1,5 +1,6 @@
 import type { ModelDefinition } from '@syncrea/stillscan';
 
+/** Where the model is. */
 export interface DocalignerOptions {
   /**
    * Where your app hosts `lcnet100-256-fp16.onnx`, absolute or relative to
@@ -23,6 +24,7 @@ export const docaligner = ({
   format: 'onnx',
   // Bundlers recognise exactly this form and copy the file.
   url: String(url ?? new URL('./lcnet100-256-fp16.onnx', import.meta.url)),
+  byteSize: 2_449_237,
   licence: {
     spdx: 'Apache-2.0',
     notice:

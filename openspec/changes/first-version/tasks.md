@@ -58,9 +58,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 8. Public SDK (after 2 to 6)
 
-- [ ] 8.1 `createScanner`, photo import, corner correction, replaceable stages
-- [ ] 8.2 Sample apps with Vite, webpack and Angular that build and load model and WASM
-- [ ] 8.3 Benchmark: detection, alignment error, words read; sharpest against stacked
+- [x] 8.1 `createScanner`, photo import, corner correction, replaceable stages
+- [x] 8.2 Sample apps with Vite, webpack and Angular that build and load model and WASM
+- [x] 8.3 Benchmark: detection, alignment error, words read; sharpest against stacked
 
 ## 9. UI package (after 8.1; can start on a fake scanner)
 
@@ -72,7 +72,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 - [x] 10.1 Brand assets: mark, favicon, sharing image
 - [x] 10.2 Tokens, layout, landing page in light and dark
-- [ ] 10.3 Guide, components page with theme editor, API reference, try-it page
+- [x] 10.3 Guide, components page with theme editor, API reference, try-it page
 - [x] 10.4 `docs/architecture.md`
 
 ## 11. Finish
@@ -81,3 +81,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [ ] 11.2 Try the scanner on the Android phone with printed fictional documents
 - [ ] 11.3 Run the device lab and the same scan test on a borrowed iPhone
 - [ ] 11.4 Prepare release 0.1.0; publish only after the owner's go-ahead
+- [x] 11.5 Tell taking the picture from making the page: status `processing`, frozen picture, no live work in between
+- [x] 11.6 Two workers, and the measured noise decides between one frame and a stack; `/speed.html` in the device lab
+- [x] 11.8 Tell whether pages can be found yet, load the model early, try again after a failure
+- [ ] 11.7 Run `/speed.html` and `/scanner.html` on the Android phone, in good and in dim light; check the noise target and the limits against the numbers

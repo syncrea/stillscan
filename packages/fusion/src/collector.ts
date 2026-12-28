@@ -33,10 +33,10 @@ const MIN_RELATIVE_SHARPNESS = 0.85;
 const MIN_STACK_SHARPNESS = 0.85;
 
 /**
- * The same for noisy frames, where a stack has much more to win. Words read
- * from simulated pages in dim light and with a shaky hand, single frame
- * against stack: 11 to 82 % at a share of 0.61, 7 to 82 % at 0.84, but 21 to
- * 13 % at 0.40.
+ * The same for noisy frames, where a stack has much more to win. In dim light
+ * stacks came out at 0.8 to 0.9, and all of 12 simulated pages were easier to
+ * read than the sharpest frame (`docs/benchmark.md`). With a very shaky hand on
+ * top, one at 0.61 still was and one at 0.40 was not.
  */
 const MIN_NOISY_STACK_SHARPNESS = 0.55;
 
@@ -69,6 +69,26 @@ const ENOUGH_FRAMES = 25;
  */
 const FRAMES_TO_PICK_FROM = 8;
 
+/**
+ * The same once the person was asked to hold still: with the one that is
+ * looked at just then. The others only had a small gain, and people feel every
+ * tenth of a second.
+ */
+const FRAMES_AFTER_SHUTTER = 2;
+
+/**
+ * Milliseconds in which frames that were taken already may still be merged
+ * after the picture is taken. Nobody has to hold still for that, but the page
+ * comes later by as much.
+ */
+const MERGE_AFTER = 1500;
+
+/** Milliseconds a capture waits for its very first frame, whatever the limits say. Without one there is no picture. */
+const FIRST_FRAME_LIMIT = 2000;
+
+/** Latest readings of noise and time that count. The light and the load change. */
+const REMEMBERED = 5;
+
 /** Most frames at hand that are in the stack already. More would only cost memory. */
 const MAX_RESERVE = 4;
 /** Most frames in memory next to the running picture. */
@@ -83,11 +103,27 @@ export interface CaptureProblem {
 /** How far the picture is. */
 export interface CollectorState extends StackReading {
   /**
-   * 0 to 1 towards the picture asked for. At 1, `finish` returns at once.
-   * It never falls while frames are only added, but may when a much sharper
-   * frame makes the stack start again.
+   * 0 to 1 towards the picture asked for. At 1, more frames only help when
+   * they are much sharper. It never falls while frames are only added, but may
+   * when a much sharper frame makes the stack start again.
    */
   readonly progress: number;
+  /** Whether `finish` needs no more frames. True long before the progress is at its end. */
+  readonly isReady: boolean;
+  /** Whether single frames have more noise than asked for, so that several are needed. */
+  readonly isNoisy: boolean;
+}
+
+export interface FinishOptions {
+  /** Replaces both limits of the settings. With 0 it takes what is there. */
+  readonly timeLimit?: number;
+  /** Milliseconds that were waited already, which count against the limit. */
+  readonly waited?: number;
+  /**
+   * No more frames are needed: the person may move. What follows only works
+   * on frames at hand. Not called when the capture fails before that.
+   */
+  readonly onTaken?: () => void;
 }
 
 export interface CollectorOptions {
@@ -118,11 +154,10 @@ export interface Collector {
    * It fails with `capture-failed` only when there was no usable frame, and
    * with `aborted` after `discard` or when the signal says so.
    *
-   * @param timeLimit - Replaces the setting. With 0 it takes what is there.
    */
   readonly finish: (
     context: StageContext,
-    timeLimit?: number,
+    options?: FinishOptions,
   ) => Promise<Result<CaptureResult, 'capture-failed' | 'aborted'>>;
   /** Throws everything away, for example because the page left. */
   readonly discard: () => void;
@@ -145,6 +180,10 @@ const EMPTY_READING: StackReading = {
   sharpness: 1,
   isSettled: false,
 };
+
+/** The middle of a few numbers. */
+const medianOf = (values: readonly number[]): number | undefined =>
+  [...values].sort((a, b) => a - b)[values.length >> 1];
 
 const sharpestOf = <T extends Entry>(entries: readonly T[]): T | undefined =>
   entries.reduce<T | undefined>(
@@ -200,6 +239,14 @@ export const createCollector = ({
   let restarts = 0;
   let isBroken = false;
   let progress = 0;
+  /** Noise of the latest single frames, and how long looking at one and adding one took. */
+  let noises: readonly number[] = [];
+  let lookTimes: readonly number[] = [];
+  let mergeTimes: readonly number[] = [];
+  /** By `performance.now()`. From then on no merge starts that is not over by then. */
+  let mergeUntil = Infinity;
+  /** `finish` has all the frames it needs. */
+  let isTaken = false;
   let phase: 'collecting' | 'finishing' | 'over' = 'collecting';
   let intake: Promise<void> | undefined;
   let work: Promise<void> | undefined;
@@ -235,10 +282,45 @@ export const createCollector = ({
 
   const reference = (): StackedEntry | undefined => reserve[0];
 
+  /** Noise of one frame, as the score stage measured it, or as the stack tells afterwards. */
+  const singleNoise = (): number | undefined =>
+    medianOf(noises) ??
+    (reading.frameCount > 1
+      ? reading.noise * Math.sqrt(reading.frameCount)
+      : undefined);
+
+  /** One frame is good enough. Unknown when nobody measured it: then frames are merged. */
+  const isClean = (): boolean => {
+    const noise = medianOf(noises);
+    return noise !== undefined && noise <= settings.noiseTarget;
+  };
+
+  const isMerging = (): boolean => isStacking && !isClean();
+
+  /** Several frames are surely needed, which is worth a longer hold. */
+  const isNoisy = (): boolean =>
+    isMerging() && (singleNoise() ?? 0) > settings.noiseTarget;
+
+  /** Frames the picture needs. Noise falls with the square root of their number. */
+  const wantedFrames = (): number | undefined => {
+    const noise = singleNoise();
+    return (
+      noise &&
+      Math.min(
+        Math.max(
+          Math.ceil((noise / Math.max(settings.noiseTarget, 1e-6)) ** 2),
+          minStacked,
+        ),
+        ENOUGH_FRAMES,
+      )
+    );
+  };
+
   /** Why nothing more is needed, if so. */
   const doneBecause = (): StopReason | undefined => {
-    if (!isStacking) {
-      return seenCount >= FRAMES_TO_PICK_FROM && waiting.length > 0
+    if (!isMerging()) {
+      return (seenCount >= FRAMES_TO_PICK_FROM && waiting.length > 0) ||
+        (isClean() && reserve.length > 0 && seenCount >= FRAMES_TO_PICK_FROM)
         ? 'target-reached'
         : undefined;
     }
@@ -256,12 +338,68 @@ export const createCollector = ({
     return reading.frameCount >= ENOUGH_FRAMES ? 'no-gain' : undefined;
   };
 
+  /** Frames that a merge can still use: those that wait, and the one on its way. */
+  const countWaiting = (): number => waiting.length + (isAdding ? 1 : 0);
+
+  /** How many merges fit into a time. All of them as long as nobody knows how long one takes. */
+  const mergesWithin = (milliseconds: number): number =>
+    Math.floor(Math.max(milliseconds, 0) / (medianOf(mergeTimes) ?? 1));
+
+  /**
+   * Why a capture needs no more frames, if so. Frames at hand count, because
+   * they can be merged when nobody holds still any more.
+   */
+  const enoughBecause = (): StopReason | undefined => {
+    const done = doneBecause();
+    if (done) {
+      return done;
+    }
+    const looked = seenCount + (intake ? 1 : 0);
+    if (!isMerging()) {
+      return waiting.length + reserve.length > 0 &&
+        looked >= FRAMES_AFTER_SHUTTER
+        ? 'target-reached'
+        : undefined;
+    }
+    const { frameCount, isSettled, noise } = reading;
+    if (frameCount >= minStacked) {
+      if (!isSettled) {
+        return undefined;
+      }
+      if (noise <= settings.noiseTarget) {
+        return 'target-reached';
+      }
+    }
+    const wanted = wantedFrames();
+    const reachable =
+      frameCount + Math.min(countWaiting(), mergesWithin(MERGE_AFTER));
+    return wanted !== undefined && reachable >= wanted
+      ? wanted < ENOUGH_FRAMES
+        ? 'target-reached'
+        : 'no-gain'
+      : undefined;
+  };
+
+  /** Whether not even the smallest stack can be made of what comes in this time. */
+  const isOutOfReach = (milliseconds: number): boolean => {
+    const { frameCount } = reading;
+    const lookTime = medianOf(lookTimes);
+    if (!isMerging() || frameCount >= minStacked || lookTime === undefined) {
+      return false;
+    }
+    const frames = countWaiting() + Math.floor(milliseconds / lookTime);
+    return (
+      frameCount + Math.min(frames, mergesWithin(milliseconds + MERGE_AFTER)) <
+      minStacked
+    );
+  };
+
   const publish = (): void => {
     if (phase === 'over') {
       return;
     }
     const { frameCount, noise } = reading;
-    const reached = isStacking
+    const reached = isMerging()
       ? Math.min(
           frameCount / minStacked,
           seenCount / FRAMES_TO_PICK_FROM,
@@ -275,7 +413,12 @@ export const createCollector = ({
     progress = doneBecause()
       ? 1
       : Math.min(Math.max(reached, progress < 1 ? progress : 0), 0.99);
-    onState?.({ ...reading, progress });
+    onState?.({
+      ...reading,
+      progress,
+      isReady: enoughBecause() !== undefined,
+      isNoisy: isNoisy(),
+    });
     wake?.();
   };
 
@@ -313,7 +456,7 @@ export const createCollector = ({
 
   const enqueue = (entry: Entry): void => {
     // A finished picture can only be improved by a much sharper frame.
-    if (doneBecause() && isStacking && !isWorthRestarting(entry)) {
+    if (doneBecause() && isMerging() && !isWorthRestarting(entry)) {
       entry.frame.close();
       return;
     }
@@ -323,30 +466,62 @@ export const createCollector = ({
     startWork();
   };
 
+  /** A function, because the phase may change during any `await`. */
+  const isOver = (): boolean => phase === 'over';
+
+  /** Tells before the frame is copied whether it would stay. */
+  const isWorthKeeping = (sharpness: number): boolean => {
+    const atHand = [...waiting, ...reserve];
+    return (
+      atHand.length === 0 ||
+      (isMerging()
+        ? sharpness >= bestSharpness * MIN_RELATIVE_SHARPNESS
+        : // Only one of them becomes the picture.
+          atHand.every((entry) => sharpness > entry.sharpness))
+    );
+  };
+
   const examine = async (frame: Frame, quad?: Quad): Promise<void> => {
-    let entry: Omit<Entry, 'sharpness'>;
-    try {
-      const area = quad
-        ? pageArea(quad, frame)
-        : { x: 0, y: 0, width: frame.width, height: frame.height };
-      maxFrames = framesThatFit(settings.memoryLimit, area);
-      entry = {
-        frame: await cropFrame(frame, area),
-        ...(quad && { quad: quadInArea(quad, area) }),
-      };
-    } catch (error) {
-      report('crop', error);
+    const start = performance.now();
+    const area = quad
+      ? pageArea(quad, frame)
+      : { x: 0, y: 0, width: frame.width, height: frame.height };
+    maxFrames = framesThatFit(settings.memoryLimit, area);
+    // Judged where it is. Only a frame that is kept is worth a copy.
+    const score = await attempt('score', () =>
+      stages.score({ frame, ...(quad && { quad }) }, context),
+    );
+    if (isOver()) {
+      frame.close();
       return;
     }
-    const score = signal.aborted
-      ? undefined
-      : await attempt('score', () => stages.score(entry, context));
-    if (phase === 'over') {
-      entry.frame.close();
+    if (score?.noise !== undefined) {
+      noises = [...noises, score.noise].slice(-REMEMBERED);
+    }
+    const sharpness = score?.sharpness ?? 0;
+    let part: Frame | undefined;
+    if (isWorthKeeping(sharpness)) {
+      try {
+        part = await cropFrame(frame, area);
+      } catch (error) {
+        report('crop', error);
+      }
+    } else {
+      frame.close();
+    }
+    if (isOver()) {
+      part?.close();
       return;
     }
     seenCount++;
-    enqueue({ ...entry, sharpness: score?.sharpness ?? 0 });
+    lookTimes = [...lookTimes, performance.now() - start].slice(-REMEMBERED);
+    if (part) {
+      enqueue({
+        frame: part,
+        ...(quad && { quad: quadInArea(quad, area) }),
+        sharpness,
+      });
+    }
     // Also a frame that is dropped can be the last one to look at.
     publish();
   };
@@ -457,7 +632,9 @@ export const createCollector = ({
       // Page detection shares this thread. Let it, and new frames, go first.
       await breathe();
       const next =
-        phase === 'over' || isBroken || isTimeUp() ? undefined : takeNext();
+        phase === 'over' || isBroken || !isMerging() || !hasTimeToMerge()
+          ? undefined
+          : takeNext();
       if (!next) {
         return;
       }
@@ -467,18 +644,22 @@ export const createCollector = ({
         await restartFrom(next);
       } else {
         isAdding = true;
+        const start = performance.now();
         await addToStack(next);
+        mergeTimes = [...mergeTimes, performance.now() - start].slice(
+          -REMEMBERED,
+        );
         isAdding = false;
       }
       publish();
     }
   };
 
-  let deadline = Infinity;
-  const isTimeUp = (): boolean => performance.now() >= deadline;
+  const hasTimeToMerge = (): boolean =>
+    mergeUntil === Infinity || mergesWithin(mergeUntil - performance.now()) > 0;
 
   function startWork(): void {
-    if (!work && isStacking) {
+    if (!work && isMerging()) {
       const run = async (): Promise<void> => {
         try {
           await workThroughQueue();
@@ -523,6 +704,9 @@ export const createCollector = ({
   const readStack = async (
     best: Entry,
   ): Promise<Frame | { readonly reason: FallbackReason }> => {
+    if (!isMerging()) {
+      return { reason: 'low-noise' };
+    }
     if (isBroken || !stack) {
       return { reason: isBroken ? 'stacking-failed' : 'too-few-sharp' };
     }
@@ -569,7 +753,9 @@ export const createCollector = ({
   ): Promise<Result<CaptureResult, 'capture-failed' | 'aborted'>> => {
     // A waiting frame is hardly sharper than the reference, or it would have replaced it.
     const best = sharpestOf(
-      reading.frameCount >= minStacked ? reserve : [...reserve, ...waiting],
+      reading.frameCount >= minStacked && isMerging()
+        ? reserve
+        : [...reserve, ...waiting],
     );
     if (!best) {
       return fail('capture-failed', 'there was no usable frame');
@@ -597,6 +783,7 @@ export const createCollector = ({
       return succeed({ frame: outcome, origin, ...(quad && { quad }) });
     }
     closeAll(best.frame);
+    const noise = singleNoise();
     return succeed({
       frame: best.frame,
       ...(best.quad && { quad: best.quad }),
@@ -605,13 +792,51 @@ export const createCollector = ({
         frameCount: 1,
         stopReason,
         reason: outcome.reason,
+        ...(noise !== undefined && { noise }),
       },
     });
   };
 
+  /** Waits until the person need not hold still any more, and says why. */
+  const waitForFrames = async ({
+    timeLimit,
+    waited = 0,
+  }: FinishOptions): Promise<StopReason> => {
+    const start = performance.now() - waited;
+    for (;;) {
+      const enough = enoughBecause();
+      if (enough || signal.aborted) {
+        return enough ?? 'time-up';
+      }
+      const isEmpty = waiting.length + reserve.length === 0;
+      const limit =
+        timeLimit ?? (isNoisy() ? settings.noisyTimeLimit : settings.timeLimit);
+      const left =
+        start +
+        (isEmpty && timeLimit === undefined
+          ? Math.max(limit, FIRST_FRAME_LIMIT)
+          : limit) -
+        performance.now();
+      if (left <= 0) {
+        return 'time-up';
+      }
+      if (!isEmpty && isOutOfReach(left)) {
+        return 'out-of-reach';
+      }
+      // A timer may fire a little early, so each round sets its own.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        // Longer waits would overflow and fire at once.
+        timer = setTimeout(resolve, Math.min(Math.ceil(left), 2 ** 31 - 1));
+      });
+      clearTimeout(timer);
+    }
+  };
+
   const finish: Collector['finish'] = async (
     { signal: outer },
-    timeLimit = settings.timeLimit,
+    options = {},
   ) => {
     if (phase === 'finishing') {
       throw new Error('stillscan: a collector can only be finished once');
@@ -621,24 +846,17 @@ export const createCollector = ({
       return fail('aborted');
     }
     phase = 'finishing';
-    deadline = performance.now() + timeLimit;
     outer.addEventListener('abort', discard, { once: true });
     try {
-      while (!signal.aborted && !doneBecause() && !isTimeUp()) {
-        // A timer may fire a little early, so each round sets its own.
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        await new Promise<void>((resolve) => {
-          wake = resolve;
-          const left = Math.ceil(deadline - performance.now());
-          // Longer waits would overflow and fire at once.
-          timer = setTimeout(resolve, Math.min(left, 2 ** 31 - 1));
-        });
-        clearTimeout(timer);
+      const stopReason = await waitForFrames(options);
+      isTaken = true;
+      if (!signal.aborted) {
+        options.onTaken?.();
       }
-      const stopReason = doneBecause() ?? 'time-up';
-      // Let the running step end; the next ones do not start any more.
-      deadline = -Infinity;
       await intake;
+      // Frames that were taken in time still count, as far as they fit into a short while.
+      mergeUntil = performance.now() + MERGE_AFTER;
+      startWork();
       await work;
       if (signal.aborted) {
         return fail('aborted');
@@ -654,7 +872,7 @@ export const createCollector = ({
     offer: async (frame, quad) => {
       // With very large frames there is only room for one besides the reference.
       const hasRoom = countAtHand() < maxFrames;
-      if (phase === 'over' || intake || !hasRoom || isTimeUp()) {
+      if (phase === 'over' || isTaken || intake || !hasRoom) {
         frame.close();
         return;
       }

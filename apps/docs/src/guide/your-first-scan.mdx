@@ -26,7 +26,7 @@ Your app owns the scanner. Release it when you no longer need it:
 
 <Sample file="scan-component" region="dispose" />
 
-The [components page](/components/) has a scanner to try, and shows how to give it your colours and words.
+[Try it](/try/) runs this very combination on your own camera. The [components page](/components/) shows how to give it your colours and words.
 
 ## With the SDK alone
 
@@ -50,12 +50,13 @@ While the camera runs, the scanner tells its subscribers what it sees. Turn the 
 
 <Sample file="scan-sdk" region="subscribe" />
 
-| Code         | What is going on                         |
-| ------------ | ---------------------------------------- |
-| `no-page`    | No document in view                      |
-| `too-dark`   | Not enough light for a clean scan        |
-| `too-far`    | The page fills too little of the picture |
-| `hold-still` | Page found, waiting for a steady hand    |
+| Code          | What is going on                                |
+| ------------- | ----------------------------------------------- |
+| `no-page`     | No document in view                             |
+| `too-dark`    | Not enough light for a clean scan               |
+| `too-far`     | The page fills too little of the picture        |
+| `hold-still`  | Page found, waiting for a steady hand           |
+| `hold-longer` | Little light, so the picture takes a bit longer |
 
 These are the most common ones. [All hints](/guide/hints-and-errors/#hints) are listed with the errors.
 
@@ -71,8 +72,24 @@ By default, the scanner takes the picture by itself once the page is held still.
 
 <Sample file="scan-sdk" region="capture" />
 
+Making the page takes longer than taking the picture, up to a few seconds on a phone. Tell people when they can lower the phone. `status` in the snapshot says how far it is:
+
+<Sample file="scan-sdk" region="status" />
+
+| `status`     | What is going on                                                                 |
+| ------------ | -------------------------------------------------------------------------------- |
+| `idle`       | The camera is off                                                                |
+| `starting`   | The browser asks for the camera                                                  |
+| `running`    | The scanner looks for a page                                                     |
+| `capturing`  | The picture is being taken. Hold still                                           |
+| `processing` | The picture is taken and the page is being made of it. The phone may move freely |
+
+During `processing` there is no outline and no hint. The camera has to stay on: `stop()` calls the capture off.
+
 The file is already straightened and enhanced. [Looks and export](/guide/looks-and-export/) shows how to change that.
 
 ### Clean up
 
 <Sample file="scan-sdk" region="dispose" />
+
+The [API reference](/api/) lists everything the SDK has.

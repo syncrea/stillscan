@@ -19,7 +19,7 @@ if (captured.success && captured.value.source.type === 'camera') {
 // #region settings
 const quickScanner = createScanner({
   model: docaligner(),
-  capture: { timeLimit: 1000 },
+  capture: { noisyTimeLimit: 500 },
 });
 
 const singleFrameScanner = createScanner({

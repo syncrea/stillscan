@@ -131,6 +131,10 @@ const createScene = (
       send({ type: 'start-requested' });
       send({ type: 'started' });
     },
+    takePicture: (): void => {
+      const captures = effects.filter(({ type }) => type === 'capture');
+      send({ type: 'picture-taken', captureId: captures.length });
+    },
     endCapture: (error?: 'capture-failed'): void => {
       const captures = effects.filter(({ type }) => type === 'capture');
       send({ type: 'capture-ended', captureId: captures.length, error });
@@ -237,7 +241,7 @@ describe('automatic capture', () => {
     // Rises evenly, then starts over with the capture.
     const rising = progress.slice(0, -1);
     expect(rising).toEqual([...rising].sort((a, b) => a - b));
-    expect(rising[rising.length - 1]).toBeGreaterThan(0.7);
+    expect(rising[rising.length - 1]).toBeGreaterThan(0.5);
     expect(progress[progress.length - 1]).toBe(0);
   });
 
@@ -250,11 +254,11 @@ describe('automatic capture', () => {
 
   it('survives a missed detection, but not a long pause', () => {
     const scene = createRunningScene();
-    scene.hold({ quad: pageAt() }, 4);
+    scene.hold({ quad: pageAt() }, 2);
     const { progress } = scene.scanner().autoCapture;
     scene.see({});
     expect(scene.scanner().autoCapture.progress).toBe(progress);
-    scene.see({ quad: pageAt() }, 1500);
+    scene.see({ quad: pageAt() }, 2500);
     expect(scene.captures()).toEqual([]);
     expect(scene.scanner().autoCapture.progress).toBe(0);
   });
@@ -267,11 +271,47 @@ describe('automatic capture', () => {
     expect(irregular.captures()).toHaveLength(1);
 
     const slow = createRunningScene();
-    slow.see({ quad: pageAt() }, 900);
-    slow.see({ quad: pageAt() }, 900);
+    // As slow as the first phone was while it collected frames.
+    slow.see({ quad: pageAt() }, 1400);
     expect(slow.captures()).toEqual([]);
-    slow.see({ quad: pageAt() }, 900);
+    slow.see({ quad: pageAt() }, 1400);
     expect(slow.captures()).toHaveLength(1);
+  });
+
+  it.each([
+    [150, 600],
+    [300, 900],
+  ])(
+    'with %i ms per detection, a page that comes to rest waits at most %i ms',
+    (interval, limit) => {
+      const scene = createRunningScene();
+      let still = 0;
+      // The phone stops right after a detection, which is the worst moment.
+      scene.hold((i) => ({ quad: pageAt(0.5 + i * 0.05) }), 6);
+      while (scene.captures().length === 0) {
+        scene.see({ quad: jitter(pageAt(), 0.002, still) }, interval);
+        still++;
+      }
+      // The last detection has to end, too.
+      expect((still + 1) * interval).toBeLessThanOrEqual(limit);
+      expect(scene.captures()).toMatchObject([
+        { stillSince: 1000 + 6 * INTERVAL + interval },
+      ]);
+    },
+  );
+
+  it('says to hold longer while a capture needs several frames', () => {
+    const scene = createRunningScene();
+    scene.send({ type: 'noise-measured', isNoisy: true });
+    scene.see({ quad: pageAt() });
+    expect(scene.scanner().hint).toBe('hold-still');
+    scene.hold({ quad: pageAt() }, 3);
+    expect(scene.scanner()).toMatchObject({
+      status: 'capturing',
+      hint: 'hold-longer',
+    });
+    scene.takePicture();
+    expect(scene.scanner().hint).toBeUndefined();
   });
 
   it('ignores observations that arrive out of order', () => {
@@ -432,6 +472,104 @@ describe('manual capture', () => {
     const scene = createScene();
     expect(scene.send({ type: 'capture-requested' })).toEqual([]);
     expect(scene.scanner().status).toBe('idle');
+  });
+});
+
+describe('making the page after the picture was taken', () => {
+  const outline = { quad: pageAt(), pictureSize: PICTURE };
+
+  /** The first page is taken, and its page is being made. */
+  const createTakenScene = (): ReturnType<typeof createScene> => {
+    const scene = createRunningScene();
+    scene.send({ type: 'outline-changed', outline });
+    scene.hold({ quad: pageAt(), signature: FIRST_PAGE }, 6);
+    scene.takePicture();
+    return scene;
+  };
+
+  /** A minute later the page is ready, and the live picture is looked at again. */
+  const finish = (scene: ReturnType<typeof createScene>): void => {
+    scene.endCapture();
+    scene.send({ type: 'resumed', time: 1000 + 6 * INTERVAL + 60_000 });
+  };
+
+  it('tells it apart from holding still, without outline and hint', () => {
+    const scene = createRunningScene();
+    scene.send({ type: 'outline-changed', outline });
+    scene.hold({ quad: pageAt() }, 6);
+    expect(scene.scanner()).toMatchObject({ status: 'capturing', outline });
+    expect(scene.scanner().hint).toBeDefined();
+    scene.takePicture();
+    expect(scene.scanner()).toMatchObject({
+      status: 'processing',
+      autoCapture: { progress: 0, isWaitingForChange: true },
+    });
+    expect(scene.scanner().outline).toBeUndefined();
+    expect(scene.scanner().hint).toBeUndefined();
+    scene.endCapture();
+    expect(scene.scanner().status).toBe('running');
+  });
+
+  it('takes nothing in and starts nothing until the page is ready', () => {
+    const scene = createTakenScene();
+    const before = scene.scanner();
+    scene.hold({ quad: pageAt(0.4), signature: SECOND_PAGE }, 10);
+    scene.send({ type: 'outline-changed', outline });
+    scene.send({ type: 'capture-requested' });
+    expect(scene.scanner()).toBe(before);
+    expect(scene.captures()).toHaveLength(1);
+  });
+
+  it('ignores a picture of an earlier capture, and one that nobody asked for', () => {
+    const scene = createRunningScene();
+    scene.send({ type: 'picture-taken', captureId: 0 });
+    expect(scene.scanner().status).toBe('running');
+    scene.send({ type: 'capture-requested' });
+    scene.start();
+    scene.send({ type: 'capture-requested' });
+    scene.send({ type: 'picture-taken', captureId: 1 });
+    expect(scene.scanner().status).toBe('capturing');
+    scene.send({ type: 'picture-taken', captureId: 2 });
+    expect(scene.scanner().status).toBe('processing');
+    scene.send({ type: 'capture-ended', captureId: 1 });
+    expect(scene.scanner().status).toBe('processing');
+  });
+
+  it('does not take the time without observations for the page being away', () => {
+    const scene = createTakenScene();
+    finish(scene);
+    scene.see({}, 60_000);
+    scene.see({});
+    scene.hold({ quad: pageAt(), signature: FIRST_PAGE }, 10);
+    expect(scene.captures()).toHaveLength(1);
+    expect(scene.scanner().autoCapture.isWaitingForChange).toBe(true);
+  });
+
+  it('captures a page that was swapped meanwhile', () => {
+    const scene = createTakenScene();
+    finish(scene);
+    scene.see({ quad: pageAt(), signature: SECOND_PAGE }, 60_000);
+    scene.hold({ quad: pageAt(), signature: SECOND_PAGE }, 7);
+    expect(scene.captures()).toHaveLength(2);
+  });
+
+  it('goes back to the live picture with the error when the page cannot be made', () => {
+    const scene = createTakenScene();
+    scene.endCapture('capture-failed');
+    expect(scene.scanner()).toMatchObject({
+      status: 'running',
+      lastError: 'capture-failed',
+    });
+  });
+
+  it('ends with the camera', () => {
+    const scene = createTakenScene();
+    scene.send({ type: 'stopped', error: 'camera-ended' });
+    scene.endCapture();
+    expect(scene.scanner()).toMatchObject({
+      status: 'idle',
+      lastError: 'camera-ended',
+    });
   });
 });
 

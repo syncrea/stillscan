@@ -28,7 +28,26 @@ export interface CollectionProgress {
   readonly collectionId: number;
   /** 0 to 1. */
   readonly progress: number;
+  /** Nobody has to hold still for more frames. */
+  readonly isReady: boolean;
+  /** One frame has too much noise. */
+  readonly isNoisy: boolean;
 }
+
+/** What the worker tells the page while the model loads. */
+export interface LoadingProgress {
+  /** 0 to 1. Left out when the size of the files is not known. */
+  readonly progress?: number;
+}
+
+/** Like the detect stage, but any error code may come back. */
+type FindPage = (
+  input: DetectInput,
+  context: StageContext,
+) => Answer<Detection>;
+
+/** What the worker tells the page once a capture needs no more frames. */
+export type CollectionTaken = Pick<CollectionProgress, 'collectionId'>;
 
 export interface WorkerProblem {
   readonly step: string;
@@ -38,7 +57,12 @@ export interface WorkerProblem {
 export interface PageOperationsOptions {
   readonly stages: Partial<Stages>;
   readonly onProgress: (progress: CollectionProgress) => void;
+  /** The collection has all its frames; the page is made without the camera. */
+  readonly onTaken: (taken: CollectionTaken) => void;
   readonly onProblem: (problem: WorkerProblem) => void;
+  readonly onLoading: (loading: LoadingProgress) => void;
+  /** Finds the page in a small picture, in its pixels. The frame is borrowed. */
+  readonly findPage: FindPage;
 }
 
 /** A stack of a replaced fuse stage, and the frames it may ask for again. */
@@ -60,7 +84,10 @@ const describe = (error: unknown): string =>
 export const createPageOperations = ({
   stages,
   onProgress,
+  onTaken,
   onProblem,
+  onLoading,
+  findPage,
   // The handlers' types are what the worker's side is typed with.
   // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 }: PageOperationsOptions) => {
@@ -105,10 +132,21 @@ export const createPageOperations = ({
       onProgress(input);
       return succeed(undefined);
     },
+    taken: async (input: CollectionTaken): Answer<undefined> => {
+      onTaken(input);
+      return succeed(undefined);
+    },
     problem: async (input: WorkerProblem): Answer<undefined> => {
       onProblem(input);
       return succeed(undefined);
     },
+    loading: async (input: LoadingProgress): Answer<undefined> => {
+      onLoading(input);
+      return succeed(undefined);
+    },
+    /** The maker has no model. It asks the finder, and the page passes it on. */
+    findPage: (input: DetectInput, context: StageContext): Answer<Detection> =>
+      findPage(input, context),
     detect: (input: DetectInput, context: StageContext): Answer<Detection> => {
       const { detect } = stages;
       return run(

@@ -5,6 +5,7 @@ import {
   type StartFailureCode,
 } from '@stillscan/camera';
 import {
+  DEFAULT_CAPTURE_SETTINGS,
   DEFAULT_ENHANCEMENT_PRESET,
   fail,
   succeed,
@@ -30,16 +31,23 @@ import {
 } from '@stillscan/session';
 import { createLens, type Lens } from './lens';
 import { createLive } from './live';
-import type { ScannerDiagnostic, ScannerOptions } from './options';
+import type {
+  CaptureLight,
+  CaptureStep,
+  ScannerDiagnostic,
+  ScannerOptions,
+} from './options';
 import { createOutline } from './outline';
 import { createPictureCodec, openPicture } from './picture-file';
 import type {
   CaptureOptions,
+  PageFinding,
   RunningCamera,
   Scanner,
   ScannerSnapshot,
 } from './scanner';
 import { createWorkerLink } from './worker-link';
+import { clock } from './worker/clock';
 import type { FinishedPicture } from './worker/operations';
 
 /** What has to be remembered about a page to make its image again. */
@@ -50,15 +58,52 @@ interface PageRecord {
 
 /** A capture that is going on. */
 interface RunningCapture {
+  readonly captureId: number;
   readonly controller: AbortController;
   readonly promise: Promise<Result<PageInfo>>;
   /** The collected frames it finishes. */
   collectionId?: number;
+  /** When it began, by `clock`. */
+  readonly shutter: number;
+  /** When the person had to hold still no longer, by `clock`. */
+  takenAt?: number;
+  /** The page waiting for a retake when it began. */
+  readonly retakePageId?: string;
   replacePageId?: string;
 }
 
 /** Milliseconds after the start when the light is looked for again. Chrome on Android learns of it late. */
 const LATE_TORCH = [500, 2000] as const;
+
+/** Frames before the shutter whose light counts. */
+const LIGHT_FRAMES = 5;
+
+/** The middle brightness and noise of some frames. */
+const middleOf = (
+  scores: readonly CaptureStep[],
+): Pick<CaptureLight, 'noise' | 'brightness'> => {
+  const middle = (name: 'noise' | 'brightness'): number | undefined => {
+    const values = scores
+      .map((score) => score[name])
+      .filter((value) => value !== undefined)
+      .sort((a, b) => a - b);
+    return values[values.length >> 1];
+  };
+  const [noise, brightness] = [middle('noise'), middle('brightness')];
+  return {
+    ...(noise !== undefined && { noise }),
+    ...(brightness !== undefined && { brightness }),
+  };
+};
+
+const READY: PageFinding = { status: 'ready' };
+const NOT_LOADED: PageFinding = { status: 'not-loaded' };
+
+/** Milliseconds until the time limit is looked at again. It moves when the noise becomes known. */
+const NEXT_LOOK = 30;
+
+/** Detections that are remembered for the timeline of a capture. */
+const MAX_DETECTIONS = 500;
 
 /** Why something was aborted, as the signal's reason. */
 const abortCode = ({ reason }: AbortSignal): ErrorCode =>
@@ -66,7 +111,7 @@ const abortCode = ({ reason }: AbortSignal): ErrorCode =>
 
 /**
  * Makes a scanner. Nothing is loaded and nobody is asked for the camera
- * before `start` or `importImage`.
+ * before `preload`, `start` or `importImage`.
  *
  * @example
  * ```ts
@@ -93,6 +138,7 @@ export const createScanner = ({
   /** What subscribers see besides the session. */
   let extras: Omit<ScannerSnapshot, keyof ScannerState | 'lastFailure'> = {
     pictureProgress: 0,
+    pageFinding: stages.detect ? READY : NOT_LOADED,
     isPaused: false,
     isImporting: false,
   };
@@ -105,11 +151,17 @@ export const createScanner = ({
   let cameraVideo: HTMLVideoElement | undefined;
   /** Tells the newest start from earlier ones that are still on their way. */
   let startCount = 0;
+  /** The same for loading the model. */
+  let loadCount = 0;
   let lens: Lens = createLens();
   let running: RunningCapture | undefined;
   let nextReplacePageId: string | undefined;
-  /** The next observation is the first one after a pause. */
+  /** The next observation is the first one after a pause, or after a page was made. */
   let isAfterPause = false;
+  /** What to add to an observation's time to get the time by `clock`. */
+  let clockOffset = 0;
+  /** The latest detections, for the timeline. */
+  let detections: readonly CaptureStep[] = [];
   /** The page of the last capture, as long as the camera may still show it. */
   let lastCapturedId: string | undefined;
 
@@ -186,26 +238,44 @@ export const createScanner = ({
     ...(workerUrl !== undefined && { workerUrl }),
     capture: captureSettings,
     stages,
-    onProgress: ({ collectionId, progress }) =>
-      live.takeProgress(collectionId, progress),
+    onProgress: (progress) => live.takeProgress(progress),
+    onTaken: ({ collectionId }) => {
+      // A capture from before a stop or a restart is no longer running.
+      if (running?.collectionId === collectionId) {
+        markTaken(running);
+      }
+    },
     onProblem: ({ step, detail }) => reportProblem(step, undefined, detail),
-    onModelLoaded: (milliseconds) =>
-      tell({ type: 'model-loaded', milliseconds }),
-    onBroken: (detail) => {
-      reportProblem('worker', 'worker-failed', detail);
+    onLoading: ({ progress }) => {
+      if (extras.pageFinding.status === 'loading') {
+        setExtras({
+          pageFinding: {
+            status: 'loading',
+            ...(progress !== undefined && { progress }),
+          },
+        });
+      }
+    },
+    onModelLoaded: (timings) => tell({ type: 'model-loaded', ...timings }),
+    onBroken: (role, detail) => {
+      reportProblem(`worker (${role})`, 'worker-failed', detail);
       if (isDisposed) {
         return;
       }
-      live.setDetecting(false);
-      // The frames that were collected went down with the worker.
-      if (!running) {
+      if (role === 'finder') {
+        live.setDetecting(false);
+        // What it said last is not known any more.
+        dispatch({ type: 'paused' });
+        setExtras({ pageFinding: stages.detect ? READY : NOT_LOADED });
+      } else if (!running) {
+        // The frames that were collected went down with the worker.
         live.reset();
       }
       dispatchFailure({
         code: 'worker-failed',
         ...(detail !== undefined && { detail }),
       });
-      if (camera?.isRunning) {
+      if (role === 'finder' && camera?.isRunning) {
         void prepareDetection();
       }
     },
@@ -221,10 +291,15 @@ export const createScanner = ({
     link,
     settings,
     session: () => session,
-    onDetection: (observation, { milliseconds }, roundTrip) => {
+    onDetection: (observation, { start, milliseconds }, roundTrip) => {
       if (extras.isPaused) {
         return;
       }
+      clockOffset = clock() - roundTrip - observation.time;
+      detections = [
+        ...detections.slice(1 - MAX_DETECTIONS),
+        { step: 'detect', worker: 'finder', start, duration: milliseconds },
+      ];
       if (isAfterPause) {
         isAfterPause = false;
         dispatch({ type: 'resumed', time: observation.time });
@@ -255,7 +330,50 @@ export const createScanner = ({
       }
     },
     onProgress: (pictureProgress) => setExtras({ pictureProgress }),
+    onNoise: (isNoisy) => {
+      if (session.isNoisy !== isNoisy) {
+        dispatch({ type: 'noise-measured', isNoisy });
+      }
+    },
   });
+
+  /** The person need not hold still any more. The worker and the page's own clock may both say so. */
+  function markTaken(capture: RunningCapture): void {
+    if (running !== capture || capture.takenAt !== undefined) {
+      return;
+    }
+    capture.takenAt = clock();
+    live.endFrames();
+    isAfterPause = true;
+    dispatch({ type: 'picture-taken', captureId: capture.captureId });
+    outline.clear();
+  }
+
+  /**
+   * Keeps to the time limit, whatever the worker is busy with: a frame that is
+   * on its way to it was taken already. Only without any frame there is
+   * nothing to do but wait.
+   */
+  function watchHold(capture: RunningCapture): void {
+    if (running !== capture || capture.takenAt !== undefined) {
+      return;
+    }
+    const { hasFrames, isReady, isNoisy } = live.collected();
+    const { timeLimit, noisyTimeLimit } = {
+      ...DEFAULT_CAPTURE_SETTINGS,
+      ...captureSettings,
+    };
+    const left =
+      capture.shutter + (isNoisy ? noisyTimeLimit : timeLimit) - clock();
+    if (hasFrames && (isReady || left <= 0)) {
+      markTaken(capture);
+    } else {
+      setTimeout(
+        () => watchHold(capture),
+        left > 0 ? Math.min(left, NEXT_LOOK) : NEXT_LOOK,
+      );
+    }
+  }
 
   /** Moves the session on, does what follows from it, and tells the subscribers. */
   function dispatch(event: SessionEvent): void {
@@ -286,9 +404,14 @@ export const createScanner = ({
     const controller = new AbortController();
     const replacePageId = nextReplacePageId ?? extras.retakePageId;
     const capture: RunningCapture = {
+      captureId: effect.captureId,
       controller,
+      shutter: clock(),
       // Starts in a later task, when `running` is set and the subscribers know.
       promise: Promise.resolve().then(() => takePicture(effect, capture)),
+      ...(extras.retakePageId !== undefined && {
+        retakePageId: extras.retakePageId,
+      }),
       ...(replacePageId !== undefined && { replacePageId }),
     };
     nextReplacePageId = undefined;
@@ -298,15 +421,55 @@ export const createScanner = ({
     capture.collectionId = live.beginCapture(effect.quad);
   }
 
-  const prepareDetection = async (): Promise<void> => {
+  /** Loads the model unless it is there, and tells subscribers how that goes. */
+  const loadFinding = async (): Promise<Result<undefined>> => {
+    loadCount++;
+    const thisLoad = loadCount;
+    if (extras.pageFinding.status !== 'ready') {
+      setExtras({
+        pageFinding:
+          extras.pageFinding.status === 'loading'
+            ? extras.pageFinding
+            : { status: 'loading' },
+      });
+    }
     const loaded = await link.loadDetector();
     if (loaded.success) {
       live.setDetecting(true);
+      setExtras({ pageFinding: READY });
     } else if (loaded.error.code !== 'aborted') {
       const { code, detail } = loaded.error;
       reportProblem('model', code, detail);
+      // A newer attempt may be under way, after the worker broke in this one.
+      if (thisLoad === loadCount) {
+        setExtras({ pageFinding: { status: 'failed', error: loaded.error } });
+      }
+    }
+    return loaded;
+  };
+
+  const prepareDetection = async (): Promise<void> => {
+    const loaded = await loadFinding();
+    if (!loaded.success && loaded.error.code !== 'aborted') {
       dispatchFailure(loaded.error);
     }
+  };
+
+  const prepareMaker = (): void =>
+    void link
+      .prepareMaker(enhancementSteps(defaultEnhancement))
+      // Nothing is lost but the head start.
+      .catch((error: unknown) =>
+        reportProblem('prepare', undefined, String(error)),
+      );
+
+  const preload: Scanner['preload'] = async () => {
+    if (isDisposed) {
+      return fail('aborted', 'the scanner was disposed');
+    }
+    link.forgetFailures();
+    prepareMaker();
+    return loadFinding();
   };
 
   /** Puts a finished picture into the store and the page list. */
@@ -377,11 +540,13 @@ export const createScanner = ({
       captureId,
       quad,
       trigger,
+      stillSince,
     }: Extract<SessionEffect, { readonly type: 'capture' }>,
     capture: RunningCapture,
   ): Promise<Result<PageInfo>> => {
     const { signal } = capture.controller;
-    const start = performance.now();
+    const { shutter } = capture;
+    const exposure = camera?.exposure();
     const size = camera?.size;
     const focalLength = size && lens.focalLength(size);
     const optional = focalLength !== undefined && { focalLength };
@@ -391,10 +556,13 @@ export const createScanner = ({
       if (signal.aborted || collectionId === undefined) {
         return fail('aborted');
       }
+      watchHold(capture);
       const taken = await link.call(
         'capture',
         {
           collectionId,
+          shutter,
+          isTaken: capture.takenAt !== undefined,
           steps: enhancementSteps(defaultEnhancement),
           ...(quad && { quad }),
           ...optional,
@@ -404,7 +572,8 @@ export const createScanner = ({
       if (!taken.success) {
         return taken;
       }
-      const { origin, framesSeen, collectTime, ...picture } = taken.value;
+      const { origin, framesSeen, collectTime, timeline, ...picture } =
+        taken.value;
       const added = addPage(
         picture,
         { type: 'camera', capture: origin },
@@ -413,16 +582,33 @@ export const createScanner = ({
       );
       if (added.success) {
         lastCapturedId = added.value.id;
-        setExtras({ retakePageId: undefined });
+        // One that was asked for meanwhile is for the next capture.
+        if (extras.retakePageId === capture.retakePageId) {
+          setExtras({ retakePageId: undefined });
+        }
       }
+      const first = timeline[0]?.start ?? shutter;
+      const scores = timeline.filter(({ step }) => step === 'score');
       tell({
         type: 'capture',
         trigger,
         origin,
         framesSeen,
-        total: performance.now() - start,
+        light: { ...middleOf(scores.slice(-LIGHT_FRAMES)), ...exposure },
+        ...(stillSince !== undefined && {
+          held: shutter - (stillSince + clockOffset),
+        }),
+        taken: (capture.takenAt ?? clock()) - shutter,
+        total: clock() - shutter,
         steps: { collect: collectTime, ...picture.timings },
+        timeline: [
+          ...detections.filter((step) => step.start + step.duration >= first),
+          ...timeline,
+        ]
+          .map((step) => ({ ...step, start: step.start - shutter }))
+          .sort((a, b) => a.start - b.start),
       });
+      detections = [];
       return added;
     };
 
@@ -524,6 +710,7 @@ export const createScanner = ({
     dispatch({ type: 'start-requested' });
     // Side by side, so that the live picture does not wait for the model.
     void prepareDetection();
+    prepareMaker();
     const started: Result<CameraInfo, StartFailureCode> =
       await cameraFor(video).start(deviceId);
     if (thisStart !== startCount || isDisposed) {
@@ -577,7 +764,7 @@ export const createScanner = ({
     if (!known.success) {
       return known;
     }
-    if (session.scanner.status === 'capturing' && running) {
+    if (running && session.scanner.status !== 'running') {
       // The automatic capture was a moment faster. It is the one that was wanted.
       if (replacePageId !== undefined) {
         running.replacePageId = replacePageId;
@@ -604,7 +791,7 @@ export const createScanner = ({
     importCount++;
     setExtras({ isImporting: true });
     const result = await guard('image-unreadable', async () => {
-      const loading = link.loadDetector();
+      const loading = loadFinding();
       const opened = await openPicture(file);
       if (!opened.success) {
         return opened;
@@ -612,8 +799,6 @@ export const createScanner = ({
       const loaded = await loading;
       if (!loaded.success) {
         // The photo is still good for a page, only without its corners.
-        const { code, detail } = loaded.error;
-        reportProblem('model', code, detail);
         dispatchFailure(loaded.error);
       }
       const made = await link.call('importPicture', {
@@ -799,6 +984,7 @@ export const createScanner = ({
       listeners.add(own);
       return () => void listeners.delete(own);
     },
+    preload,
     start,
     stop,
     listCameras: async () => {

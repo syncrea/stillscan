@@ -12,6 +12,7 @@ import type {
   RenderTarget,
   TextureFormat,
 } from '@stillscan/graphics';
+import { leaveTexture, pickUpTexture } from './handover';
 
 /** What every image step can fail with, whatever it does. */
 export type GpuCode =
@@ -43,7 +44,10 @@ export interface GpuWork {
   readonly graphics: Graphics;
   /** The finest format this GPU can draw to and filter. */
   readonly workFormat: TextureFormat;
+  /** The frame as a texture, sent to the GPU unless it is still there. */
   readonly upload: (frame: Frame) => GpuTexture;
+  /** Keeps a texture on the GPU for whoever uploads this frame next. */
+  readonly leave: (frame: Frame, texture: GpuTexture) => void;
   readonly target: (
     size: { readonly width: number; readonly height: number },
     format: TextureFormat,
@@ -78,7 +82,12 @@ export const runOnGpu = async <TValue>(
       workFormat: graphics.capabilities.renderable.rgba16f
         ? 'rgba16f'
         : 'rgba8',
-      upload: (frame) => keep(need(graphics.upload(frame))),
+      upload: (frame) =>
+        keep(pickUpTexture(graphics, frame) ?? need(graphics.upload(frame))),
+      leave: (frame, texture) => {
+        made.delete(texture);
+        leaveTexture(graphics, frame, texture);
+      },
       target: ({ width, height }, format) =>
         keep(need(graphics.createTarget({ width, height, format }))),
       free: (texture) => {

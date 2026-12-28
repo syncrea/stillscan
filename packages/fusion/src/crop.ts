@@ -17,17 +17,22 @@ import { boundsInside } from './sharpness';
 /** Room around the page for the hand's movement between frames, as a share of the page's longer side. */
 const MARGIN = 0.05;
 
-/** The part of a picture that is kept: the page and some room around it. */
+/**
+ * The part of a picture that is kept: the page and some room around it. Its
+ * corner and its size are even where the picture allows it, because a camera
+ * has one colour for 2 x 2 pixels.
+ */
 export const pageArea = (quad: Quad, size: Size): Rect => {
   const { x, y, width, height } = boundsInside(quad, size);
   const margin = Math.ceil(Math.max(width, height) * MARGIN);
-  const left = Math.max(x - margin, 0);
-  const top = Math.max(y - margin, 0);
+  const left = Math.max(x - margin, 0) & ~1;
+  const top = Math.max(y - margin, 0) & ~1;
+  const evenUp = (value: number): number => value + (value & 1);
   return {
     x: left,
     y: top,
-    width: Math.min(x + width + margin, size.width) - left,
-    height: Math.min(y + height + margin, size.height) - top,
+    width: Math.min(evenUp(x + width + margin), size.width) - left,
+    height: Math.min(evenUp(y + height + margin), size.height) - top,
   };
 };
 

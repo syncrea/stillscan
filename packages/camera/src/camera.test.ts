@@ -256,3 +256,14 @@ describe('torch', () => {
     });
   });
 });
+
+describe('exposure', () => {
+  it('is what the browser tells about the running camera, in milliseconds', async () => {
+    const { camera, fake } = setUp();
+    expect(camera.exposure()).toEqual({});
+    await camera.start();
+    expect(camera.exposure()).toEqual({});
+    fake.streams[0].track.settings = { iso: 800, exposureTime: 333 };
+    expect(camera.exposure()).toEqual({ iso: 800, exposureTime: 33.3 });
+  });
+});

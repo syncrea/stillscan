@@ -16,8 +16,9 @@ export type PaperFormat = 'a-series' | 'letter';
 /** Where the focal length behind a ratio came from, best first. */
 export type FocalLengthSource = 'known' | 'estimated' | 'assumed';
 
-/** The proportions of a page. `aspectRatio` is width divided by height as the page lies in the image. */
+/** The proportions of a page. */
 export interface PageProportions {
+  /** Width divided by height, as the page lies in the image. */
   readonly aspectRatio: number;
   /** The paper format the ratio was snapped to, or `custom`. */
   readonly format: PaperFormat | 'custom';

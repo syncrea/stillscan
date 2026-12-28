@@ -12,6 +12,15 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
 const port = Number(process.env.PORT ?? 4331);
 
+/**
+ * Not part of the site: the built packages as an app would host them, for
+ * `csp.spec.ts`. A `policy` in the address comes back as the header.
+ */
+const PACKAGES = '/__packages/';
+const packagesRoot = resolve(
+  fileURLToPath(new URL('../../../packages', import.meta.url)),
+);
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -22,9 +31,11 @@ const TYPES = {
   '.woff': 'font/woff',
   '.json': 'application/json',
   '.txt': 'text/plain; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.wasm': 'application/wasm',
 };
 
-const resolveFile = async (pathname) => {
+const resolveFile = async (root, pathname) => {
   const safe = normalize(decodeURIComponent(pathname)).replace(
     /^(\.\.[/\\])+/,
     '',
@@ -50,11 +61,28 @@ const resolveFile = async (pathname) => {
 };
 
 createServer(async (request, response) => {
-  const { pathname } = new URL(request.url ?? '/', 'http://localhost');
-  const file = await resolveFile(pathname);
+  const { pathname, searchParams } = new URL(
+    request.url ?? '/',
+    'http://localhost',
+  );
+  const policy = searchParams.get('policy');
+  if (pathname === `${PACKAGES}blank.html`) {
+    response.writeHead(200, {
+      'content-type': TYPES['.html'],
+      ...(policy && { 'content-security-policy': policy }),
+    });
+    response.end(
+      '<!doctype html><html lang="en"><title>Policy test</title></html>',
+    );
+    return;
+  }
+  const file = pathname.startsWith(PACKAGES)
+    ? await resolveFile(packagesRoot, pathname.slice(PACKAGES.length))
+    : await resolveFile(root, pathname);
   const target = file ?? join(root, '404.html');
   response.writeHead(file ? 200 : 404, {
     'content-type': TYPES[extname(target)] ?? 'application/octet-stream',
+    ...(policy && { 'content-security-policy': policy }),
   });
   createReadStream(target).pipe(response);
 }).listen(port, '127.0.0.1', () => {

@@ -149,6 +149,35 @@ describe('enhance', () => {
   }, 60_000);
   afterAll(() => graphics.dispose());
 
+  it('gives the same picture from the texture that was left on the GPU', async () => {
+    const { frame, quad } = photograph({
+      document: testPage,
+      paint: paintTestPage,
+      imageSize: { width: 540, height: 720 },
+      tilt: { x: 8, y: 6 },
+      coverage: 0.85,
+    });
+    const page = ok(
+      await createRectifyStage(graphics)({ frame, quad }, context),
+    ).frame;
+    const upload = vi.spyOn(WebGL2RenderingContext.prototype, 'texImage2D');
+    const steps = enhancementSteps({ preset: 'original' });
+    const first = await run(page, steps);
+    expect(upload).not.toHaveBeenCalled();
+    // The second time there is nothing left to pick up.
+    const second = await run(page, steps);
+    expect(upload).toHaveBeenCalledOnce();
+    upload.mockRestore();
+    expect(first.data).toEqual(second.data);
+    const colour = enhancementSteps({ preset: 'colour' });
+    const again = ok(
+      await createRectifyStage(graphics)({ frame, quad }, context),
+    ).frame;
+    expect((await run(again, colour)).data).toEqual(
+      (await run(page, colour)).data,
+    );
+  });
+
   it('makes the paper evenly white across a soft shadow', async () => {
     const before = pixelsOf(pages.get('shadow') as Frame);
     const levels = (image: PixelImage): readonly number[] =>

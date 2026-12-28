@@ -186,13 +186,13 @@ export const createRectifyStage =
           uniforms: { u_output_to_source: outputToSource },
         });
         const pixels = need(gpu.graphics.readPixels(target));
-        return {
-          frame: createFrame(
-            { type: 'pixels', pixels },
-            { timestamp: frame.timestamp },
-          ),
-          proportions,
-        };
+        const page = createFrame(
+          { type: 'pixels', pixels },
+          { timestamp: frame.timestamp },
+        );
+        // Its look is made next.
+        gpu.leave(page, target);
+        return { frame: page, proportions };
       } finally {
         if (source.isOwn) {
           source.frame.close();

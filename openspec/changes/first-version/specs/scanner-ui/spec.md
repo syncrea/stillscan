@@ -12,6 +12,41 @@ The UI package SHALL offer one element that covers the whole flow: live view, hi
 - **THEN** a person can scan several pages
 - **AND** the page receives the images in an event
 
+### Requirement: Show when pages cannot be found yet
+
+The scanner element SHALL say when the camera runs but pages cannot be found yet, with the progress when it is known, and SHALL say so once to screen readers. It SHALL start loading as soon as it can be seen, unless the app or the browser's data saving forbids it.
+
+#### Scenario: Slow network
+
+- **WHEN** the camera runs and the model needs more than 0.3 seconds
+- **THEN** the hint says that the scanner is getting ready, and gives way to the usual hints afterwards
+
+#### Scenario: Loading fails
+
+- **WHEN** the model cannot be loaded
+- **THEN** the viewfinder says that the shutter takes the whole picture, and offers to try again
+- **AND** this stays until it works
+
+### Requirement: Show when the phone may move
+
+The scanner SHALL ask to hold still while a picture is being taken, and SHALL show and announce once that it is taken, before the page is ready.
+
+#### Scenario: Picture taken
+
+- **WHEN** the picture is taken and its page is not ready
+- **THEN** the live picture is frozen without an outline, the hint says that the picture is taken, and the shutter is disabled
+- **AND** a screen reader hears it once, and not again when the review opens
+
+#### Scenario: Page fails
+
+- **WHEN** the page cannot be made
+- **THEN** the live picture comes back with the error
+
+#### Scenario: Reduced motion
+
+- **WHEN** the person prefers reduced motion
+- **THEN** the picture freezes without a flash
+
 ### Requirement: Take on the app's look
 
 Every colour, radius, space and font of the components SHALL come from a documented design token.

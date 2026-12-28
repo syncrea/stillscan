@@ -31,6 +31,7 @@ scanner.dispose();
 Expected failures are results with a `code`, never exceptions. Every member is described in the types.
 
 - **`capture()`** takes the page in view. Without one it takes the whole picture and marks the page with `isDetected: false`. If an automatic capture is running already, it returns that one.
+- **`status`** in the snapshot tells the two parts of a capture apart. During `capturing` frames are still needed, so ask people to hold still. During `processing` the picture is taken and its page is being made: the phone may move, and nothing is detected until the page is ready. `stop()` calls off a capture in both.
 - **`importImage(file)`** makes a page of a photo, without the camera. It turns the photo the way its EXIF data says. Photos above 16.8 megapixels are scaled down, above 120 megapixels refused.
 - **Corners** are looked for again in the finished picture and moved onto the paper's edges. A corner that is more than 8 % of the page away from where the live picture showed it is put back. An imported photo, and a capture without a page in view, have no live picture to compare with: there a wrong corner stays, so let people check these pages.
 - **`setCorners`** and **`setEnhancement`** work on kept pictures, so nothing has to be photographed again. The kept picture is the page with 5 % of room around it: corners can be moved out that far and no further.
@@ -38,32 +39,34 @@ Expected failures are results with a `code`, never exceptions. Every member is d
 
 ## Options
 
-| Option                 | Default                                   | What it does                                                      |
-| ---------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
-| `model`                | required                                  | The page detection model                                          |
-| `wasmUrl`              | next to the SDK's file                    | Where the ONNX Runtime's WASM file is                             |
-| `workerUrl`            | the worker inside the SDK                 | For a content security policy that forbids `blob:` workers        |
-| `camera.idealSize`     | 4096 x 3072                               | What the camera is asked for                                      |
-| `camera.minShortSide`  | 1080                                      | Below it, starting fails with `resolution-too-low`                |
-| `capture`              | stack, noise 0.003, 2 s, 3 frames, 305 MB | Strategy, noise target, time limit, least frames, memory          |
-| `session`              | see `SessionSettingsOverrides`            | When hints show and when a capture starts by itself               |
-| `enhancement`          | `{ preset: 'colour' }`                    | The look of new pages                                             |
-| `isAutoCaptureEnabled` | `true`                                    | Whether a steady page is captured by itself                       |
-| `stages`               | the built-in ones                         | Replaces `detect`, `score`, `align`, `fuse`, `rectify`, `enhance` |
-| `onDiagnostic`         | none                                      | Timings and problems, for logs                                    |
+| Option                 | Default                             | What it does                                                      |
+| ---------------------- | ----------------------------------- | ----------------------------------------------------------------- |
+| `model`                | required                            | The page detection model                                          |
+| `wasmUrl`              | next to the SDK's file              | Where the ONNX Runtime's WASM file is                             |
+| `workerUrl`            | the worker inside the SDK           | For a content security policy that forbids `blob:` workers        |
+| `camera.idealSize`     | 4096 x 3072                         | What the camera is asked for                                      |
+| `camera.minShortSide`  | 1080                                | Below it, starting fails with `resolution-too-low`                |
+| `capture`              | noise 0.012, 0.5 s or 1.5 s, 305 MB | Strategy, noise target, time limits, least frames, memory         |
+| `session`              | see `SessionSettingsOverrides`      | When hints show and when a capture starts by itself               |
+| `enhancement`          | `{ preset: 'colour' }`              | The look of new pages                                             |
+| `isAutoCaptureEnabled` | `true`                              | Whether a steady page is captured by itself                       |
+| `stages`               | the built-in ones                   | Replaces `detect`, `score`, `align`, `fuse`, `rectify`, `enhance` |
+| `onDiagnostic`         | none                                | Timings and problems, for logs                                    |
 
 ## Files your app serves
 
-The SDK requests three files at most and nothing else: the model, the WASM file, and the worker if you pass `workerUrl`.
+The SDK requests three files at most and nothing else: the model, the WASM file, and the worker if you pass `workerUrl`. The worker file is started twice, once to find pages and once to make them. The model is loaded once.
 
-| File                                                         | Size    | With gzip      |
-| ------------------------------------------------------------ | ------- | -------------- |
-| The SDK with its worker, before your bundler minifies it     | 261 KB  | 86 KB          |
-| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`             | 14.8 MB | 3.9 MB         |
-| `@syncrea/stillscan-model-docaligner/lcnet100-256-fp16.onnx` | 2.4 MB  | hardly smaller |
-| `@syncrea/stillscan/worker`, only for `workerUrl`            | 160 KB  | 56 KB          |
+| File                                                         | Size    | With gzip |
+| ------------------------------------------------------------ | ------- | --------- |
+| The SDK with its worker, before your bundler minifies it     | 264 KB  | 87 KB     |
+| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`             | 14.8 MB | 3.8 MB    |
+| `@syncrea/stillscan-model-docaligner/lcnet100-256-fp16.onnx` | 2.4 MB  | 2.2 MB    |
+| `@syncrea/stillscan/worker`, only for `workerUrl`            | 163 KB  | 57 KB     |
 
 Serve the WASM file compressed: it saves 11 MB per first visit. It has to come from the same version of the SDK, because it belongs to the exact version of the ONNX Runtime inside.
+
+The first visit has to wait for these files. `scanner.preload()` loads them before the camera starts, and `pageFinding` in the snapshot says `not-loaded`, `loading` (with the downloaded share), `ready` or `failed`, so your app can tell why no outline shows up yet.
 
 Vite and webpack copy the WASM file and the model on their own. With another bundler, copy them and pass the addresses:
 
@@ -76,7 +79,7 @@ createScanner({
 
 ## When something fails
 
-- **The model does not load:** the camera runs all the same, `lastError` is `model-load-failed`, and `capture()` takes whole pictures. The next `start()` tries again.
+- **The model does not load:** the camera runs all the same, `pageFinding.status` is `failed`, `lastError` is `model-load-failed`, and `capture()` takes whole pictures. `preload()` or the next `start()` tries again. A download counts as failed when nothing arrives for 20 seconds.
 - **The GPU is lost:** the step runs again on a new context.
 - **The worker breaks:** a running capture fails with `worker-failed`, a new worker starts, and the pages stay. After three times in a row it is left at that until the next `start()`.
 
@@ -101,4 +104,4 @@ An exception in your stage becomes a problem in `onDiagnostic` and a code. It do
 
 ## Tested on
 
-Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested. Phones and iOS are still to be tried.
+[`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested. Phones and iOS are still to be tried.

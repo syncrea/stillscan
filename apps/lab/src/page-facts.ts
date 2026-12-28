@@ -58,6 +58,10 @@ export const pageFacts = (
     ...(measured?.type === 'capture' && {
       Trigger: measured.trigger,
       'Frames looked at': String(measured.framesSeen),
+      ...(measured.held !== undefined && {
+        'Held still until taken': milliseconds(measured.held + measured.taken),
+      }),
+      'Shutter to picture taken': milliseconds(measured.taken),
       'Shutter to page': milliseconds(measured.total),
     }),
     ...shared,

@@ -83,6 +83,10 @@ const scanner = createScanner({
     } else {
       others = [...others, diagnostic];
     }
+    if (diagnostic.type === 'capture') {
+      // Now, because people close the page without tapping Done.
+      void save();
+    }
   },
 });
 
@@ -196,6 +200,7 @@ view.addEventListener('stillscan-complete', ({ detail: { pages } }) => {
 view.addEventListener('stillscan-cancel', () => {
   forgetPages();
   leaveScanner('Nothing scanned');
+  void save();
 });
 
 view.addEventListener('stillscan-error', ({ detail: { error } }) => {
