@@ -2,15 +2,44 @@
 
 ## ADDED Requirements
 
-### Requirement: Stack a burst
+### Requirement: Stack frames until the picture is good enough
 
-A capture SHALL collect a burst, drop blurry frames, align the rest and merge them into one image of the page.
+A capture SHALL drop blurry frames, align the others and merge them one by one, and SHALL stop when the picture reaches the set quality or the time is up.
 
-#### Scenario: Steady burst
+#### Scenario: Good light
 
-- **WHEN** at least 3 sharp frames of a flat page can be aligned
-- **THEN** the result is a stacked image
-- **AND** it names the strategy `stacked` and the number of frames used
+- **WHEN** the noise target is reached after a few frames
+- **THEN** the capture ends without taking more frames
+- **AND** the result names the strategy `stacked`, the number of frames used and that the target was reached
+
+#### Scenario: Dim light
+
+- **WHEN** the noise target is not reached within the time limit
+- **THEN** the capture ends with what it has
+- **AND** the result says that the time was up
+
+### Requirement: Use the frames from before the shutter
+
+The SDK SHALL collect good frames while a page is held in view, so that a capture only waits for what is still missing.
+
+#### Scenario: Page held for a while
+
+- **WHEN** enough good frames were stacked before the capture starts
+- **THEN** the capture ends without waiting for new frames
+
+#### Scenario: Another page
+
+- **WHEN** the page in view changes or leaves before a capture
+- **THEN** no frame of the earlier page is part of the result
+
+### Requirement: Report progress
+
+While frames are being stacked, the SDK SHALL report how far the picture is from the set quality.
+
+#### Scenario: Picture improves
+
+- **WHEN** a frame was added to the stack
+- **THEN** the progress is updated and never exceeds its end
 
 ### Requirement: Never return less than the sharpest frame
 
@@ -29,9 +58,9 @@ The SDK SHALL return the sharpest frame when stacking fails or its result is les
 
 ### Requirement: Limit memory
 
-A burst SHALL stay within a memory limit, 225 MB by default, by keeping fewer frames.
+Stacking SHALL stay within a memory limit, 225 MB by default, whatever the number of frames.
 
 #### Scenario: Large frames
 
-- **WHEN** the frames to keep would exceed the limit
-- **THEN** only the sharpest frames that fit are kept, at full resolution
+- **WHEN** the waiting frames would exceed the limit
+- **THEN** the least sharp ones are dropped, and no frame is scaled down
