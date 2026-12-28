@@ -16,7 +16,16 @@ export interface SceneOptions extends Omit<BurstOptions, 'page'> {
 
 /** The light, and with it the hand's effect: the darker, the longer the exposure. */
 export type Light = Partial<
-  Pick<BurstOptions, 'brightness' | 'noise' | 'exposureTime' | 'tremor'>
+  Pick<
+    BurstOptions,
+    | 'brightness'
+    | 'noise'
+    | 'grain'
+    | 'exposureTime'
+    | 'tremor'
+    | 'arrival'
+    | 'framesPerSecond'
+  >
 >;
 
 /** A page held in front of the camera, a little tilted, for a capture. */

@@ -1,6 +1,6 @@
 /**
  * Runs the benchmark: `pnpm nx bench benchmark`. `BENCH=full` in front of it
- * takes more pages; `BENCH=noise` only works out from which noise on merging
+ * takes more pages; `BENCH=dark` only reads dark pages; `BENCH=noise` only works out from which noise on merging
  * pays, and how long a hold in dim light has to be.
  */
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
@@ -19,6 +19,7 @@ import type { Light } from './src/scenes.ts';
 import { wordsRead } from './src/words.ts';
 
 const isFull = process.env['BENCH'] === 'full';
+const isDarkOnly = process.env['BENCH'] === 'dark';
 const isNoiseOnly = process.env['BENCH'] === 'noise';
 const PAGES = isFull ? 200 : 32;
 const EMPTY = isFull ? 50 : 8;
@@ -46,6 +47,22 @@ const CONDITIONS = {
     exposureTime: 1 / 60,
     tremor: 0.3,
   },
+  // A page that looks dark to the camera, with noise in soft blotches. The
+  // first frames come while the phone still moves into place.
+  'dark page': {
+    brightness: 0.22,
+    noise: 1.2,
+    grain: 1,
+    exposureTime: 1 / 120,
+    framesPerSecond: 4,
+    arrival: {
+      duration: 1,
+      turn: 6,
+      tilt: { x: 7, y: -5 },
+      shift: { x: 0.04, y: 0.03 },
+      distance: 0.12,
+    },
+  },
 } as const satisfies Readonly<Record<string, Light>>;
 
 /** From good to dim, for the noise curve. */
@@ -63,6 +80,8 @@ const FRAMES = 13;
 const HD_INTERVAL = 250;
 /** Milliseconds from the first outline to the shutter, about as long as an automatic one takes. */
 const HD_SHUTTER = 500;
+/** The dark page has to come to rest first. */
+const DARK_SHUTTER = 1250;
 /** This computer draws without a GPU, so at the large size everything takes that much longer, limits included. */
 const LARGE_SLOWDOWN = 3.6;
 /** Limits for noisy light that are compared, in milliseconds. */
@@ -70,7 +89,7 @@ const HOLDS = [500, 1000, 1500, 2000, 2500];
 const TIME_LIMITS = { timeLimit: 500, noisyTimeLimit: 1500 };
 
 const hdPages: Run['pages'] =
-  isFull || isNoiseOnly
+  isFull || isNoiseOnly || isDarkOnly
     ? [1, 2, 3, 4].flatMap((seed) =>
         (['letter', 'invoice', 'form'] as const).map(
           (kind) => [kind, seed] as const,
@@ -80,14 +99,15 @@ const hdPages: Run['pages'] =
         ['letter', 1],
         ['invoice', 2],
       ];
-const largePages: Run['pages'] = isFull
-  ? [
-      ['letter', 1],
-      ['invoice', 2],
-      ['form', 3],
-    ]
-  : [['letter', 1]];
-const RUNS: readonly Run[] = [
+const largePages: Run['pages'] =
+  isFull || isDarkOnly
+    ? [
+        ['letter', 1],
+        ['invoice', 2],
+        ['form', 3],
+      ]
+    : [['letter', 1]];
+const ALL_RUNS: readonly Run[] = [
   { name: '1080 x 1920', size: HD, condition: 'good light', pages: hdPages },
   { name: '1080 x 1920', size: HD, condition: 'dim light', pages: hdPages },
   { name: '1080 x 1920', size: HD, condition: 'shaky hand', pages: hdPages },
@@ -108,7 +128,17 @@ const RUNS: readonly Run[] = [
     condition: 'dim light',
     pages: largePages,
   },
+  { name: '1080 x 1920', size: HD, condition: 'dark page', pages: hdPages },
+  {
+    name: '3072 x 4080',
+    size: LARGE,
+    condition: 'dark page',
+    pages: largePages,
+  },
 ];
+const RUNS = isDarkOnly
+  ? ALL_RUNS.filter(({ condition }) => condition === 'dark page')
+  : ALL_RUNS;
 
 const root = import.meta.dirname;
 const start = performance.now();
@@ -351,7 +381,8 @@ try {
         });
         const shipped = await captureAndRead(`${size.width} ${condition}`, {
           ...request,
-          shutter: HD_SHUTTER * slowdown,
+          shutter:
+            (condition === 'dark page' ? DARK_SHUTTER : HD_SHUTTER) * slowdown,
           settings: [
             {
               timeLimit: TIME_LIMITS.timeLimit * slowdown,
@@ -447,7 +478,9 @@ try {
     await measureNoise();
     await measureHold();
   } else {
-    await measureDetection();
+    if (!isDarkOnly) {
+      await measureDetection();
+    }
     await measureReading();
   }
 } finally {
