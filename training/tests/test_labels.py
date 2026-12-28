@@ -66,3 +66,20 @@ def test_the_loss_has_finite_gradients_where_prediction_and_target_agree():
     parts = loss(heatmaps, torch.zeros(1, 1), mask, target, torch.tensor([False]), mask)
     parts["heatmap"].backward()
     assert torch.isfinite(heatmaps.grad).all()
+
+
+def test_two_maps_on_the_same_corner_still_give_the_whole_page():
+    """A page turned by 45 degrees: the maps disagree about which corner is the top left."""
+    diamond = torch.tensor([[[0.5, 0.1], [0.9, 0.5], [0.5, 0.9], [0.1, 0.5]]])
+    maps = corner_heatmaps(diamond, ALL, 128, 1.6)[0]
+    confused = maps.clone()
+    confused[1] = maps[0] * 0.9 + maps[1] * 0.6
+    found = decode(confused.numpy())
+    assert found.found
+    assert corner_error(found.corners, diamond[0].numpy()) < 0.01
+
+
+def test_three_distinct_corners_are_not_a_page():
+    maps = corner_heatmaps(CORNERS, ALL, 128, 1.6)[0]
+    maps[1] = maps[0]
+    assert not decode(maps.numpy()).found

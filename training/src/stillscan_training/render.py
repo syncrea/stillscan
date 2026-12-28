@@ -66,6 +66,8 @@ class Renderer:
         self.side = round(scene["size"] * scene["oversample"])
         self.page_free = scene["page_free"]
         self.cropped = scene["cropped"]
+        self.stacked = scene.get("stacked", 0)
+        self.crossed = scene.get("crossed", 0)
         self.device = pack.surfaces.device
         self.generator = torch.Generator(self.device).manual_seed(seed)
 
@@ -104,6 +106,9 @@ class Renderer:
         image = self._background(xy, below, grid, cameras, paper)
         image = self._clutter(image, xy, below, cameras.half, present)
 
+        if self.stacked:
+            image = self._stack(image, xy, below, cameras.half, paper, present)
+
         bend = self._bend(b)
         page_xy = xy - self._displace(xy, bend)
         sdf, fold = self._page_shape(page_xy, cameras.half)
@@ -125,6 +130,8 @@ class Renderer:
             * torch.stack([frame.clamp(max=1), (1 / frame).clamp(max=1)], -1)[:, None, None]
         )
         image = self._occluders(image, square, corners, frame, present)
+        if self.crossed:
+            image = self._crossings(image, square, corners, frame, present)
         image = self._light(image, square)
         image = self._camera(image)
         return Batch(
@@ -256,6 +263,35 @@ class Renderer:
             image = image * (1 - cover) + cover * (colour * relief[:, None].clamp(0.5, 1.5))
         return image
 
+    def _stack(
+        self, image: Tensor, xy: Tensor, below: Tensor, half: Tensor, paper: Tensor, present: Tensor
+    ) -> Tensor:
+        """Sheets of nearly the same size and colour under the page, slightly out of line."""
+        b = len(image)
+        stacked = self._chance(self.stacked, b) & present
+        for _ in range(3):
+            use = stacked & self._chance(0.7, b)
+            size = half * self._u(0.94, 1.08, b, 1)
+            local = self._turn(xy - 0.05 * self._n(b, 1, 1, 2), 0.12 * self._n(b))
+            q = local.abs() - size[:, None, None]
+            sdf = q.clamp(min=0).norm(dim=-1) + q.max(-1).values.clamp(max=0)
+            pages = self._textures(self.pack.documents, self._index(len(self.pack.documents), b))
+            printed = F.grid_sample(
+                pages, local / size[:, None, None], align_corners=False, padding_mode="border"
+            )
+            blank = (paper + 0.02 * self._n(b, 3)).clamp(0, 1)[:, :, None, None]
+            similar = self._chance(0.6, b)[:, None, None, None]
+            colour = torch.where(similar, blank, printed) * self._u(0.85, 1, b)[:, None, None, None]
+            on = use[:, None, None, None] * below
+            soft = self._u(0.002, 0.015, b)[:, None, None]
+            shadow = (
+                torch.sigmoid(-sdf / soft)[:, None] * self._u(0.05, 0.45, b)[:, None, None, None]
+            )
+            image = image * (1 - shadow * on)
+            cover = (0.5 - sdf / self._pixel_size(xy)).clamp(0, 1)[:, None] * on
+            image = image * (1 - cover) + cover * colour
+        return image
+
     def _bend(self, b: int) -> dict[str, Tensor]:
         """Low waves over the whole sheet plus lifted corners."""
         strength = torch.where(self._chance(0.35, b), 0.0, self._u(0, 0.014, b))
@@ -383,6 +419,45 @@ class Renderer:
         pen = torch.where(self._chance(0.5, b, 1), self._u(0, 0.2, b, 1), self._u(0, 1, b, 3))
         sdf = self._capsule(square, start, end, radius)
         return self._paste(image, sdf, radius, pen, self._chance(0.18, b), 0.5)
+
+    def _crossings(
+        self, image: Tensor, square: Tensor, corners: Tensor, frame: Tensor, present: Tensor
+    ) -> Tensor:
+        """Cables across the scene, and pens and round things on the page's edges."""
+        b = len(image)
+        size = torch.stack([frame.clamp(max=1), (1 / frame).clamp(max=1)], -1)
+        row = torch.arange(b, device=self.device)
+        for _ in range(3):
+            side = self._index(4, b)
+            on_edge = torch.lerp(
+                corners[row, side], corners[row, (side + 1) % 4], self._u(0.1, 0.9, b, 1)
+            )
+            middle = on_edge * size + 0.03 * self._n(b, 2)
+            turn = self._u(0, 2 * math.pi, b)
+            reach = torch.stack([torch.cos(turn), torch.sin(turn)], -1)
+            # Length zero makes a round thing: a fruit, a cup, a coin.
+            thing = self._chance(0.3, b)
+            reach = reach * torch.where(thing, 1e-3, self._u(0.03, 0.12, b))[:, None]
+            radius = torch.where(thing, self._u(0.015, 0.05, b), self._u(0.005, 0.016, b))
+            colour = torch.where(
+                self._chance(0.5, b, 1), self._u(0, 0.8, b, 1), self._u(0, 1, b, 3)
+            )
+            sdf = self._capsule(square, middle - reach, middle + reach, radius)
+            use = self._chance(self.crossed, b) & present
+            image = self._paste(image, sdf, radius, colour, use, 0.4)
+        centred = self._turn(square - corners.mean(1)[:, None, None] * size[:, None, None],
+                             self._u(0, 2 * math.pi, b))  # fmt: skip
+        x, y = centred.unbind(-1)
+        height = self._u(0.01, 0.12, b)[:, None, None]
+        pace, phase = self._u(2, 9, b)[:, None, None], self._u(0, 6.3, b)[:, None, None]
+        curve = height * torch.sin(pace * x + phase) + self._u(-0.2, 0.2, b)[:, None, None]
+        slope = height * pace * torch.cos(pace * x + phase)
+        radius = self._u(0.002, 0.007, b)
+        sdf = (y - curve).abs() / torch.sqrt(1 + slope**2) - radius[:, None, None]
+        colour = torch.where(self._chance(0.7, b, 1), self._u(0, 0.15, b, 1), self._u(0, 1, b, 1))
+        return self._paste(
+            image, sdf, radius, colour.expand(b, 3), self._chance(self.crossed, b), 0.3
+        )
 
     def _paste(
         self, image: Tensor, sdf: Tensor, radius: Tensor, colour: Tensor, use: Tensor, relief: float

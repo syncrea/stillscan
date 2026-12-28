@@ -33,17 +33,25 @@ def report(config: dict, run: Path) -> None:
         "docaligner_rgb": docaligner_predictor(baseline, bgr=False),
     }
     options = config["evaluation"]
-    # A seed of its own: not the scenes that were watched during training.
-    fresh = {**config, "seed": config["seed"] + 5000}
-    scenes = held_out_scenes(fresh, options["synthetic_scenes"])
-    empty = held_out_scenes(
-        {**fresh, "scene": {**config["scene"], "page_free": 1.0}}, options["page_free_scenes"]
-    )
-    table: dict[str, dict] = {"synthetic": {}, "page_free": {}, "smartdoc": {}}
+    # Seeds of their own: not the scenes that were watched during training.
+    # The plain scenes of the pilot stay the common yardstick for every run.
+    base = {**config["scene"], "stacked": 0, "crossed": 0}
+
+    def drawn(seed: int, count: int, **scene: float) -> list[Batch]:
+        return held_out_scenes(
+            {**config, "seed": config["seed"] + seed, "scene": {**base, **scene}}, count
+        )
+
+    scenes = drawn(5000, options["synthetic_scenes"])
+    empty = drawn(6000, options["page_free_scenes"], page_free=1.0)
+    stacks = drawn(7000, 1000, page_free=0, cropped=0, stacked=1.0, crossed=0.5)
+    table: dict[str, dict] = {"synthetic": {}, "page_free": {}, "stacks": {}, "smartdoc": {}}
     for name, predict in predictors.items():
         table["synthetic"][name] = summarise(evaluate_scenes(predict, scenes))
         table["page_free"][name] = summarise(evaluate_scenes(predict, empty))
-        print(name, json.dumps({k: table[k][name] for k in ("synthetic", "page_free")}), flush=True)
+        table["stacks"][name] = summarise(evaluate_scenes(predict, stacks))
+        shown = {key: table[key][name] for key in ("synthetic", "page_free", "stacks")}
+        print(name, json.dumps(shown), flush=True)
     frames = smartdoc_frames(RAW / "smartdoc15-ch1" / "frames", options["smartdoc_every"])
     results, detections = evaluate_smartdoc(predictors, frames)
     # DocAligner's own code shrinks frames without averaging, and a browser may do the same.
@@ -60,6 +68,7 @@ def report(config: dict, run: Path) -> None:
     pictures.mkdir(exist_ok=True)
     pair = {"ours": predictors["ours"], "docaligner": predictors["docaligner_bgr"]}
     draw_scenes(pictures, scenes, empty, pair)
+    draw_scenes(pictures, stacks, [], pair, "stacks")
     order = np.argsort([r.iou for r in results["ours"]])
     # One bad frame per video at most, so the picture shows different failures.
     seen, chosen = set(), []
@@ -79,7 +88,11 @@ def report(config: dict, run: Path) -> None:
 
 
 def draw_scenes(
-    folder: Path, scenes: list[Batch], empty: list[Batch], pair: dict[str, Predictor]
+    folder: Path,
+    scenes: list[Batch],
+    empty: list[Batch],
+    pair: dict[str, Predictor],
+    prefix: str = "synthetic",
 ) -> None:
     good, bad, false_alarms = [], [], []
     for batch in [*scenes[:20], *empty[:20]]:
@@ -100,7 +113,7 @@ def draw_scenes(
                 (good if result.iou > 0.9 else bad).append(tile)
     for name, tiles in (("good", good), ("failures", bad), ("false-alarms", false_alarms)):
         if tiles:
-            cv2.imwrite(str(folder / f"synthetic-{name}.jpg"), _sheet(tiles[:24], 8))
+            cv2.imwrite(str(folder / f"{prefix}-{name}.jpg"), _sheet(tiles[:24], 8))
 
 
 def _outline(image: np.ndarray, detection, colour: tuple[int, int, int]) -> None:

@@ -47,3 +47,13 @@ def test_the_labels_outline_the_drawn_page(batch):
     labelled = (x * torch.roll(y, -1, 1) - torch.roll(x, -1, 1) * y).sum(1) / 2
     drawn = batch.mask[complete].mean((1, 2, 3))
     assert ((labelled - drawn).abs() / labelled).median() < 0.04
+
+
+def test_stacks_and_crossings_change_the_picture_but_not_the_labels():
+    busy = Renderer(tiny_pack(), {**SCENE, "stacked": 1.0, "crossed": 1.0}, seed=5).batch(32)
+    x, y = busy.corners.unbind(-1)
+    labelled = (x * torch.roll(y, -1, 1) - torch.roll(x, -1, 1) * y).sum(1) / 2
+    complete = busy.visible.all(1)
+    drawn = busy.mask[complete].mean((1, 2, 3))
+    assert ((labelled[complete] - drawn).abs() / labelled[complete]).median() < 0.04
+    assert torch.isfinite(busy.image).all()

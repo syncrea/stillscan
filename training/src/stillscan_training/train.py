@@ -12,6 +12,7 @@ from torch import Tensor
 from .build import PACKS
 from .evaluate import evaluate_scenes, summarise, torch_predictor
 from .geometry import inside_frame, order_corners
+from .manifest import ROOT
 from .model import PageDetector
 from .render import Batch, Renderer, load_pack
 from .targets import corner_heatmaps, loss
@@ -82,6 +83,10 @@ def train(config: dict, run: Path) -> None:
     held_out = held_out_scenes(config, 2000)
 
     model = PageDetector(config["model"]["width"], config["model"]["neck"]).cuda()
+    if options.get("start_from"):
+        # Only a checkpoint of this project: foreign weights are not allowed.
+        saved = torch.load(ROOT / options["start_from"], map_location="cuda", weights_only=True)
+        model.load_state_dict(saved["model"])
     model = model.to(memory_format=torch.channels_last)
     average = copy.deepcopy(model).eval().requires_grad_(False)
     decay = [p for p in model.parameters() if p.ndim > 1]

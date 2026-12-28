@@ -1,0 +1,41 @@
+# The pilot's follow-up: continues from the pilot's own weights with two kinds of scenes that it
+# lacked. They were added after looking at the pilot's SmartDoc failures, so for this run SmartDoc is
+# no longer an untouched test set.
+seed = 8
+
+[documents]
+train = 5000
+holdout = 600
+
+[scene]
+size = 256          # network input
+oversample = 1.5    # scenes are drawn at size * oversample, then reduced
+page_free = 0.15    # share of scenes without a page
+cropped = 0.22      # share of pages with at least one corner outside the frame
+stacked = 0.25      # share of pages that lie on sheets of the same size
+crossed = 0.2       # chance of each pen, round thing and cable across the page
+
+[model]
+width = 1.0         # LCNet width multiplier
+neck = 64
+heatmap = 128       # output heatmap side
+
+[training]
+start_from = "runs/pilot/model.pt"
+steps = 16000
+batch = 128
+render_batch = 64
+pool = 24576        # rendered scenes kept on the GPU
+reuse = 3           # times each scene is drawn on average, flipped and turned
+memory_share = 0.7  # of the GPU's memory, at most
+learning_rate = 1e-3
+weight_decay = 0.02
+warmup = 500
+ema = 0.9995
+sigma = 1.6         # of the target Gaussian, in heatmap pixels
+evaluate_every = 4000
+
+[evaluation]
+synthetic_scenes = 4000
+page_free_scenes = 2000
+smartdoc_every = 1  # 1 scores all 24,889 frames
