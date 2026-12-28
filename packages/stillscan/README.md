@@ -104,4 +104,4 @@ An exception in your stage becomes a problem in `onDiagnostic` and a code. It do
 
 ## Tested on
 
-[`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested. Phones and iOS are still to be tried.
+[`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested.
