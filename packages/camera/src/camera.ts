@@ -7,6 +7,13 @@ import {
 } from '@stillscan/core';
 import { browserEnvironment, type CameraEnvironment } from './environment';
 import {
+  createExposureControl,
+  type CameraExposure,
+  type ExposureControl,
+  type ExposureEvent,
+  type LightReading,
+} from './exposure-control';
+import {
   describeError,
   findMissingSupport,
   toOpenFailure,
@@ -14,11 +21,13 @@ import {
 } from './failures';
 import type { PictureSource } from './picture-source';
 import {
+  applyExposure,
   applyTorch,
+  backToAutomatic,
+  exposureLimits,
   keepFocusing,
-  readExposure,
   supportsTorch,
-  type Exposure,
+  toldExposureTime,
 } from './track';
 import { createVideoSource, videoSize } from './video-source';
 
@@ -39,6 +48,14 @@ export interface CameraOptions {
   /** Size to ask for, as the sensor lies: width is the long side, also on an upright phone. */
   readonly idealSize?: Size;
   readonly minShortSide?: number;
+  /**
+   * The longest exposure of a frame, in milliseconds, so that a moving hand
+   * blurs less. Automatic mode decides without it, and on cameras that do not
+   * let a page set time and ISO. It needs `measureLight`.
+   */
+  readonly maxExposureTime?: number;
+  /** The exposure was changed because of `maxExposureTime`, or it is automatic for good. */
+  readonly onExposure?: (event: ExposureEvent) => void;
   /** The camera ended by itself, for example because the system took it away. It can be started again. */
   readonly onEnded?: (error: CodedError<'camera-ended'>) => void;
   /** The picture got another size while running, for example because the phone was turned. */
@@ -87,8 +104,16 @@ export interface Camera extends PictureSource {
   setTorch(
     isOn: boolean,
   ): Promise<Result<boolean, 'not-running' | 'camera-unsupported'>>;
-  /** Sensitivity and exposure time of the running camera. Empty where the browser does not tell. */
-  exposure(): Exposure;
+  /** What is set right now. */
+  exposure(): CameraExposure;
+  /** Takes in how bright a live picture is. The exposure limit follows the light with it. */
+  measureLight(reading: LightReading): void;
+  /** Keeps the exposure as it is for a picture that is about to be taken, until the next `measureLight`. */
+  settleExposure(): void;
+  /** Frames from this time on, by `performance.now()`, show the exposure that is set. */
+  exposureValidFrom(): number;
+  /** The brightness is changing because of the exposure limit, or about to. */
+  isExposureChanging(): boolean;
   /** Releases the camera. Calling it again does nothing. */
   stop(): void;
 }
@@ -130,6 +155,8 @@ export const createCamera = ({
   video,
   idealSize = DEFAULT_IDEAL_SIZE,
   minShortSide = DEFAULT_MIN_SHORT_SIDE,
+  maxExposureTime,
+  onExposure,
   onEnded,
   onSizeChange,
   environment = browserEnvironment(),
@@ -141,11 +168,70 @@ export const createCamera = ({
   const liveRun = (): Run | undefined =>
     current?.isLive ? current : undefined;
 
+  const liveTrack = (): MediaStreamTrack | undefined =>
+    liveRun()?.stream?.getVideoTracks()[0];
+
+  /** The last change of settings. A late one must not undo a newer one. */
+  let lastSetting: Promise<unknown> | undefined;
+  /** One after the other, but at once when nothing is under way: a camera about to be released does not wait. */
+  const inOrder = <T>(work: () => Promise<T>): Promise<T> => {
+    const result = lastSetting ? lastSetting.then(work, work) : work();
+    const mine = result
+      .catch(() => undefined)
+      .then(() => {
+        if (lastSetting === mine) {
+          lastSetting = undefined;
+        }
+      });
+    lastSetting = mine;
+    return result;
+  };
+
+  /** One per camera: whether it follows the settings is remembered across starts. */
+  const controls = new Map<string, ExposureControl>();
+  const exposureControl = (): ExposureControl | undefined => {
+    const track = liveTrack();
+    if (!track || !(maxExposureTime !== undefined && maxExposureTime > 0)) {
+      return undefined;
+    }
+    const id = track.getSettings().deviceId ?? '';
+    const known = controls.get(id);
+    if (known) {
+      return known;
+    }
+    const withTrack = async (
+      work: (track: MediaStreamTrack) => Promise<unknown>,
+    ): Promise<void> => {
+      const running = liveTrack();
+      await (running && inOrder(() => work(running)));
+    };
+    const control = createExposureControl({
+      maxTime: maxExposureTime,
+      onEvent: (event) => onExposure?.(event),
+      port: {
+        limits: () => {
+          const running = liveTrack();
+          return running && exposureLimits(running);
+        },
+        toldTime: () => {
+          const running = liveTrack();
+          return running && toldExposureTime(running);
+        },
+        set: (exposure) =>
+          withTrack((running) => applyExposure(running, exposure)),
+        setAutomatic: () => withTrack(backToAutomatic),
+      },
+    });
+    controls.set(id, control);
+    return control;
+  };
+
   const endRun = (reason: 'aborted' | 'camera-ended'): void => {
     const run = current;
     if (!run) {
       return;
     }
+    exposureControl()?.suspend();
     current = undefined;
     run.isLive = false;
     if (run.stream) {
@@ -211,7 +297,11 @@ export const createCamera = ({
     track.addEventListener('ended', onTrackEnded, { signal });
     // iOS mutes the camera and pauses the video while the page is in the background.
     track.addEventListener('unmute', () => void resume(), { signal });
-    environment.onPageVisible(() => void resume(), signal);
+    environment.onPageVisible(() => {
+      void resume();
+      exposureControl()?.restart();
+    }, signal);
+    environment.onPageHidden(() => exposureControl()?.suspend(), signal);
     video.addEventListener(
       'resize',
       () => {
@@ -221,6 +311,7 @@ export const createCamera = ({
           (next.width !== size.width || next.height !== size.height)
         ) {
           size = next;
+          exposureControl()?.restart();
           onSizeChange?.(next);
         }
       },
@@ -290,7 +381,8 @@ export const createCamera = ({
     }
     run.isLive = true;
     observe(run, track, size);
-    void keepFocusing(track);
+    void inOrder(() => keepFocusing(track));
+    exposureControl()?.restart();
     return succeed({ size, deviceId: track.getSettings().deviceId });
   };
 
@@ -299,8 +391,6 @@ export const createCamera = ({
     environment,
     currentRun: () => liveRun()?.controller.signal,
   });
-  const liveTrack = (): MediaStreamTrack | undefined =>
-    liveRun()?.stream?.getVideoTracks()[0];
 
   return {
     get isRunning() {
@@ -328,12 +418,20 @@ export const createCamera = ({
     },
     setTorch: async (isOn) => {
       const track = liveTrack();
-      return track ? applyTorch(track, isOn) : fail('not-running');
+      if (!track) {
+        return fail('not-running');
+      }
+      const result = await inOrder(() => applyTorch(track, isOn));
+      if (result.success && track === liveTrack()) {
+        exposureControl()?.restart();
+      }
+      return result;
     },
-    exposure: () => {
-      const track = liveTrack();
-      return track ? readExposure(track) : {};
-    },
+    exposure: () => exposureControl()?.exposure() ?? { mode: 'automatic' },
+    measureLight: (reading) => exposureControl()?.measure(reading),
+    settleExposure: () => exposureControl()?.settle(),
+    exposureValidFrom: () => exposureControl()?.validFrom() ?? -Infinity,
+    isExposureChanging: () => exposureControl()?.isChanging() ?? false,
     stop: () => endRun('aborted'),
   };
 };

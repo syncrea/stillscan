@@ -160,6 +160,9 @@ importers:
 
   apps/lab:
     dependencies:
+      '@stillscan/camera':
+        specifier: workspace:*
+        version: link:../../packages/camera
       '@stillscan/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -203,6 +206,10 @@ importers:
       '@stillscan/graphics':
         specifier: workspace:*
         version: link:../graphics
+    devDependencies:
+      '@stillscan/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/core: {}
 
