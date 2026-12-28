@@ -28,7 +28,7 @@ const lenientScanner = createScanner({
 
 // #region exposure
 const steadierScanner = createScanner({
-  model: docaligner(),
+  model: pageDetector(),
   camera: { maxExposureTime: 10 },
 });
 // #endregion
