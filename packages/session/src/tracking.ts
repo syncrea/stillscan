@@ -186,6 +186,13 @@ export const markCaptureFailed = (tracking: Tracking): Tracking => ({
   },
 });
 
+/** Before a time without observations: where the page is now says nothing about where it is afterwards. */
+export const forgetPosition = (tracking: Tracking): Tracking => ({
+  ...tracking,
+  page: undefined,
+  steadyRun: [],
+});
+
 /** Forgets the captured page and starts the steady time over. */
 export const rearm = (tracking: Tracking): Tracking => ({
   ...tracking,
