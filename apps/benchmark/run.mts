@@ -444,7 +444,7 @@ try {
   };
 
   if (isNoiseOnly) {
-    if (process.env['BENCH_PART'] !== 'hold') await measureNoise();
+    await measureNoise();
     await measureHold();
   } else {
     await measureDetection();
