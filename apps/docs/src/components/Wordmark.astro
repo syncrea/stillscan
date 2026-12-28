@@ -1,0 +1,34 @@
+---
+/** The mark and the name, set in Geist. The name is real text. */
+import Mark from './Mark.astro';
+
+interface Props {
+  /** Font size of the name in px; the mark follows it. */
+  readonly size?: number;
+}
+
+const { size = 21 } = Astro.props;
+---
+
+<span class="wordmark" style={`font-size: ${size}px`}>
+  <span class="wordmark-mark"><Mark size={Math.round(size * 1.3)} /></span>
+  stillscan
+</span>
+
+<style>
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.43em;
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 1;
+    color: var(--wordmark-text, inherit);
+  }
+
+  .wordmark-mark {
+    /* The drawing starts a little inside its box; line it up with the text below. */
+    margin-left: -0.19em;
+    color: var(--wordmark-mark, currentColor);
+  }
+</style>
