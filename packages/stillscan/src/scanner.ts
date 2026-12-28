@@ -84,7 +84,12 @@ export interface Scanner {
    */
   setTorch(isOn: boolean): Promise<Result<boolean>>;
 
-  /** Takes the page in view, or the whole picture when there is none. */
+  /**
+   * Takes the page in view, or the whole picture when there is none. Until the
+   * first look after a start, a pause or another capture, nobody knows where
+   * the page is: then the whole picture is taken and the page looked for in it.
+   * While a capture is running, it returns that one.
+   */
   capture(options?: CaptureOptions): Promise<Result<PageInfo>>;
   /** Whether a steady page is captured by itself. `capture()` works either way. */
   setAutoCapture(isEnabled: boolean): void;

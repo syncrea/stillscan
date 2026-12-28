@@ -30,6 +30,9 @@ export interface CollectionProgress {
   readonly progress: number;
 }
 
+/** What the worker tells the page once a capture needs no more frames. */
+export type CollectionTaken = Pick<CollectionProgress, 'collectionId'>;
+
 export interface WorkerProblem {
   readonly step: string;
   readonly detail: string;
@@ -38,6 +41,8 @@ export interface WorkerProblem {
 export interface PageOperationsOptions {
   readonly stages: Partial<Stages>;
   readonly onProgress: (progress: CollectionProgress) => void;
+  /** The collection has all its frames; the page is made without the camera. */
+  readonly onTaken: (taken: CollectionTaken) => void;
   readonly onProblem: (problem: WorkerProblem) => void;
 }
 
@@ -60,6 +65,7 @@ const describe = (error: unknown): string =>
 export const createPageOperations = ({
   stages,
   onProgress,
+  onTaken,
   onProblem,
   // The handlers' types are what the worker's side is typed with.
   // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
@@ -103,6 +109,10 @@ export const createPageOperations = ({
   const handlers = {
     progress: async (input: CollectionProgress): Answer<undefined> => {
       onProgress(input);
+      return succeed(undefined);
+    },
+    taken: async (input: CollectionTaken): Answer<undefined> => {
+      onTaken(input);
       return succeed(undefined);
     },
     problem: async (input: WorkerProblem): Answer<undefined> => {

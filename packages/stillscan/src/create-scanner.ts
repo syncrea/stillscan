@@ -50,10 +50,15 @@ interface PageRecord {
 
 /** A capture that is going on. */
 interface RunningCapture {
+  readonly captureId: number;
   readonly controller: AbortController;
   readonly promise: Promise<Result<PageInfo>>;
   /** The collected frames it finishes. */
   collectionId?: number;
+  /** When the last frame it needs was there, by `performance.now()`. */
+  takenAt?: number;
+  /** The page waiting for a retake when it began. */
+  readonly retakePageId?: string;
   replacePageId?: string;
 }
 
@@ -108,7 +113,7 @@ export const createScanner = ({
   let lens: Lens = createLens();
   let running: RunningCapture | undefined;
   let nextReplacePageId: string | undefined;
-  /** The next observation is the first one after a pause. */
+  /** The next observation is the first one after a pause, or after a page was made. */
   let isAfterPause = false;
   /** The page of the last capture, as long as the camera may still show it. */
   let lastCapturedId: string | undefined;
@@ -188,6 +193,16 @@ export const createScanner = ({
     stages,
     onProgress: ({ collectionId, progress }) =>
       live.takeProgress(collectionId, progress),
+    onTaken: ({ collectionId }) => {
+      // A capture from before a stop or a restart is no longer running.
+      if (running?.collectionId === collectionId) {
+        running.takenAt = performance.now();
+        live.endFrames();
+        isAfterPause = true;
+        dispatch({ type: 'picture-taken', captureId: running.captureId });
+        outline.clear();
+      }
+    },
     onProblem: ({ step, detail }) => reportProblem(step, undefined, detail),
     onModelLoaded: (milliseconds) =>
       tell({ type: 'model-loaded', milliseconds }),
@@ -286,9 +301,13 @@ export const createScanner = ({
     const controller = new AbortController();
     const replacePageId = nextReplacePageId ?? extras.retakePageId;
     const capture: RunningCapture = {
+      captureId: effect.captureId,
       controller,
       // Starts in a later task, when `running` is set and the subscribers know.
       promise: Promise.resolve().then(() => takePicture(effect, capture)),
+      ...(extras.retakePageId !== undefined && {
+        retakePageId: extras.retakePageId,
+      }),
       ...(replacePageId !== undefined && { replacePageId }),
     };
     nextReplacePageId = undefined;
@@ -413,13 +432,17 @@ export const createScanner = ({
       );
       if (added.success) {
         lastCapturedId = added.value.id;
-        setExtras({ retakePageId: undefined });
+        // One that was asked for meanwhile is for the next capture.
+        if (extras.retakePageId === capture.retakePageId) {
+          setExtras({ retakePageId: undefined });
+        }
       }
       tell({
         type: 'capture',
         trigger,
         origin,
         framesSeen,
+        taken: (capture.takenAt ?? performance.now()) - start,
         total: performance.now() - start,
         steps: { collect: collectTime, ...picture.timings },
       });
@@ -577,7 +600,7 @@ export const createScanner = ({
     if (!known.success) {
       return known;
     }
-    if (session.scanner.status === 'capturing' && running) {
+    if (running && session.scanner.status !== 'running') {
       // The automatic capture was a moment faster. It is the one that was wanted.
       if (replacePageId !== undefined) {
         running.replacePageId = replacePageId;

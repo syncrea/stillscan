@@ -162,6 +162,8 @@ describe.runIf(canScan)('the scanner with a simulated camera', () => {
     await scanner.start(video);
     await bench.until(({ outline }) => outline !== undefined);
     const first = valueOf(await scanner.capture());
+    // While the page was made nobody looked, so its place has to be found again.
+    await bench.until(({ outline }) => outline !== undefined);
     const second = valueOf(await scanner.capture({ replacePageId: first.id }));
     expect(scanner.snapshot.pages).toEqual([second]);
     expect(await scanner.capture({ replacePageId: first.id })).toMatchObject({

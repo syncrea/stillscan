@@ -31,6 +31,7 @@ scanner.dispose();
 Expected failures are results with a `code`, never exceptions. Every member is described in the types.
 
 - **`capture()`** takes the page in view. Without one it takes the whole picture and marks the page with `isDetected: false`. If an automatic capture is running already, it returns that one.
+- **`status`** in the snapshot tells the two parts of a capture apart. During `capturing` frames are still needed, so ask people to hold still. During `processing` the picture is taken and its page is being made: the phone may move, and nothing is detected until the page is ready. `stop()` calls off a capture in both.
 - **`importImage(file)`** makes a page of a photo, without the camera. It turns the photo the way its EXIF data says. Photos above 16.8 megapixels are scaled down, above 120 megapixels refused.
 - **Corners** are looked for again in the finished picture and moved onto the paper's edges. A corner that is more than 8 % of the page away from where the live picture showed it is put back. An imported photo, and a capture without a page in view, have no live picture to compare with: there a wrong corner stays, so let people check these pages.
 - **`setCorners`** and **`setEnhancement`** work on kept pictures, so nothing has to be photographed again. The kept picture is the page with 5 % of room around it: corners can be moved out that far and no further.

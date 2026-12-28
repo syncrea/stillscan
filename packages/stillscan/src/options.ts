@@ -47,6 +47,8 @@ export type ScannerDiagnostic =
       readonly origin: CaptureOrigin;
       /** Frames that were looked at, used or not. */
       readonly framesSeen: number;
+      /** From the shutter to the moment the picture was taken. From then on the phone may move. */
+      readonly taken: number;
       /** From the shutter to the finished page. */
       readonly total: number;
       readonly steps: PictureTimings & {
