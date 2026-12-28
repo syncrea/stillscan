@@ -20,6 +20,9 @@ describe('reportName', () => {
     expect(reportName({ page: 'speed' }, phone, now)).toMatch(
       /Z-speed-android/,
     );
+    expect(reportName({ page: 'exposure' }, phone, now)).toMatch(
+      /Z-exposure-android/,
+    );
   });
 
   it('lets nothing else into the file name', () => {
