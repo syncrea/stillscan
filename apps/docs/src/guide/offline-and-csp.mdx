@@ -32,7 +32,7 @@ If your site sends a `Content-Security-Policy` header, it has to allow the follo
 
 If you would rather not allow inline styles everywhere, `style-src-attr 'unsafe-inline'` is enough for the components.
 
-The automated tests load the built packages in Chromium with this policy, once with the worker inside the SDK and once with a hosted one. Other browsers have not been tried.
+The automated tests run the built SDK in Chromium under such a policy, once with the worker inside the SDK and once with a hosted one. Other browsers have not been tried.
 
 The codes tell what is missing: without `'wasm-unsafe-eval'` you get `model-load-failed` and pages are no longer found, and a blocked worker gives `worker-failed`.
 

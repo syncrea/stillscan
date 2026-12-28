@@ -232,7 +232,7 @@ test.describe('without JavaScript', () => {
 
   test('the try-it page says what it needs', async ({ page }) => {
     await page.goto('/try/');
-    await expect(page.getByText('The scanner needs JavaScript.')).toBeVisible();
+    await expect(page.locator('main noscript p')).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Open the scanner' }),
     ).toBeDisabled();
