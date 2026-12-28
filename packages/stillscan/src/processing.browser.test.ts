@@ -25,6 +25,8 @@ describe.runIf(canScan)('between the picture and its page', () => {
   let looks: number;
   let scores: number;
   let finishPage: () => void;
+  /** A page is straight, and its look waits for `finishPage`. */
+  let isWaiting: boolean;
 
   beforeAll(async () => {
     model = await loadModel();
@@ -40,6 +42,7 @@ describe.runIf(canScan)('between the picture and its page', () => {
   ): Promise<void> => {
     looks = 0;
     scores = 0;
+    isWaiting = false;
     let isFinished = Promise.resolve();
     const hold = (): void => {
       isFinished = new Promise((resolve) => {
@@ -57,6 +60,7 @@ describe.runIf(canScan)('between the picture and its page', () => {
           return succeed({ sharpness: 1, brightness: 0.7 });
         },
         enhance: async ({ frame }) => {
+          isWaiting = true;
           await isFinished;
           hold();
           const { width, height } = frame;
@@ -113,7 +117,7 @@ describe.runIf(canScan)('between the picture and its page', () => {
     expect(scanner.snapshot.outline).toBeUndefined();
     expect(scanner.snapshot.hint).toBeUndefined();
     // The page is looked for once more, in the picture itself.
-    await wait(300);
+    await vi.waitFor(() => expect(isWaiting).toBe(true), 10_000);
     const before = { looks, scores, detections: countDetections() };
     await wait(1200);
     expect({ looks, scores, detections: countDetections() }).toEqual(before);

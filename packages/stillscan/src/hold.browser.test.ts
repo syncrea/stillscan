@@ -107,7 +107,8 @@ describe.runIf(canScan)('how long a person holds still', () => {
     );
     const { scanner, until } = bench;
     await until(({ outline }) => outline !== undefined);
-    await wait(1000);
+    // The noise is known once the first frame is done and the second begins.
+    await vi.waitFor(() => expect(scores).toBeGreaterThanOrEqual(2), 10_000);
     const hints: (string | undefined)[] = [];
     scanner.subscribe(({ status, hint }) => {
       if (status === 'capturing') {

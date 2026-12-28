@@ -83,8 +83,12 @@ const FRAMES_AFTER_SHUTTER = 2;
  */
 const MERGE_AFTER = 1500;
 
-/** Milliseconds a capture waits for its very first frame, whatever the limits say. Without one there is no picture. */
-const FIRST_FRAME_LIMIT = 2000;
+/**
+ * Milliseconds a capture waits for its very first frame, whatever the limits
+ * say. Without one there is no picture, and right after the start a slow phone
+ * is busy with the model.
+ */
+const FIRST_FRAME_LIMIT = 5000;
 
 /** Latest readings of noise and time that count. The light and the load change. */
 const REMEMBERED = 5;

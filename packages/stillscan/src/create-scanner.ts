@@ -587,7 +587,11 @@ export const createScanner = ({
           setExtras({ retakePageId: undefined });
         }
       }
-      const first = timeline[0]?.start ?? shutter;
+      // On a slow phone the first frame may only be looked at after the shutter.
+      const first = Math.min(
+        timeline[0]?.start ?? shutter,
+        stillSince === undefined ? shutter : stillSince + clockOffset,
+      );
       const scores = timeline.filter(({ step }) => step === 'score');
       tell({
         type: 'capture',
