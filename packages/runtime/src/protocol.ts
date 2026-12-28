@@ -88,6 +88,21 @@ export const framesIn = (value: unknown): readonly Frame[] => {
   return frames;
 };
 
+/** Ports always move: that is the only way they can be sent. */
+const portsIn = (value: unknown): readonly MessagePort[] => {
+  const ports: MessagePort[] = [];
+  mapDeep(value, (item) => {
+    if (isFrame(item)) {
+      return { replacement: item };
+    }
+    if (typeof MessagePort !== 'undefined' && item instanceof MessagePort) {
+      ports.push(item);
+    }
+    return undefined;
+  });
+  return ports;
+};
+
 export const closeFramesIn = (value: unknown): void =>
   framesIn(value).forEach((frame) => frame.close());
 
@@ -106,7 +121,7 @@ export const post = (
       const copy = { content, timestamp, ...(origin && { origin }) };
       return { replacement: { [FRAME_KEY]: copy } };
     });
-    endpoint.postMessage(packed, []);
+    endpoint.postMessage(packed, [...portsIn(packed)]);
     return;
   }
   const moved: FrameMessage[] = [];
@@ -119,7 +134,10 @@ export const post = (
       moved.push(detached);
       return { replacement: { [FRAME_KEY]: detached } };
     });
-    endpoint.postMessage(packed, moved.flatMap(frameTransferables));
+    endpoint.postMessage(packed, [
+      ...moved.flatMap(frameTransferables),
+      ...portsIn(packed),
+    ]);
   } catch (error) {
     // Nobody will receive these frames any more.
     moved.forEach((frame) => attachFrame(frame).close());

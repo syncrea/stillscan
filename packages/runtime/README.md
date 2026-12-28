@@ -15,6 +15,10 @@ Runs heavy work in one worker, so the page stays responsive.
   step: it runs one at a time, keeps only the newest waiting frame and closes
   the ones it skips.
 
+A `MessagePort` inside an input moves along. With one, the worker can call the
+page: the page answers with `serveOperations(handlers, port)` and the worker
+talks to it with `connect(port)`. Call `port.start()` on both sides.
+
 ## Building a worker
 
 The default worker is inlined as text, so it works with any bundler of the
