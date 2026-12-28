@@ -11,6 +11,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./exposure": {
+      "types": "./src/exposure.ts",
+      "import": "./src/exposure.ts",
+      "default": "./src/exposure.ts"
+    },
     "./package.json": "./package.json"
   },
   "nx": {
@@ -26,6 +31,9 @@
   "dependencies": {
     "@stillscan/core": "workspace:*",
     "@stillscan/graphics": "workspace:*"
+  },
+  "devDependencies": {
+    "@stillscan/testing": "workspace:*"
   },
   "description": "Camera permission, device choice, resolution, and the live frame source."
 }

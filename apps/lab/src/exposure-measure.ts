@@ -7,20 +7,24 @@ import {
   type CameraPlanes,
   type Frame,
 } from '@stillscan/core';
+import {
+  applyImageCapture,
+  backToAutomatic,
+  hasFollowed,
+  readLimits,
+  toLight,
+  type Exposure,
+} from '@stillscan/camera/exposure';
 import { createScoreStage } from '@stillscan/fusion';
 import {
   correctExposure,
   exposureFor,
   findChange,
   flicker,
-  hasFollowed,
   isSteady,
   judge,
   latestLight,
-  readLimits,
   stripes,
-  toLight,
-  type Exposure,
   type LightSample,
   type Verdict,
   type VisibleChange,
@@ -80,31 +84,6 @@ const capabilitiesOf = (
     ? (track.getCapabilities() as Readonly<Record<string, unknown>>)
     : {};
 
-const withTimeout = async <T>(work: Promise<T>, what: string): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`${what} took longer than 3 s`)),
-          3000,
-        );
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
-const apply = (track: MediaStreamTrack, settings: Settings): Promise<void> =>
-  withTimeout(
-    track.applyConstraints({
-      advanced: [settings as unknown as MediaTrackConstraintSet],
-    }),
-    'applyConstraints',
-  );
-
 /** Hands the settings over in one of the ways. Phones differ in which of them they follow. */
 const applyExposure = async (
   track: MediaStreamTrack,
@@ -124,41 +103,7 @@ const applyExposure = async (
     ],
   };
   for (const step of steps[way]) {
-    await apply(track, step);
-  }
-};
-
-/**
- * Gives the camera back its automatic exposure. Each setting on its own when
- * the camera refuses them together. Never throws; says what went wrong.
- */
-export const backToAutomatic = async (
-  track: MediaStreamTrack,
-): Promise<string | undefined> => {
-  const { exposureMode, exposureCompensation } = capabilitiesOf(track);
-  const mode: Settings | undefined =
-    Array.isArray(exposureMode) && exposureMode.includes('continuous')
-      ? { exposureMode: 'continuous' }
-      : undefined;
-  const compensation: Settings | undefined = exposureCompensation
-    ? { exposureCompensation: 0 }
-    : undefined;
-  if (!mode && !compensation) {
-    return undefined;
-  }
-  try {
-    await apply(track, { ...mode, ...compensation });
-    return undefined;
-  } catch (error) {
-    const problems = [String(error)];
-    for (const setting of [compensation, mode]) {
-      try {
-        await (setting && apply(track, setting));
-      } catch (again) {
-        problems.push(String(again));
-      }
-    }
-    return problems.join('; ');
+    await applyImageCapture(track, step);
   }
 };
 
@@ -685,7 +630,7 @@ export const measureExposure = async ({
         const lower = Math.max(-2, compensation.min);
         const darker = await change(
           () =>
-            apply(track, {
+            applyImageCapture(track, {
               exposureMode: 'continuous',
               exposureCompensation: lower,
             }),

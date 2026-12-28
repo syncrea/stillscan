@@ -35,6 +35,9 @@
       "path": "../../packages/graphics/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/camera/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/core/tsconfig.lib.json"
     }
   ],

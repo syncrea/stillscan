@@ -25,11 +25,34 @@
       }
       #switch {
         display: none;
-        grid-template-columns: auto 1fr;
-        align-items: center;
-        gap: 0.25rem 0.75rem;
+        gap: 0.25rem;
         box-sizing: border-box;
-        padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
+        padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 1rem;
+        border-bottom: 3px solid #ff7a1a;
+      }
+      #switch label {
+        margin-top: 0.5rem;
+        font-weight: 600;
+      }
+      #active {
+        position: fixed;
+        z-index: 1;
+        top: calc(4.25rem + env(safe-area-inset-top));
+        left: 0;
+        right: 0;
+        margin: 0 auto;
+        width: fit-content;
+        max-width: 92vw;
+        padding: 0.125rem 0.5rem;
+        border-radius: 4px;
+        background: #0009;
+        color: #fff;
+        font-size: 0.75rem;
+        text-align: center;
+        pointer-events: none;
+      }
+      .has-switch #active {
+        display: none;
       }
       .has-switch {
         display: flex;
@@ -47,9 +70,6 @@
         min-height: 2.75rem;
         padding: 0 0.5rem;
         font: inherit;
-      }
-      #model-note {
-        grid-column: 1 / -1;
       }
       [hidden] {
         display: none !important;
@@ -148,14 +168,22 @@
     </style>
   </head>
   <body>
-    <div id="switch">
-      <label for="model">Finds the page</label>
+    <section id="switch" aria-labelledby="switch-title">
+      <h2 id="switch-title">Choose before you start the camera</h2>
+      <label for="exposure">Longest exposure of a frame</label>
+      <select id="exposure">
+        <option value="10">10 ms: a moving hand blurs less (default)</option>
+        <option value="5">5 ms: even less blur, more noise</option>
+        <option value="off">Off: the camera decides</option>
+      </select>
+      <label for="model">Model that finds the page</label>
       <select id="model">
         <option value="docaligner">DocAligner (default)</option>
         <option value="own">Our own model</option>
       </select>
       <p id="model-note" role="status"></p>
-    </div>
+    </section>
+    <p id="active"></p>
     <stillscan-scanner></stillscan-scanner>
     <main hidden>
       <h1 id="title" tabindex="-1"></h1>

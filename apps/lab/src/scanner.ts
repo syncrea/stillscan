@@ -8,6 +8,11 @@ import {
 import { docaligner } from '@syncrea/stillscan-model-docaligner';
 import '@syncrea/stillscan-ui';
 import type { ScannedPage } from '@syncrea/stillscan-ui';
+import {
+  EXPOSURE_NAMES,
+  exposureOptions,
+  setUpExposureChoice,
+} from './exposure-choice';
 import { MODEL_NAMES, ownModel, setUpModelChoice } from './model-choice';
 import {
   copyText,
@@ -17,7 +22,11 @@ import {
   sendReport,
 } from './page';
 import { formatPageFacts, lookOf, pageFacts, type Facts } from './page-facts';
-import { formatScanReport, type ScanLog } from './scan-report';
+import {
+  describeExposure,
+  formatScanReport,
+  type ScanLog,
+} from './scan-report';
 
 const MAX_DETECTIONS = 2000;
 
@@ -37,6 +46,10 @@ const choice = await setUpModelChoice(
   element('model-note'),
 );
 
+const exposureChoice = setUpExposureChoice(
+  element<HTMLSelectElement>('exposure'),
+);
+
 type Detection = Extract<ScannerDiagnostic, { readonly type: 'detection' }>;
 
 /** Apart, because there are thousands and only the latest matter. */
@@ -45,6 +58,7 @@ let others: readonly ScannerDiagnostic[] = [];
 let log: Omit<ScanLog, 'diagnostics'> = {
   device: describeDevice(),
   model: MODEL_NAMES[choice],
+  exposureLimit: EXPOSURE_NAMES[exposureChoice],
   requested: '4x3',
   errors: [],
 };
@@ -83,9 +97,22 @@ const save = async (): Promise<void> => {
 
 // --- what happens while scanning ---------------------------------------------
 
+const active = element('active');
+/** What was chosen, and what the camera does right now. Small, over the live picture. */
+const showActive = (exposure: string): void => {
+  active.textContent = `${MODEL_NAMES[choice]} · limit ${EXPOSURE_NAMES[exposureChoice]} · now ${exposure}`;
+};
+showActive('automatic');
+
 const scanner = createScanner({
   model: choice === 'own' ? ownModel() : docaligner(),
+  camera: exposureOptions(exposureChoice),
   onDiagnostic: (diagnostic) => {
+    if (diagnostic.type === 'exposure') {
+      showActive(describeExposure(diagnostic));
+    } else if (diagnostic.type === 'exposure-given-up') {
+      showActive(`automatic, ${diagnostic.reason}`);
+    }
     if (diagnostic.type === 'detection') {
       detections = [...detections, diagnostic].slice(-MAX_DETECTIONS);
     } else {

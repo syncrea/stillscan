@@ -1,5 +1,6 @@
 /** Test helper: a scanner in front of a simulated camera. */
 import type { ModelDefinition, Result } from '@stillscan/core';
+import type { ExposureModel } from '@stillscan/testing';
 import { createScanner } from './create-scanner';
 import { wasmUrl } from './model.testing';
 import type { ScannerDiagnostic, ScannerOptions } from './options';
@@ -36,8 +37,9 @@ export const setUpScanner = (
   model: ModelDefinition,
   scene: Scene,
   options: Partial<ScannerOptions> = {},
+  exposure?: ExposureModel,
 ): Bench => {
-  const camera = createSimulatedCamera(scene);
+  const camera = createSimulatedCamera(scene, 30, exposure);
   const spy = vi
     .spyOn(navigator.mediaDevices, 'getUserMedia')
     .mockImplementation(camera.getUserMedia);

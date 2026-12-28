@@ -1,10 +1,7 @@
 /** Finds out whether a page can limit the exposure time of this phone. One tap, less than a minute, numbers only. */
+import { backToAutomatic } from '@stillscan/camera/exposure';
 import { describeCamera, openCamera } from './camera';
-import {
-  backToAutomatic,
-  measureExposure,
-  type ExposureReport,
-} from './exposure-measure';
+import { measureExposure, type ExposureReport } from './exposure-measure';
 import { copyText, describeDevice, element, sendReport } from './page';
 import { formatReport, type ReportEntry } from './report';
 

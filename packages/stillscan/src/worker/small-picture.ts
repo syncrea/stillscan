@@ -133,7 +133,7 @@ export const padPicture = (
 export const toFrame = (pixels: SmallPicture): Frame =>
   createFrame({ type: 'pixels', pixels });
 
-/** Mean brightness inside the page, 0 to 1, sRGB-encoded. */
+/** Mean brightness inside the page or any other quad, 0 to 1, sRGB-encoded. */
 export const measureBrightness = (
   { data, width, height }: SmallPicture,
   quad: Quad,

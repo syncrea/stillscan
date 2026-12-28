@@ -84,7 +84,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.5 Tell taking the picture from making the page: status `processing`, frozen picture, no live work in between
 - [x] 11.6 Two workers, and the measured noise decides between one frame and a stack; `/speed.html` in the device lab
 - [x] 11.8 Tell whether pages can be found yet, load the model early, try again after a failure
-- [ ] 11.9 Settle on real phones before the release. The public texts carry no notes about this (owner, 2026-12-28), so they must be true by then:
+- [x] 11.9 Limit the exposure time against motion blur, with a switch in the lab
+- [ ] 11.10 Scan with the exposure limit on the Android phone: off, 10 and 5 ms, in lamp light and in dim light
+- [ ] 11.11 Settle on real phones before the release. The public texts carry no notes about this (owner, 2026-12-28), so they must be true by then:
   - iPhone and iPad with iOS 18 (11.3), above all camera start, picture size, WebGL2 in the worker, memory
   - a phone with little memory and a slower one; Samsung Internet; a web view inside a native app; Firefox on Android
   - merging noisy frames on a phone: it failed once on 2026-12-28 (`too-few-aligned`)

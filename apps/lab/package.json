@@ -60,6 +60,7 @@
     }
   },
   "dependencies": {
+    "@stillscan/camera": "workspace:*",
     "@stillscan/core": "workspace:*",
     "@stillscan/detection": "workspace:*",
     "@stillscan/fusion": "workspace:*",

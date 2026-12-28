@@ -1,22 +1,9 @@
 /** What the exposure page works out from its numbers. Light is linear: twice the light is twice the number. */
-
-export interface Range {
-  readonly min: number;
-  readonly max: number;
-}
-
-/** What the camera lets a page set. Times are in milliseconds. */
-export interface ExposureLimits {
-  readonly time: Range;
-  readonly iso: Range;
-  readonly compensation?: Range;
-}
-
-export interface Exposure {
-  /** Milliseconds. */
-  readonly time: number;
-  readonly iso: number;
-}
+import {
+  clamp,
+  type Exposure,
+  type ExposureLimits,
+} from '@stillscan/camera/exposure';
 
 /** One look at the picture. */
 export interface LightSample {
@@ -26,48 +13,6 @@ export interface LightSample {
   readonly presented: number;
   readonly light: number;
 }
-
-const isRange = (value: unknown): value is Range => {
-  const { min, max } = (value ?? {}) as Partial<Range>;
-  return typeof min === 'number' && typeof max === 'number' && max > min;
-};
-
-/** The limits, or which of the needed settings the camera does not offer. */
-export const readLimits = (
-  capabilities: Readonly<Record<string, unknown>>,
-): ExposureLimits | { readonly missing: readonly string[] } => {
-  const { exposureMode, exposureTime, iso, exposureCompensation } =
-    capabilities;
-  const hasManual =
-    Array.isArray(exposureMode) && exposureMode.includes('manual');
-  if (hasManual && isRange(exposureTime) && isRange(iso)) {
-    return {
-      // The specification counts in units of 100 microseconds.
-      time: { min: exposureTime.min / 10, max: exposureTime.max / 10 },
-      iso: { min: iso.min, max: iso.max },
-      ...(isRange(exposureCompensation) && {
-        compensation: {
-          min: exposureCompensation.min,
-          max: exposureCompensation.max,
-        },
-      }),
-    };
-  }
-  return {
-    missing: [
-      ...(hasManual ? [] : ['exposureMode "manual"']),
-      ...(isRange(exposureTime) ? [] : ['exposureTime']),
-      ...(isRange(iso) ? [] : ['iso']),
-    ],
-  };
-};
-
-const clamp = (value: number, { min, max }: Range): number =>
-  Math.min(Math.max(value, min), max);
-
-/** From a stored brightness, 0 to 1, to light. Cameras bend it further, so this is only roughly right. */
-export const toLight = (encoded: number): number =>
-  encoded <= 0.04045 ? encoded / 12.92 : ((encoded + 0.055) / 1.055) ** 2.4;
 
 /** The ISO that keeps the light at another exposure time. */
 export const exposureFor = (
@@ -154,10 +99,6 @@ export const findChange = (
     }
   );
 };
-
-/** Whether the light followed a setting: at least half as far as it should, in stops. */
-export const hasFollowed = (measured: number, expected: number): boolean =>
-  Math.log(measured) / Math.log(expected) > 0.5;
 
 /**
  * Stripes from a flickering lamp: how much the light along the picture differs

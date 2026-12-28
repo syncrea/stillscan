@@ -80,7 +80,7 @@ app would:
   (`shutterToPictureTaken`) and when the page was ready (`shutterToPage`).
   `stillToPictureTaken` is what a person feels: the time from the first frame
   that showed the page at rest. `light` has the noise, the brightness, and the
-  ISO and exposure time if the browser tells.
+  exposure if the scanner set it.
   **Save the numbers** saves once more, for example after a failed start.
   `model-loaded` says where the time of loading went: the download of each file
   with its size on the wire, compiling, and starting the model. The server sends
@@ -89,11 +89,33 @@ app would:
 - `/scan.html` is a bare page that shows every hint, code and timing while it
   scans, and lets you choose the resolution.
 
+## Choosing the longest exposure
+
+`/scanner.html` limits the exposure time to 10 ms, so that a moving hand blurs
+less. "Longest exposure of a frame" is at the top before the camera starts, next
+to the model, and offers 10 ms, 5 ms and off. Changing it reloads the page. The
+choice stays in the address (`?exposure=5`, `?exposure=off`; 10 ms needs none).
+
+While you scan, a small line at the top says which model and limit are active and
+what the camera is set to right now. In the report:
+
+- `exposureLimit` at the top is what was chosen.
+- `exposure` of every capture is what the scanner set, or "automatic, unknown". In
+  dim light it can be longer than the limit.
+- `pictureFollowsExposure` is "yes" once the picture was seen to follow. After the
+  first page it gets darker for a moment to find that out.
+- `Exposure limit` lists every change and the light that caused it. Many changes
+  in steady light would mean that the brightness pumps. `givenUp` says why the
+  camera stayed automatic.
+
+To compare, scan the same page with 10 ms and with off, once holding still and
+once with a slightly moving hand, under a lamp and in dim light.
+
 ## Choosing the model
 
 Both pages have a switch between DocAligner, the default, and our own model from
 `training/`. On `/scanner.html` it is above the scanner before the camera starts,
-and above the results. Changing it reloads the page, so download pages you want
+together with the exposure, and above the results. Changing it reloads the page, so download pages you want
 to keep first. The choice stays in the address (`?model=own`), and every saved
 report names the model.
 

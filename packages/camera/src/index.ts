@@ -3,4 +3,9 @@ export * from './camera';
 export type { CameraEnvironment } from './environment';
 export type { OpenFailureCode } from './failures';
 export * from './picture-source';
-export type { Exposure } from './track';
+export type {
+  CameraExposure,
+  ExposureEvent,
+  ExposureFailureReason,
+  LightReading,
+} from './exposure-control';

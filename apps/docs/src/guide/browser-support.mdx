@@ -18,6 +18,8 @@ For making pages, also from photos:
 
 Without the first group, `start()` fails with `camera-unsupported` and photos still work. Without WebGL2, pages cannot be made at all, and you get `graphics-unavailable`.
 
+One option depends on the browser: `maxExposureTime`, which [limits the exposure time](/guide/camera/#limit-the-exposure-time). It needs a browser and a camera that offer a manual `exposureMode`, `exposureTime` and `iso` to the page. Safari does not offer these today. Without them the camera decides by itself, as it does without the option.
+
 There is no need to check for features in advance. Call `start()` and act on the code. That also covers browsers that have a feature but do not let the page use it.
 
 ## The components
