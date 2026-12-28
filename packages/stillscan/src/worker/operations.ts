@@ -41,7 +41,7 @@ import {
   DEFAULT_MAX_PIXELS,
 } from '@stillscan/imaging';
 import { connect, type WorkerClient } from '@stillscan/runtime';
-import type { CaptureStep, PictureTimings } from '../options';
+import type { CaptureStep, PageBrightness, PictureTimings } from '../options';
 import type { PageOperations } from '../page-operations';
 import {
   createRemoteStages,
@@ -51,7 +51,12 @@ import {
 import { chooseCorners } from './corners';
 import { clock, setClock } from './clock';
 import { createFinder, scaleQuad } from './finder';
-import { isLostPicture, isPlausible } from './plausible';
+import {
+  brightnessOf,
+  describeBrightness,
+  isLostPicture,
+  isPlausible,
+} from './plausible';
 import {
   measureBrightness,
   shrinkFrame,
@@ -72,6 +77,7 @@ export interface PageImages {
   readonly image: Frame;
   readonly proportions: PageProportions;
   readonly timings: PictureTimings;
+  readonly brightness: PageBrightness;
 }
 
 /** A finished page with all its pictures, which belong to the receiver. */
@@ -237,7 +243,9 @@ export const createOperations = () => {
     work: () => Promise<T>,
     describe?: (
       value: T,
-    ) => Partial<Pick<CaptureStep, keyof FrameScore | 'misalignment'>>,
+    ) => Partial<
+      Pick<CaptureStep, keyof FrameScore | 'misalignment' | 'parts'>
+    >,
   ): Promise<T> => {
     const start = clock();
     const value = await work();
@@ -282,7 +290,10 @@ export const createOperations = () => {
                 alignment.aligned ? [] : (alignment.why ?? []),
               )
             : [];
-          return why.length > 0 ? { misalignment: why[0] } : {};
+          return {
+            parts: [frameArea(input.reference), frameArea(input.frames[0])],
+            ...(why.length > 0 && { misalignment: why[0] }),
+          };
         },
       ),
     fuse: async (input, context) => {
@@ -438,7 +449,7 @@ export const createOperations = () => {
     { steps, focalLength }: PageRecipe,
     frameCount: number,
     context: StageContext,
-  ): Answer<PageImages> => {
+  ): Answer<Omit<PageImages, 'brightness'>> => {
     const [rectified, rectifyTime] = await timed(() =>
       withSecondChance(
         () =>
@@ -486,24 +497,35 @@ export const createOperations = () => {
     expected: number | undefined,
     ...input: Parameters<typeof tryPage>
   ): Answer<PageImages> => {
+    let brightness: PageBrightness = {};
     for (const pause of [NEW_ATTEMPTS[1], undefined]) {
       const made = await tryPage(...input);
-      if (
-        !made.success ||
-        !(
-          isLostPicture(made.value.straightened, expected) ||
-          isLostPicture(made.value.image, expected)
-        )
-      ) {
+      if (!made.success) {
         return made;
       }
-      made.value.straightened.close();
-      made.value.image.close();
+      const { straightened, image } = made.value;
+      const [before, after] = [brightnessOf(straightened), brightnessOf(image)];
+      brightness = {
+        ...(expected !== undefined && { source: expected }),
+        ...(before !== undefined && { straightened: before }),
+        ...(after !== undefined && { finished: after }),
+      };
+      if (
+        !isLostPicture(straightened, expected) &&
+        !isLostPicture(image, expected)
+      ) {
+        return succeed({ ...made.value, brightness });
+      }
+      straightened.close();
+      image.close();
       if (pause !== undefined) {
         await wait(pause);
       }
     }
-    return fail('graphics-lost', 'the page came out black');
+    return fail(
+      'graphics-lost',
+      `the page came out black: ${describeBrightness(brightness)}`,
+    );
   };
 
   /**

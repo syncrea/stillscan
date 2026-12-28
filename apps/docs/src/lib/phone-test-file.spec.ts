@@ -20,6 +20,7 @@ import {
 
 const capture: CaptureDiagnostic = {
   type: 'capture',
+  brightness: { source: 0.45, straightened: 0.44 },
   trigger: 'auto',
   origin: {
     strategy: 'stacked',
@@ -167,11 +168,25 @@ it('says in one line what a step found out', () => {
     'Page ready': '1.4 s',
     Noise: '0.0200 → 0.0040',
     Brightness: '0.90, too bright',
+    'From picture to page': '0.45 → 0.44 → –',
     Sharpness: '0.050',
     'Made of': '4 frames, time-up',
     Merging: '1 of 2 fitted, 1 too-few-matches',
   });
   expect(describeMerging([])).toBeUndefined();
+  expect(
+    describeMerging(
+      capture.timeline
+        .filter(({ step }) => step === 'align')
+        .map((step) => ({
+          ...step,
+          parts: [
+            { x: 0, y: 0, width: 100, height: 200 },
+            { x: 50, y: 0, width: 100, height: 200 },
+          ],
+        })),
+    ),
+  ).toBe('1 of 2 fitted, 1 too-few-matches, least overlap 50 %');
   expect(describePhone(report)).toMatchObject({ Missing: 'nothing' });
   expect(describeErrors(report)).toEqual([
     'Dim light, attempt 1: camera-ended',
@@ -200,6 +215,12 @@ it('says how the frames lie, and what was lost and opened again', () => {
           diagnostics: [
             { type: 'graphics-lost', count: 1 },
             { type: 'camera-restarted', reason: 'black-pictures' },
+            {
+              type: 'frames-turned',
+              turn: 90,
+              difference: 0.42,
+              otherDifference: 31,
+            },
           ],
         },
         ...others,
@@ -208,6 +229,7 @@ it('says how the frames lie, and what was lost and opened again', () => {
   ).toMatchObject({
     Frames:
       'video 3024 × 4032, frame 4032 × 3024, NV12, rotation not told, screen 0°',
+    'Turn found': '90° (0.4 against 31.0)',
     'Graphics lost': '1',
     'Camera restarts': '1: black-pictures',
   });

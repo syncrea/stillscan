@@ -32,6 +32,7 @@ import {
 import { find } from './find';
 import {
   canShare,
+  findVideo,
   readCamera,
   readFrameFacts,
   readHeap,
@@ -401,6 +402,9 @@ export const initPhoneTest = (scriptUrl: string): void => {
         return;
       }
       current.recorder.onSnapshot(snapshot);
+      if (snapshot.status === 'running' && !state.frame && view.shadowRoot) {
+        noteCamera(findVideo(view.shadowRoot));
+      }
       if (page) {
         isTaken = true;
         void finishStep(current, source, page, true);
@@ -413,6 +417,14 @@ export const initPhoneTest = (scriptUrl: string): void => {
     };
     view.hidden = false;
     await view.start();
+  };
+
+  /** Once is enough, and as early as possible: a phone may never get to the last step. */
+  const noteCamera = (shown: HTMLVideoElement | undefined): void => {
+    const camera = shown && readCamera(shown);
+    if (camera && !state.frame) {
+      update({ camera, frame: readFrameFacts(shown) });
+    }
   };
 
   const scanMerged = async (current: Attempt): Promise<void> => {
@@ -438,10 +450,7 @@ export const initPhoneTest = (scriptUrl: string): void => {
       giveUpAttempt();
       return;
     }
-    const camera = readCamera(video);
-    if (camera) {
-      update({ camera, frame: readFrameFacts(video) });
-    }
+    noteCamera(video);
     const taken = await takeMerged(source, () => {
       if (current === attempt) {
         clearTimeout(current.timer);

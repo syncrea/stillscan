@@ -82,6 +82,7 @@ export const API_GROUPS: readonly ApiGroup[] = [
       'PageProportions',
       'Quad',
       'Point',
+      'Rect',
       'Size',
       'validateQuad',
       'isValidQuad',
@@ -92,6 +93,7 @@ export const API_GROUPS: readonly ApiGroup[] = [
       'Misalignment',
       'MisalignmentReason',
       'PictureTimings',
+      'PageBrightness',
     ],
   },
   {

@@ -29,6 +29,7 @@ import {
   supportsTorch,
   toldExposureTime,
 } from './track';
+import type { FoundTurn } from './turn';
 import { createTurnFinder } from './turn-finder';
 import { createVideoSource, videoSize } from './video-source';
 
@@ -76,6 +77,8 @@ export interface CameraOptions {
   readonly onSizeChange?: (size: Size) => void;
   /** The camera was opened again because of a fault. Its light is off now. */
   readonly onRenewed?: (reason: RenewalReason) => void;
+  /** It was found out how the browser's frames lie compared to the video. Only where the browser may hide it. */
+  readonly onTurnFound?: (found: FoundTurn) => void;
   /** For tests. */
   readonly environment?: CameraEnvironment;
 }
@@ -187,10 +190,11 @@ export const createCamera = ({
   onEnded,
   onSizeChange,
   onRenewed,
+  onTurnFound,
   environment = browserEnvironment(),
 }: CameraOptions): Camera => {
   let current: Run | undefined;
-  const turns = createTurnFinder(environment);
+  const turns = createTurnFinder(environment, onTurnFound);
   /** Settles when no request for a camera is open any more. */
   let lastRequest: Promise<unknown> = Promise.resolve();
 

@@ -1,5 +1,11 @@
 import { createTurnFinder } from './turn-finder';
-import { compareTurns, LOOK_SIZE, type Turn, type TwoLooks } from './turn';
+import {
+  compareTurns,
+  LOOK_SIZE,
+  type FoundTurn,
+  type Turn,
+  type TwoLooks,
+} from './turn';
 
 type Look = (x: number, y: number) => number;
 
@@ -66,8 +72,13 @@ describe('the turn finder', () => {
   let held = { width: 400, height: 300 };
   const lookAtBoth = vi.fn(() => looks);
   const setUp = (isWebKit = true) => {
-    const finder = createTurnFinder({ isWebKit, lookAtBoth });
+    const told: Turn[] = [];
+    const finder = createTurnFinder(
+      { isWebKit, lookAtBoth },
+      ({ turn }: FoundTurn) => told.push(turn),
+    );
     return {
+      told,
       finder,
       find: () =>
         finder.find(
@@ -122,6 +133,20 @@ describe('the turn finder', () => {
     looks = looksOf(sheet, 270);
     vi.advanceTimersByTime(1000);
     expect(find()).toBe(270);
+  });
+
+  it('tells about a turn once, and again after a change or a doubt', () => {
+    const { finder, find, told } = setUp();
+    find();
+    vi.advanceTimersByTime(1000);
+    find();
+    expect(told).toEqual([90]);
+    looks = looksOf(sheet, 270);
+    vi.advanceTimersByTime(1000);
+    find();
+    finder.doubt();
+    find();
+    expect(told).toEqual([90, 270, 270]);
   });
 
   it('forgets a turn when the sizes change', () => {

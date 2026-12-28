@@ -49,6 +49,7 @@ export type {
   PageSource,
   Point,
   Quad,
+  Rect,
   RectifiedPage,
   RectifyInput,
   RectifyStage,

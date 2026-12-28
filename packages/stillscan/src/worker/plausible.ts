@@ -1,5 +1,6 @@
 import type { Frame, FrameScore } from '@stillscan/core';
 import { fromHalfFloat } from '@stillscan/graphics';
+import type { PageBrightness } from '../options';
 
 /** A page darker than this is no picture, whatever the reason. */
 const BLACK = 0.01;
@@ -26,7 +27,7 @@ export const isPlausible = ({ brightness, noise = 0 }: FrameScore): boolean =>
   brightness >= BLACK && noise <= MAX_NOISE;
 
 /** Mean brightness of plain pixels, looked at in a few places. Nothing for other frames. */
-const brightnessOf = ({ content }: Frame): number | undefined => {
+export const brightnessOf = ({ content }: Frame): number | undefined => {
   if (content.type !== 'pixels') {
     return undefined;
   }
@@ -42,6 +43,12 @@ const brightnessOf = ({ content }: Frame): number | undefined => {
   }
   return sum / POINTS ** 2;
 };
+
+/** For a developer's log, for example `source 0.45, straightened 0.00`. */
+export const describeBrightness = (brightness: PageBrightness): string =>
+  Object.entries(brightness)
+    .map(([name, value]) => `${name} ${(value as number).toFixed(2)}`)
+    .join(', ');
 
 /**
  * Whether a finished page is black although it cannot be: its picture was

@@ -109,6 +109,14 @@ test('leads through all steps and hands over one file', async ({
     ['merging', 'done'],
   ]);
   const [first, , , merging] = plain.report.steps;
+  const [taken] = first.diagnostics.filter(({ type }) => type === 'capture');
+  expect(taken).toMatchObject({
+    brightness: {
+      source: expect.any(Number),
+      straightened: expect.any(Number),
+      finished: expect.any(Number),
+    },
+  });
   expect(first.answers).toEqual({ edges: 'yes', reading: 'partly' });
   expect(first.page?.isDetected).toBe(true);
   expect(first.looks?.found).toBeGreaterThan(0);

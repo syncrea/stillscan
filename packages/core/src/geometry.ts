@@ -16,7 +16,9 @@ export interface Point {
 
 /** An axis-aligned area of an image, in pixels. */
 export interface Rect extends Size {
+  /** Pixels from the left edge of the image. */
   readonly x: number;
+  /** Pixels from its upper edge. */
   readonly y: number;
 }
 

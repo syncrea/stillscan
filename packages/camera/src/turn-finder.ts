@@ -36,10 +36,11 @@ export interface TurnFinder {
 const isSame = (a: Size, b: Size): boolean =>
   a.width === b.width && a.height === b.height;
 
-export const createTurnFinder = ({
-  isWebKit,
-  lookAtBoth,
-}: Pick<CameraEnvironment, 'isWebKit' | 'lookAtBoth'>): TurnFinder => {
+export const createTurnFinder = (
+  { isWebKit, lookAtBoth }: Pick<CameraEnvironment, 'isWebKit' | 'lookAtBoth'>,
+  /** Hears about a turn when it was found for the first time or anew after a doubt, and when it changed. */
+  onFound?: (found: FoundTurn) => void,
+): TurnFinder => {
   let known: (FoundTurn & { readonly sizes: string }) | undefined;
   let checkAt = -Infinity;
   let watchfulUntil = -Infinity;
@@ -74,7 +75,11 @@ export const createTurnFinder = ({
               : [0, 90, 180, 270],
         );
       if (found) {
+        const isNews = known?.turn !== found.turn;
         known = { ...found, sizes };
+        if (isNews) {
+          onFound?.(found);
+        }
       }
       checkAt = now < watchfulUntil ? now : now + CHECK_AGAIN;
       return known?.turn;

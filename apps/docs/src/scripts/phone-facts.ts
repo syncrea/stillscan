@@ -130,6 +130,20 @@ const pick = (facts: object): Readonly<Record<string, unknown>> =>
     }),
   );
 
+/** The first video inside an element, also in the shadow trees of components. */
+export const findVideo = (root: ParentNode): HTMLVideoElement | undefined => {
+  for (const element of root.querySelectorAll('*')) {
+    const found =
+      element instanceof HTMLVideoElement
+        ? element
+        : element.shadowRoot && findVideo(element.shadowRoot);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
 /** What the camera behind this video element offers. */
 export const readCamera = ({
   srcObject,

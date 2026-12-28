@@ -2,6 +2,7 @@
 export * from './camera';
 export type { CameraEnvironment } from './environment';
 export type { OpenFailureCode } from './failures';
+export type { FoundTurn } from './turn';
 export * from './picture-source';
 export type {
   CameraExposure,

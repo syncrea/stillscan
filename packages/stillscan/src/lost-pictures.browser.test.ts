@@ -101,7 +101,12 @@ describe.runIf(canScan)('pictures that get lost', () => {
     await bench.until(({ outline }) => outline !== undefined);
     send('stillscan-empty-bitmaps', true);
     expect(await scanner.capture()).toMatchObject({
-      error: { code: 'graphics-lost', detail: 'the page came out black' },
+      error: {
+        code: 'graphics-lost',
+        detail: expect.stringMatching(
+          /^the page came out black: source 0\.[1-9]\d, straightened 0\.00, finished 0\.00$/,
+        ),
+      },
     });
     expect(scanner.snapshot).toMatchObject({
       pages: [{ id: good.id }],

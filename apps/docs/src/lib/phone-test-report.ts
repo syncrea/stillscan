@@ -8,6 +8,7 @@ import type {
   ErrorCode,
   HintCode,
   PageInfo,
+  Rect,
   ScannerDiagnostic,
   Size,
 } from '@syncrea/stillscan';
@@ -199,6 +200,16 @@ export const captureOf = (step: StepReport): CaptureDiagnostic | undefined =>
     )
     .at(-1);
 
+/** The common part of two rectangles, as a share of the smaller one. */
+const overlapOf = (a: Rect, b: Rect): number => {
+  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return (
+    (Math.max(width, 0) * Math.max(height, 0)) /
+    Math.min(a.width * a.height, b.width * b.height)
+  );
+};
+
 /** How many of the tried frames fitted over each other, and why the others did not. */
 export const describeMerging = (
   timeline: readonly CaptureStep[],
@@ -214,9 +225,15 @@ export const describeMerging = (
     (reason) =>
       `${reasons.filter((other) => other === reason).length} ${reason}`,
   );
+  const overlaps = tried.flatMap(({ parts }) =>
+    parts ? [overlapOf(...parts)] : [],
+  );
   return [
     `${tried.length - reasons.length} of ${tried.length} fitted`,
     ...counts,
+    ...(reasons.length > 0 && overlaps.length > 0
+      ? [`least overlap ${Math.round(Math.min(...overlaps) * 100)} %`]
+      : []),
   ].join(', ');
 };
 
@@ -255,7 +272,15 @@ const describeFinding = ({
 /** One line of the table about the steps. */
 export const describeStep = (step: StepReport): Row => {
   const capture = captureOf(step);
-  const { held, taken, total, light, origin, timeline = [] } = capture ?? {};
+  const {
+    held,
+    taken,
+    total,
+    light,
+    origin,
+    brightness,
+    timeline = [],
+  } = capture ?? {};
   const sharpness = timeline.flatMap(({ sharpness: value }) => value ?? []);
   const left = origin?.strategy === 'stacked' ? origin.noise : undefined;
   return {
@@ -277,6 +302,11 @@ export const describeStep = (step: StepReport): Row => {
             .map((value) => value.toFixed(4))
             .join(' → '),
     Brightness: describeBrightness(light?.brightness),
+    'From picture to page': brightness
+      ? [brightness.source, brightness.straightened, brightness.finished]
+          .map((value) => value?.toFixed(2) ?? NOTHING)
+          .join(' → ')
+      : NOTHING,
     Sharpness:
       sharpness.length > 0 ? Math.max(...sharpness).toFixed(3) : NOTHING,
     'Made of': origin
@@ -321,6 +351,13 @@ export const describePhone = ({
 }: PhoneTestReport): Row => {
   const all = [...diagnostics, ...steps.flatMap((step) => step.diagnostics)];
   const loaded = all.find(({ type }) => type === 'model-loaded');
+  const turns = all.flatMap((one) =>
+    one.type === 'frames-turned'
+      ? [
+          `${one.turn}° (${one.difference.toFixed(1)} against ${one.otherDifference.toFixed(1)})`,
+        ]
+      : [],
+  );
   const restarts = all.flatMap((one) =>
     one.type === 'camera-restarted' ? [one.reason] : [],
   );
@@ -355,6 +392,7 @@ export const describePhone = ({
         ? `${restarts.length}: ${[...new Set(restarts)].join(', ')}`
         : 'none',
     Frames: describeFrame(frame),
+    'Turn found': turns.length > 0 ? turns.join(', ') : NOTHING,
     Missing: missing.length > 0 ? missing.join(', ') : 'nothing',
     Merging:
       describeMerging(

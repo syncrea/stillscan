@@ -726,6 +726,7 @@ export const createScanner = ({
         }),
         taken: (capture.takenAt ?? clock()) - shutter,
         total: clock() - shutter,
+        brightness: picture.brightness,
         steps: { collect: collectTime, ...picture.timings },
         timeline: [
           ...detections.filter((step) => step.start + step.duration >= first),
@@ -825,6 +826,7 @@ export const createScanner = ({
         refreshCamera({ isTorchOn: false });
         tell({ type: 'camera-restarted', reason });
       },
+      onTurnFound: (found) => tell({ type: 'frames-turned', ...found }),
     });
     created.watch({ onFrame: live.onFrame, isReady: live.isReady });
     camera = created;

@@ -65,6 +65,19 @@ describe.runIf(canScan)('a browser that hides how its frames lie', () => {
       expect(page.isDetected).toBe(true);
       expect(page.size.height).toBeGreaterThan(page.size.width);
       expect(await lookOfPage(bench, upright)).toBeGreaterThan(0.9);
+      const found = bench.diagnostics.filter(
+        ({ type }) => type === 'frames-turned',
+      );
+      expect(found).toContainEqual(expect.objectContaining({ turn }));
+      expect(
+        bench.diagnostics.find(({ type }) => type === 'capture'),
+      ).toMatchObject({
+        brightness: {
+          source: expect.closeTo(0.8, 0),
+          straightened: expect.closeTo(0.8, 0),
+          finished: expect.closeTo(0.9, 0),
+        },
+      });
     },
     90_000,
   );
