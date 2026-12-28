@@ -119,12 +119,35 @@ Not a measurement of a phone, but the real SDK in Chromium with an artificial de
 
 `BENCH=moving` lets a page swing 4 mm to each side, up to 2 cm per second, with an exposure of 1/30 s. The scanner decides itself when to take the picture. "Before" is version 0.1.0.
 
-| Camera      | Pages | Before | Now    | Worst page before | Worst page now |
-| ----------- | ----- | ------ | ------ | ----------------- | -------------- |
-| 1080 x 1920 | 12    | 95.5 % | 96.3 % | 75 %              | 86 %           |
-| 3072 x 4080 | 3     | 87.8 % | 98.8 % | 77 %              | 98 %           |
+| Camera      | Pages | Runs | Before           | Now              | Worst page before | Worst page now |
+| ----------- | ----- | ---- | ---------------- | ---------------- | ----------------- | -------------- |
+| 1080 x 1920 | 12    | 2    | 95.5 %, 95.5 %   | 96.2 %, 96.2 %   | 75 %              | 82 %           |
+| 3072 x 4080 | 3     | 4    | 99.5 % each time | 98.8 % to 99.2 % | 99 %              | 98 %           |
 
-One run each, words read as in the tables above. At 1080 x 1920 the difference is within what two runs differ by. A last change to the rules came after the run at 1080 x 1920, so that one has to be repeated. The other conditions have not been measured again yet.
+Measured on 2026-12-29 with our own model, both versions side by side on the same computer, each on its own processor cores. **These numbers do not show that a moving hand reads better now.** An earlier single run on another computer had 87.8 % before and 98.8 % now at 3072 x 4080. That gain did not show again in four runs. What the change is for, a scanner that stops looking after three frames on a phone, depends on when the frames arrive, and this simulation does not reproduce it reliably. Only a phone can tell.
+
+The other conditions, one run each, words read as shipped:
+
+| Camera      | Condition  | Pages | Before | Now    |
+| ----------- | ---------- | ----- | ------ | ------ |
+| 1080 x 1920 | good light | 12    | 97.4 % | 97.6 % |
+| 1080 x 1920 | dim light  | 12    | 89.1 % | 88.8 % |
+| 1080 x 1920 | shaky hand | 12    | 94.6 % | 94.6 % |
+| 1080 x 1920 | dark page  | 12    | 92.9 % | 92.9 % |
+| 3072 x 4080 | good light | 3     | 99.5 % | 99.5 % |
+
+Nothing got worse.
+
+**A steady hand does not wait longer.** The real SDK in Chromium at 1080 x 1440, without any artificial delay, from the page at rest until the picture is taken. Medians of 7 captures, the fastest and the slowest in brackets:
+
+| Tremor      | Before                | Now                   |
+| ----------- | --------------------- | --------------------- |
+| none        | 0.41 s (0.38 to 0.42) | 0.39 s (0.37 to 0.41) |
+| 0.1 degrees | 0.40 s (0.39 to 0.43) | 0.42 s (0.39 to 0.43) |
+| 0.2 degrees | 0.38 s (0.38 to 0.41) | 0.38 s (0.38 to 0.48) |
+| 0.3 degrees | 0.24 s (0.24 to 2.09) | 0.70 s (0.24 to 2.09) |
+
+With the strongest tremor the scanner waits for a calmer moment now.
 
 How much blur print can bear, on a letter, an invoice and a form without tremor, 1080 x 1440 and 3072 x 4080, with the movement along the lines, across them and in between:
 

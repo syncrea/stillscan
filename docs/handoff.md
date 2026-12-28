@@ -1,52 +1,43 @@
 # Handoff: 0.1.x, state and next steps
 
-Written on 2026-12-28 for the agent that goes on with this work on another machine. Read `AGENTS.md` first, then this file. Delete this file with the last merge of the work it describes.
+Written on 2026-12-28, updated on 2026-12-29, for the agent that goes on with this work on another machine. Read `AGENTS.md` first, then this file. Delete this file with the last merge of the work it describes.
 
 ## In short
 
 - **0.1.0 is released** on npm, and the website is live at https://stillscan.syncrea.ch.
 - The first iPhones showed that 0.1.0 is **not usable there**: pictures came in sideways, and merging killed the graphics context, which gave black pages.
 - **The sideways pictures are fixed in `main`** and online on the website, but **not on npm** and **not yet confirmed on an iPhone**.
-- **This branch, `continue-0.1.1`,** holds two unfinished pieces of work: black pages on iPhones, and blurred pages with a moving hand. Both are merged here, but this branch is **not ready for `main`**.
+- **This branch, `continue-0.1.1`,** holds two pieces of work: black pages on iPhones, and blurred pages with a moving hand. Both are finished as far as a computer can tell. **What is missing are phones and the owner's decisions.**
 - **Nothing on this branch has been tried on a phone.** All numbers after the fixes come from simulations.
 
 ## Where everything is
 
-| What                                   | Where                                                      | State                                |
-| -------------------------------------- | ---------------------------------------------------------- | ------------------------------------ |
-| Sideways pictures (`dd35476`)          | `main` (`462280e`)                                         | merged, online, waits for an iPhone  |
-| Black pages, lost graphics (`55b8cfb`) | this branch                                                | code mostly written, see part A      |
-| Blurred pages (`229c83f`)              | this branch                                                | code written, regression checks open |
-| Phone test                             | https://stillscan.syncrea.ch/phone-test/, hidden, no-index | works, its report lacks details      |
-| Design, specs, open tasks              | `openspec/changes/first-version/`                          | tasks 11.x are current               |
-| Phone results so far, benchmark        | `docs/device-lab.md`, `docs/benchmark.md`                  | the iPhones are missing, see below   |
+| What                                   | Where                                                      | State                                                |
+| -------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
+| Sideways pictures (`dd35476`)          | `main` (`462280e`)                                         | merged, online, waits for an iPhone                  |
+| Black pages, lost graphics (`55b8cfb`) | this branch                                                | done, waits for an iPhone                            |
+| Blurred pages (`229c83f`)              | this branch                                                | done, waits for a phone                              |
+| Phone test                             | https://stillscan.syncrea.ch/phone-test/, hidden, no-index | works, the new report and warning are on this branch |
+| Design, specs, open tasks              | `openspec/changes/first-version/`                          | tasks 11.x are current                               |
+| Phone results so far, benchmark        | `docs/device-lab.md`, `docs/benchmark.md`                  | up to date, the fixes are not measured on a phone    |
 
 The branches `first-version`, `phone-test` and `iphone-fix` are fully merged into `main` and only history.
 
 ### Set up
 
-Node 22.12 or later, pnpm through corepack.
+Node 22.12 or later, pnpm through corepack. The website has its own version of Playwright, so its browsers are installed from `apps/docs`. On Linux WebKit also needs `playwright install-deps webkit` with sudo.
 
 ```sh
 git fetch && git switch continue-0.1.1
 corepack pnpm install --frozen-lockfile
 corepack pnpm exec playwright install chromium-headless-shell webkit
+(cd apps/docs && corepack pnpm exec playwright install chromium-headless-shell webkit)
 corepack pnpm check
 ```
 
 ## Checks on this branch
 
-Known on the combined state:
-
-- `format:check` passed before this file was added, and so did `typecheck` and `lint` of all projects **except `lab:typecheck`**, which fails (part A, step 2).
-
-Known only from before the two pieces were combined:
-
-- **Two tests of `camera` fail** (part A, step 1).
-- Part A: the unit tests of core, fusion, graphics, imaging and stillscan pass, and so do `lost-pictures` (12) and `turned-frames` (6) in Chromium.
-- Part B: the unit tests of core, session, testing and fusion pass, and so do the browser tests of ui and `hold.browser.test.ts` in Chromium.
-
-**Not run to the end on the combined state:** the unit tests, the browser tests, the build, the website tests and the benchmark. Start with `corepack pnpm check` and expect more than the failures named here. The merge had one conflict, in `packages/stillscan/src/worker/operations.ts`.
+On 2026-12-29 everything passed on the combined state: lint, typecheck, unit tests and build of all 17 projects, the browser tests in Chromium and in WebKit, `format:check`, and the website tests (212 passed, 26 skipped on purpose). `lost-pictures.browser.test.ts` also passed on a single core.
 
 `main` (`462280e`) is green: CI, and the website tests on GitHub.
 
@@ -95,21 +86,17 @@ Assumed, not proven:
 - A video without a picture is skipped instead of reported as an error. After 3 s without a picture, or when pictures turn black (Safari only), the camera is opened again, at most 3 times a minute.
 - Canvases and GPU memory are freed earlier.
 
-### Next steps
+### Done on 2026-12-29
 
-1. Fix the two tests of `camera` that fail (`corepack pnpm exec nx test camera`):
-   - `video-source.test.ts`, "skips a picture that the browser does not have after all": 0.0002 instead of 0, use `toBeCloseTo`.
-   - `camera.test.ts`, "leaves it alone when a picture came, and while another app has it": the camera is opened again three times. **The cause is not known.** It may be the test calling the wrong callback of the fake, or a real fault in `expectPicture`. Settle it before anything is merged.
-2. `apps/lab/src/timed-graphics.ts` needs the new `losses` of `GraphicsProvider`; pass on the one of `inner`.
-3. Run the browser tests, and `lost-pictures.browser.test.ts` once pinned to one core with `taskset -c 3`: GitHub's runners are several times slower than a desktop.
-4. Let the phone test report say what would have told us at once (`apps/docs/src/lib/phone-test-*.ts`, `apps/docs/src/scripts/phone-*.ts`):
-   - size, format and `rotation` of a frame, size of the video element, `screen.orientation`
-   - the turn that was found and both differences (`latest()` of the turn finder; needs an additional diagnostic)
-   - WebGL limits, lost contexts, restarts of the camera
-   - for merging: the size of each part and why a frame was refused
-   - brightness of the picture, the straightened page and the finished page
-5. Make the privacy note of the phone test much stronger, at the start and next to the checkbox for pictures. **People photographed private letters although the page asks for something harmless.** For example: "Do not use letters, bills or anything with a name. A recipe, a manual or a printed web page is good." A fictional page to open on a computer or to print would be even better.
-6. Docs: `docs/architecture.md`, `apps/docs/src/guide/diagnostics.mdx`, the camera guide, a design decision and scenarios in `openspec/`, and a section "First iPhones" in `docs/device-lab.md` with the numbers from above.
+- The two failing tests of `camera` were faults of the tests: one faked `setTimeout` but not `clearTimeout`, the other compared a time with exactly 0. `expectPicture` is right.
+- New diagnostics: `frames-turned`, `parts` of an `align` step, `brightness` of a capture. A page that comes out black names the brightness of each picture.
+- The phone test reports all that, the frames, the screen, the WebGL limits, lost contexts and restarts. It reads the camera in the first step already.
+- The phone test warns about private pages at the start and at the checkbox for pictures. A fictional page to print is still an idea.
+- Architecture, guides, D6c in the design, scenarios, and "First iPhones" in `docs/device-lab.md`.
+
+### Next step
+
+Task 11.21: repeat the phone test on the three iPhones.
 
 ## Part B: blurred pages with a moving hand
 
@@ -130,33 +117,22 @@ Limits of the measure: it underestimates a fast tremor, 30 ms is too strict in g
 - Pages that never came to rest are marked, and the review says so.
 - Additions to the API, all optional: `CaptureOrigin.isLikelyBlurred`, `FrameScore.blur`, `ScoreInput.exposureTime`, `CaptureStep.blur`, `session.autoCapture.movementLimit`, the label `review.blurred`.
 
-Words read, benchmark row `moving hand`, one run each: at 3072 x 4080 87.8 % before and 98.8 % now (3 pages); at 1080p 95.5 % and 96.3 % (12 pages, before the last change of the rules, and within what two runs vary by).
+**The benchmark does not show a gain** (`docs/benchmark.md`, "A moving hand"): 96.2 % against 95.5 % at 1080p, 98.8 to 99.2 % against 99.5 % at 3072 x 4080. An earlier run with 87.8 % before did not repeat. Nothing else got worse. Whether the change helps has to be seen on the phone that showed the fault.
+
+In the real SDK in Chromium a steady hand waits about 0.4 s from rest to the picture, before and now.
 
 Time until the picture is taken, from a **model of the timing, not from the SDK**: a steady hand 0.55 s as before, a trembling one 0.57 s, a very shaky one 0.88 s (before 0.59 s), a steady drift of 15 mm/s 2.8 s (before 0.75 s).
 
-### Next steps
+Turned iPhone frames give the same movement, sharpness and brightness as upright ones, by their planes and by a canvas (`packages/fusion/src/planes.browser.test.ts`).
 
-1. Check that turned iPhone frames give `packages/fusion/src/movement.ts` upright pixels, a quad that fits and the turned size. The two pieces of work were written without each other.
-2. Run the benchmark rows **one by one**, because the benchmark page keeps memory from row to row. Put the numbers into `docs/benchmark.md`, section "A moving hand", and remove its note that they are missing.
+### Next step
 
-   ```sh
-   BENCH=full ROW="good light 1080" corepack pnpm exec nx bench benchmark
-   # the same with "dim light 1080", "shaky hand 1080", "good light 3072"
-   BENCH=dark ROW="dark page 1080" corepack pnpm exec nx bench benchmark
-   BENCH=moving ROW="moving hand 1080" corepack pnpm exec nx bench benchmark
-   # the same with "moving hand 3072"
-   ```
-
-   For "before", use a worktree of `cf262fc` with `apps/benchmark` and `packages/testing` of this branch, and replace `source.capture.isLikelyBlurred` by `false` in `run.mts`.
-
-3. Measure `held + taken` of the `capture` diagnostic in the real SDK for a steady simulated hand. **It has to stay at 0.4 to 0.6 s:** a short time of holding still is the owner's first priority.
-4. Task 11.18: try it on a phone.
+Task 11.18: try it on a phone, a moving hand at 3072 x 4080 and how long a steady hand waits.
 
 ## After both parts
 
-1. `corepack pnpm check`, `corepack pnpm format:check`, all browser tests, `corepack pnpm exec nx e2e docs`.
-2. Ask the owner before merging into `main`. That puts the website online by itself.
-3. Let the phones repeat the phone test: iPhone 17, 13 and 11, and the Pixel. Only then release (see below).
+1. Ask the owner before merging into `main`. That puts the website online by itself.
+2. Let the phones repeat the phone test: iPhone 17, 13 and 11, and the Pixel. Only then release (see below).
 
 ## Decisions for the owner
 
