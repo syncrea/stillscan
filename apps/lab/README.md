@@ -20,6 +20,20 @@ sharpness scoring and page detection. No picture leaves the phone.
 Anyone in the same network can open the page and send it reports while it
 runs. It serves only the built page and the model folder.
 
+## Scan with it
+
+The same server has two pages that scan with the published packages, like an
+app would:
+
+- `/scanner.html` is the complete `<stillscan-scanner>`. After **Done** it
+  shows the pages with their size, a download and the technical facts of each:
+  granted camera size, strategy, frames used, why it stopped, noise, and why it
+  fell back to a single frame. The numbers are saved in `apps/lab/results/`
+  after every **Done**; **Save the numbers** repeats that, also after
+  **Cancel** or a failed start.
+- `/scan.html` is a bare page that shows every hint, code and timing while it
+  scans, and lets you choose the resolution.
+
 ## Choosing the resolution
 
 "Resolution to ask for" changes what the next run requests:

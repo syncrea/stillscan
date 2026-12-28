@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex" />
+    <title>stillscan: the complete scanner</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        font:
+          16px/1.45 system-ui,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+      }
+      stillscan-scanner {
+        position: fixed;
+        inset: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      main {
+        display: grid;
+        gap: 1rem;
+        max-width: 44rem;
+        margin: 0 auto;
+        padding: 1.25rem 1rem calc(2rem + env(safe-area-inset-bottom));
+      }
+      h1,
+      h2,
+      p,
+      dl,
+      dd,
+      ol {
+        margin: 0;
+      }
+      h1 {
+        font-size: 1.5rem;
+        line-height: 1.2;
+      }
+      h2 {
+        font-size: 1.05rem;
+      }
+      button,
+      .button {
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        width: 100%;
+        min-height: 3rem;
+        padding: 0 1rem;
+        border: 1px solid #8089b8;
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 500;
+        text-decoration: none;
+      }
+      #again {
+        border: 0;
+        background: #2438e8;
+        color: #fff;
+      }
+      ol {
+        display: grid;
+        gap: 2rem;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        display: grid;
+        gap: 0.5rem;
+      }
+      li img {
+        max-width: 100%;
+        max-height: 75vh;
+        margin: 0.25rem auto;
+        box-shadow: 0 0 0 1px #8886;
+      }
+      summary {
+        min-height: 2.75rem;
+        align-content: center;
+        cursor: pointer;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.25rem 1rem;
+        font-variant-numeric: tabular-nums;
+      }
+      dd {
+        overflow-wrap: anywhere;
+      }
+      nav {
+        display: grid;
+        gap: 0.75rem;
+      }
+      #problem:not(:empty) {
+        padding: 0.5rem 0.75rem;
+        background: #b00020;
+        color: #fff;
+        overflow-wrap: anywhere;
+      }
+      textarea {
+        box-sizing: border-box;
+        width: 100%;
+        height: 50vh;
+        font:
+          13px/1.45 ui-monospace,
+          monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <stillscan-scanner></stillscan-scanner>
+    <main hidden>
+      <h1 id="title" tabindex="-1"></h1>
+      <p id="problem" role="alert"></p>
+      <ol id="pages"></ol>
+      <button id="again" type="button">Scan again</button>
+      <section>
+        <p id="saved" role="status"></p>
+        <p>
+          No picture leaves the phone. Only the numbers are saved, on the
+          computer that serves this page.
+        </p>
+      </section>
+      <button id="save" type="button">Save the numbers</button>
+      <details>
+        <summary>All numbers of this visit</summary>
+        <button id="copy" type="button">Copy the numbers</button>
+        <textarea id="output" readonly aria-label="Measurements"></textarea>
+      </details>
+      <nav aria-label="Other pages of the lab">
+        <a href="/scan.html">Scan with a bare page that shows every number</a>
+        <a href="/">Measure the phone</a>
+      </nav>
+    </main>
+    <script type="module" src="/src/scanner.ts"></script>
+  </body>
+</html>

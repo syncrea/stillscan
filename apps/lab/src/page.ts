@@ -1,4 +1,4 @@
-/** What both pages of the lab need. */
+/** What the pages of the lab share. */
 
 export const element = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id);

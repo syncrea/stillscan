@@ -46,7 +46,7 @@ agent working in the repo. Read it fully before changing code.
 | `packages/model-docaligner` | `@syncrea/stillscan-model-docaligner` (publ.) | The temporary page detection model                             |
 | `packages/ui`               | `@syncrea/stillscan-ui` (published)           | Themeable web components (Lit), also the example app           |
 | `apps/docs`                 | `@stillscan/docs` (private app)               | Astro documentation site                                       |
-| `apps/lab`                  | `@stillscan/lab` (private app)                | Device lab: measures a real phone, see its README              |
+| `apps/lab`                  | `@stillscan/lab` (private app)                | Device lab: measures a phone and scans with it, see its README |
 | `apps/example`              | `@stillscan/example` (private app)            | The scanner component in two looks, on the simulated scanner   |
 | `docs/`                     |                                               | TypeScript guidelines and, later, the architecture             |
 | `openspec/`                 |                                               | Requirements (`specs/`) and changes in progress (`changes/`)   |
