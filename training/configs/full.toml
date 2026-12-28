@@ -25,7 +25,7 @@ neck = 64
 heatmap = 128       # output heatmap side
 
 [training]
-steps = 180000
+steps = 160000
 batch = 128
 render_batch = 64
 pool = 24576        # rendered scenes kept on the GPU
