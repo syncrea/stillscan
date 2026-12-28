@@ -332,7 +332,12 @@ export const createSimulatedScanner = ({
       describe(source, quad ?? wholePicture(source), 'colour', {
         source: {
           type: 'camera',
-          capture: { strategy: 'stacked', frameCount: 10 },
+          capture: {
+            strategy: 'stacked',
+            frameCount: 10,
+            stopReason: 'target-reached',
+            noise: 0.003,
+          },
         },
         isDetected: quad !== undefined,
       }),
