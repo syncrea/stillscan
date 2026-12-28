@@ -1,0 +1,187 @@
+---
+/** One name of the API with its signature, its text and everything it has. */
+import { Code } from 'astro:components';
+
+import type { ApiEntry } from '../lib/api-parser';
+import { SDK } from '../lib/api-reference';
+import type { FindLink } from '../lib/rich-text';
+import { deskTheme } from '../styles/shiki-theme.mjs';
+import ApiMembers from './ApiMembers.astro';
+import ApiSignature from './ApiSignature.astro';
+import ApiText from './ApiText.astro';
+
+interface Props {
+  readonly entry: ApiEntry;
+  readonly findLink: FindLink;
+}
+
+const {
+  entry: { name, kind, packageName, isExported, signature, doc, members, variants },
+  findLink,
+} = Astro.props;
+const hasShapes = variants.some((variant) => variant.members.length > 0);
+/** A heading that already says everything is not repeated as code. */
+const isPlain = signature.length === 1 && signature[0].text === name;
+---
+
+<section class:list={['entry', { 'is-helper': !isExported }]}>
+  <h3 id={name}>
+    <code>{name}</code>
+    <span class="kind">{kind}{!isExported && ', not exported'}{packageName !== SDK && ` from ${packageName}`}</span>
+  </h3>
+  {
+    !isPlain && (
+      <p class="signature">
+        <code>
+          <ApiSignature signature={signature} findLink={findLink} />
+        </code>
+      </p>
+    )
+  }
+  <ApiText text={doc.text} findLink={findLink} />
+  {
+    doc.defaultValue && (
+      <p>
+        Value: <code>{doc.defaultValue.replaceAll('`', '')}</code>
+      </p>
+    )
+  }
+  {doc.example && <Code code={doc.example} lang="ts" theme={deskTheme} />}
+  {members.length > 0 && <ApiMembers members={members} findLink={findLink} owner={name} />}
+  {
+    variants.length > 0 && (
+      <>
+        <p class="variants-title">One of:</p>
+        <ul class:list={['variants', { 'has-shapes': hasShapes }]}>
+          {variants.map((variant) => (
+            <li>
+              {variant.signature && (
+                <code>
+                  <ApiSignature signature={variant.signature} findLink={findLink} />
+                </code>
+              )}
+              <ApiText text={variant.doc.text} findLink={findLink} />
+              {variant.members.length > 0 && <ApiMembers members={variant.members} findLink={findLink} />}
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  }
+</section>
+
+<style>
+  .entry {
+    display: grid;
+    /* Long code breaks instead of widening the page. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 40px;
+  }
+
+  .entry > :global(:is(p, ul)) {
+    max-width: 720px;
+    margin: 0;
+  }
+
+  .is-helper {
+    margin-top: 28px;
+    margin-left: 24px;
+  }
+
+  h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    margin: 0;
+  }
+
+  h3 code {
+    font-size: 19px;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+
+  .is-helper h3 code {
+    font-size: 16px;
+  }
+
+  .kind {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: normal;
+    line-height: 1.5;
+  }
+
+  .entry > .signature {
+    max-width: none;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: var(--raised);
+    line-height: 1.6;
+  }
+
+  .signature code {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .entry > :global(pre.astro-code) {
+    margin: 0;
+  }
+
+  .variants-title {
+    color: var(--ink);
+    font-size: 15.5px;
+    font-weight: 600;
+  }
+
+  .entry > .variants {
+    max-width: none;
+    padding: 0;
+    list-style: none;
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  .variants > li {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 2px 20px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .variants > li > code {
+    font-size: 14px;
+  }
+
+  .entry > .has-shapes {
+    display: grid;
+    gap: 20px;
+  }
+
+  .has-shapes > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 0 0 0 18px;
+    border-top: 0;
+    border-left: 2px solid var(--line);
+  }
+
+  .has-shapes > li > :global(p) {
+    color: var(--ink);
+  }
+
+  @media (max-width: 560px) {
+    .is-helper {
+      margin-left: 12px;
+    }
+
+    .variants > li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

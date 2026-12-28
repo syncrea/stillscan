@@ -51,6 +51,11 @@
           "build"
         ]
       },
+      "test": {
+        "dependsOn": [
+          "^build"
+        ]
+      },
       "typecheck": {
         "executor": "nx:run-commands",
         "options": {

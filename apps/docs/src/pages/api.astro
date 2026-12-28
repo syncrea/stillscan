@@ -1,0 +1,41 @@
+---
+import ApiEntry from '../components/ApiEntry.astro';
+import ApiText from '../components/ApiText.astro';
+import DocsLayout from '../layouts/DocsLayout.astro';
+import { API_GROUPS, createLinks, fillGroups, loadApi, MODEL, SDK } from '../lib/api-reference';
+
+const api = await loadApi();
+const groups = fillGroups(api);
+const findLink = createLinks(api);
+
+const sidebar = [
+  ...API_GROUPS.map(({ title, names }) => ({
+    title,
+    items: names.map((name) => ({ href: `#${name}`, label: name })),
+  })),
+  { title: 'Components', items: [{ href: '/components/#elements', label: 'Elements, events, tokens' }] },
+];
+---
+
+<DocsLayout
+  title="API reference"
+  description="Every export of the stillscan SDK and its model package: signatures, defaults and what they mean."
+  sidebarLabel="API reference"
+  sidebar={sidebar}
+>
+  <p>
+    This page is made from the types that ship with <code>{SDK}</code> and <code>{MODEL}</code>, so it says the same as your editor. Types
+    marked "not exported" cannot be imported by name. They are listed because exported ones use them. The elements of{' '}
+    <code>@syncrea/stillscan-ui</code> are on the <a href="/components/#elements">components page</a>.
+  </p>
+  <p>All properties are read-only. Calls that can fail in an expected way return a <a href="#Result"><code>Result</code></a> and do not throw.</p>
+  {
+    groups.map(({ id, title, intro, entries }) => (
+      <>
+        <h2 id={id}>{title}</h2>
+        <ApiText text={intro} findLink={findLink} />
+        {entries.map((entry) => <ApiEntry entry={entry} findLink={findLink} />)}
+      </>
+    ))
+  }
+</DocsLayout>

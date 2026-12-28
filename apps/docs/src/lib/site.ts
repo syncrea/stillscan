@@ -24,12 +24,11 @@ export const SITE: SiteConfig = {
 
 export const FIRST_GUIDE_PAGE = '/guide/install/';
 
-/**
- * The main navigation. API and Try it join once their pages exist, so there is never a link to nowhere.
- */
+/** The main navigation. */
 export const NAV: readonly NavItem[] = [
   { href: FIRST_GUIDE_PAGE, label: 'Guide', section: '/guide/' },
   { href: '/components/', label: 'Components', section: '/components/' },
+  { href: '/api/', label: 'API', section: '/api/' },
 ];
 
 export const isCurrent = ({ section }: NavItem, pathname: string): boolean =>
