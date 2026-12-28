@@ -50,6 +50,7 @@ Thumbs.db
 .nx/migrate-runs
 vitest.config.*.timestamp*
 .vitest
+**/.vitest-attachments
 
 # docs site (apps/docs): Astro cache, generated API reference, test output
 apps/docs/.astro

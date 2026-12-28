@@ -28,6 +28,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell webkit
       - run: pnpm format:check
       # The docs site is checked and built by docs.yml.
-      - run: pnpm nx run-many -t lint typecheck test build --exclude=docs
+      - run: pnpm nx run-many -t lint typecheck test test-browser build --exclude=docs

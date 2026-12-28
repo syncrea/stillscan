@@ -49,6 +49,26 @@
     },
     "nx-release-publish": {
       "dependsOn": ["build"]
+    },
+    "test-browser": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "vitest --config vitest.browser.config.mts",
+        "cwd": "{projectRoot}"
+      },
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/vitest.browser.shared.mts",
+        {
+          "externalDependencies": [
+            "vitest",
+            "@vitest/browser-playwright",
+            "playwright"
+          ]
+        }
+      ]
     }
   },
   "release": {
