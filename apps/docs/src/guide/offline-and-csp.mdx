@@ -1,0 +1,51 @@
+---
+title: Offline use and security policy
+description: Which files to keep for offline use, and what a content security policy has to allow.
+group: In production
+order: 1
+---
+
+Scanning itself needs no network. Only the files have to be there.
+
+## Offline use
+
+stillscan brings no service worker. If your app has one, add these to the files it keeps:
+
+- your app's own scripts, which contain the SDK
+- the model, `lcnet100-256-fp16.onnx`
+- the WebAssembly file, `ort-wasm-simd-threaded.wasm`
+- the worker file, if you set `workerUrl`
+
+Together they take about 17 MB. Give the files [fixed addresses](/guide/hosting/#when-it-does-not), so that your service worker can name them.
+
+## Content security policy
+
+If your site sends a `Content-Security-Policy` header, it has to allow the following. The examples assume that all files come from your own server.
+
+| Directive     | Has to allow                | What for                                                         |
+| ------------- | --------------------------- | ---------------------------------------------------------------- |
+| `script-src`  | `'self' 'wasm-unsafe-eval'` | Running WebAssembly. It does not allow `eval`.                   |
+| `worker-src`  | `blob:`                     | The worker, which is part of the SDK's script                    |
+| `connect-src` | `'self'`                    | Loading the model and the WebAssembly file                       |
+| `img-src`     | `'self' blob:`              | Pictures of the pages, in the components or your own `<img>`     |
+| `style-src`   | `'self' 'unsafe-inline'`    | Only for the components, which move things with style attributes |
+
+If you would rather not allow inline styles everywhere, `style-src-attr 'unsafe-inline'` is enough for the components.
+
+The codes tell what is missing: without `'wasm-unsafe-eval'` you get `model-load-failed`, and a blocked worker gives `worker-failed`.
+
+### Without blob workers
+
+If your policy forbids `blob:` workers, host the worker as a file:
+
+```sh
+cp node_modules/@syncrea/stillscan/dist/scanner.worker.js public/scanner/
+```
+
+<Sample file="hosting" region="worker" />
+
+Then `worker-src 'self'` is enough. The worker file needs the policy for WebAssembly as well: a worker loaded from an address follows the header that came with its own file.
+
+### Permissions policy
+
+If your site sends a `Permissions-Policy` header, it must not switch off the camera. `camera=(self)` allows it for your own pages.

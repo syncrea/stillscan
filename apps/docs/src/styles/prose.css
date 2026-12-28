@@ -77,3 +77,24 @@
   font-size: 14px;
   white-space: nowrap;
 }
+
+/* Every table sits in a box of its own that scrolls, never the page. */
+.prose .table-scroll {
+  margin-top: 20px;
+  overflow-x: auto;
+}
+
+.prose .table-scroll table {
+  margin-top: 0;
+}
+
+@media (max-width: 680px) {
+  .prose .table-scroll :is(th, td) {
+    min-width: 100px;
+  }
+
+  /* Long names break at their hyphens, so most tables fit a phone. */
+  .prose .table-scroll td code {
+    white-space: normal;
+  }
+}

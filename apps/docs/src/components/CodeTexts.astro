@@ -1,0 +1,84 @@
+---
+/** All hint or error codes with their meaning and what to do. Each one has an anchor. */
+import { ERROR_GROUPS, HINT_TEXTS } from '../lib/codes';
+import RichText from './RichText.astro';
+
+interface Props {
+  readonly kind: 'hints' | 'errors';
+}
+
+const { kind } = Astro.props;
+const groups = kind === 'hints' ? [{ title: undefined, codes: HINT_TEXTS }] : ERROR_GROUPS;
+---
+
+{
+  groups.map(({ title, codes }) => (
+    <>
+      {title && <h3>{title}</h3>}
+      <dl class="codes">
+        {Object.entries(codes).map(([code, { meaning, action }]) => (
+          <div id={code}>
+            <dt>
+              <code>{code}</code>
+            </dt>
+            <dd>
+              <RichText text={meaning} />
+            </dd>
+            <dd class="action">
+              <RichText text={action} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  ))
+}
+
+<style>
+  .codes {
+    margin: 12px 0 0;
+    border-top: 1px solid var(--line);
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  .codes div {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 4px 20px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .codes div:target {
+    background: var(--raised);
+  }
+
+  dt {
+    grid-row: span 2;
+  }
+
+  dt code {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .action {
+    color: var(--soft);
+  }
+
+  @media (max-width: 560px) {
+    .codes div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    dt {
+      grid-row: auto;
+    }
+  }
+</style>

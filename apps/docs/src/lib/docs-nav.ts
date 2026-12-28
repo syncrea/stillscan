@@ -15,7 +15,13 @@ export interface TocItem {
 }
 
 /** The guide's chapters, in reading order. */
-export const GUIDE_GROUPS = ['Start', 'Camera', 'Quality', 'Extend'] as const;
+export const GUIDE_GROUPS = [
+  'Start',
+  'Camera',
+  'Pages and quality',
+  'In production',
+  'Extend',
+] as const;
 
 export type GuideGroup = (typeof GUIDE_GROUPS)[number];
 

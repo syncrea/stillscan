@@ -1,0 +1,36 @@
+---
+title: Hints and errors
+description: Every code the scanner can report, what it means and what your app should do.
+group: Camera
+order: 2
+---
+
+The SDK never returns sentences. It reports codes, and your app turns them into words in its own language. The components do this for you, with [texts you can replace](/components/#words).
+
+## Hints
+
+While the camera runs, `hint` in the snapshot holds at most one code: the most important thing the person should do next. The list is in order of priority.
+
+<CodeTexts kind="hints" />
+
+A hint has to last a moment before it replaces another one, so your text does not flicker. The limits behind the hints come from geometry and simulated pictures. They have not been tried with people yet and may change.
+
+## Results
+
+Whatever can fail in an expected way returns a result. Check `success` before you use the value:
+
+<Sample file="results" region="result" />
+
+TypeScript knows all codes. You can write a text for the ones your users will meet and one for the rest:
+
+<Sample file="results" region="messages" />
+
+An exception means a mistake in the code, in yours or in stillscan.
+
+Some failures belong to no call, for example a camera that stops by itself or an automatic capture. They show up as `lastError` in the snapshot, until the camera starts again or a capture begins.
+
+<Sample file="results" region="last-error" />
+
+## Errors
+
+<CodeTexts kind="errors" />

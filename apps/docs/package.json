@@ -90,11 +90,14 @@
     "@fontsource/geist-mono": "5.3.0",
     "@fontsource/geist-sans": "5.3.0",
     "@syncrea/stillscan": "workspace:*",
+    "@syncrea/stillscan-model-docaligner": "workspace:*",
+    "@syncrea/stillscan-ui": "workspace:*",
     "astro": "7.3.5"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",
     "@playwright/test": "1.63.0",
+    "axe-core": "4.14.1",
     "typescript": "6.0.3",
     "vite": "8.3.4"
   }

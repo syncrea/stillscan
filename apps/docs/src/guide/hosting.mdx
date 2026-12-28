@@ -1,0 +1,43 @@
+---
+title: Hosting the files
+description: Where the model and the WebAssembly file come from, and how to serve them yourself.
+group: Start
+order: 3
+---
+
+Finding the page takes a model and a WebAssembly file that runs it. Both come with the packages and are served by you. stillscan never loads them from anywhere else.
+
+| File                          | From                                  | Size                      |
+| ----------------------------- | ------------------------------------- | ------------------------- |
+| `lcnet100-256-fp16.onnx`      | `@syncrea/stillscan-model-docaligner` | 2.4 MB                    |
+| `ort-wasm-simd-threaded.wasm` | `@syncrea/stillscan`                  | 14.8 MB, 3.8 MB with gzip |
+
+The scanner loads them itself. They are not part of your page's scripts.
+
+## When your bundler finds them
+
+Both packages name their file as `new URL('./file', import.meta.url)`. Many bundlers recognise this form, copy the file and fill in the address. Then you have nothing to do.
+
+## When it does not
+
+If you get `model-load-failed`, copy the files yourself into a folder that your server hands out:
+
+```sh
+mkdir -p public/scanner
+cp node_modules/@syncrea/stillscan-model-docaligner/dist/lcnet100-256-fp16.onnx public/scanner/
+cp node_modules/@syncrea/stillscan/dist/ort-wasm-simd-threaded.wasm public/scanner/
+```
+
+Then say where they are. An address can be absolute or relative to the page.
+
+<Sample file="hosting" region="urls" />
+
+Copy them again after every update, best in your build script. The WebAssembly file has to be the one that comes with your version of the SDK.
+
+## On the server
+
+- **Compress the WebAssembly file.** It shrinks to about a quarter.
+- **Let browsers keep both files.** They only change when you update the packages.
+- **Another host needs CORS.** If the files are on a different origin than your page, that server has to allow it with `Access-Control-Allow-Origin`.
+
+If your site sends a content security policy, or has to work without a network, read [Offline use and security policy](/guide/offline-and-csp/) as well.
