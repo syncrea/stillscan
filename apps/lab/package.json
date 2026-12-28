@@ -11,6 +11,23 @@
       "layer:lab"
     ],
     "targets": {
+      "test-browser": {
+        "inputs": [
+          "default",
+          "^production",
+          "{workspaceRoot}/vitest.browser.shared.mts",
+          "{workspaceRoot}/packages/stillscan/src/*.testing.ts",
+          "{workspaceRoot}/packages/testing/src/**/*",
+          {
+            "externalDependencies": [
+              "vitest",
+              "@vitest/browser-playwright",
+              "playwright",
+              "onnxruntime-web"
+            ]
+          }
+        ]
+      },
       "build": {
         "executor": "nx:run-commands",
         "options": {

@@ -101,6 +101,25 @@ describe('stillscan-scanner', () => {
     },
   );
 
+  it('takes no picture before it has looked again after a pause', async () => {
+    const scanner = createStillScanner();
+    await mount('stillscan-scanner', { scanner });
+    await openCamera(scanner);
+    await click('Take picture');
+    scanner.show({ hint: 'no-page' });
+    await click('Keep page');
+    const shutter = await findButton('Take picture');
+    // The second tap of a double tap.
+    shutter.click();
+    expect(shutter.getAttribute('aria-disabled')).toBe('true');
+    await eventually(() =>
+      expect(shutter.getAttribute('aria-disabled')).toBe('false'),
+    );
+    expect(scanner.snapshot.pages).toHaveLength(1);
+    shutter.click();
+    await findText('No page was found');
+  });
+
   describe('a capture that is still running', () => {
     const startCapture = async (
       name: string,
