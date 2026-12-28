@@ -117,7 +117,7 @@ Decided by the owner on 2026-12-28, after scanning ten pages with it on a phone.
 - **It worked in the hand.** All ten pages were found and taken automatically, and no corner was corrected.
 - **It is weaker on SmartDoc,** the only real photographs it was measured on: 98.0 % against 99.9 %, and 82.9 % against 100 % for pages on a pile. DocAligner was trained on SmartDoc. The README of the package names this and the other limits.
 
-This is less proof than D12 asked for: there is no comparison on the owner's photos yet. That comparison remains the final check before the release. If our model fails it, apps and docs go back by changing one import.
+This is less proof than D12 asked for: there is no comparison on the owner's photos yet. The owner decided on 2026-12-28, after scanning with both on a phone, that the first version ships with our model as it is; photos serve to improve it later. Going back to DocAligner is a change of one import.
 
 ## Risks / Trade-offs
 
@@ -125,7 +125,7 @@ This is less proof than D12 asked for: there is no comparison on the owner's pho
 - **iOS stays unproven** → WebKit runs in automated tests, but it has no real camera. iOS counts as untested until someone runs the device lab on an iPhone, and the docs say so.
 - **Stacking does not beat the sharpest frame on real phones** → the fallback protects the result, and the default can change to `sharpest` without an API change.
 - **DocAligner's training data has unclear origins** → the weights are in their own package with that stated, and are never the starting point for ours.
-- **Our own model fails on photos nobody has tried yet** → the owner's photos are the final check before the release, and DocAligner stays as the alternative.
+- **Our own model fails on photos nobody has tried yet** → DocAligner stays as the alternative, and the model is improved with photos after the first version.
 - **Bundlers treat model and WASM files differently** → explicit URLs always work. A test builds sample apps with Vite, webpack and Angular.
 
 ## Migration Plan

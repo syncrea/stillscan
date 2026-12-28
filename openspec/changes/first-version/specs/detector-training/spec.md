@@ -14,18 +14,17 @@ The training SHALL use only our own renders, openly licensed data recorded with 
 
 ### Requirement: Earn the switch
 
-A model of ours SHALL become the default only by the owner's decision, after a report compared it with the current default on the same pictures and it scanned pages on a phone. Where it is weaker SHALL be written in its package's README. Before a release, the default model SHALL be compared with DocAligner on photos of the owner that were never used for training.
+A model of ours SHALL become the default only by the owner's decision, after a report compared it with the current default on the same pictures and it scanned pages on a phone. Where it is weaker SHALL be written in its package's README. Photos used to compare models SHALL never have been used for training.
 
 #### Scenario: Compare the models
 
 - **WHEN** a training run that may give the default model ends
 - **THEN** a report compares both models on the same pictures, public photographs among them
 
-#### Scenario: Final check before the release
+#### Scenario: A photo is used for training
 
-- **WHEN** a release is prepared
-- **THEN** both models have been compared on the owner's photos
-- **AND** the owner has seen the result before anything is published
+- **WHEN** photos taken for this project are added to a training run
+- **THEN** none of them belongs to a scene of the test set
 
 ### Requirement: Say what the weights are
 

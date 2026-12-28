@@ -48,7 +48,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 6.2 Steadiness and auto-capture
 - [x] 6.3 Pages: order, replace, remove, release
 
-## 7. Our own model (runs alongside; only 7.7 has to be done before the release)
+## 7. Our own model (the first version ships with it as it is)
 
 - [x] 7.1 Python project with `uv`, data manifest with sources and licences
 - [x] 7.2 Renderer for fictional documents on CC0 surfaces
@@ -56,7 +56,6 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 7.4 Photo guide for the owner: what to photograph, how many, how to label
 - [x] 7.5 Full training and comparison with DocAligner on SmartDoc and simulated scenes
 - [x] 7.6 Package our own model and make it the default, with DocAligner as the alternative (D14)
-- [ ] 7.7 Compare both models on the owner's photos, the final check before the release
 - [ ] 7.8 Scan with our own model on an iPhone and on a slower Android phone; so far it ran on one high-end Android phone
 
 ## 8. Public SDK (after 2 to 6)
@@ -97,3 +96,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
   - the limits behind the hints with people who do not know the scanner
   - a content security policy outside Chromium
 - [ ] 11.7 Run `/speed.html` and `/scanner.html` on the Android phone, in good and in dim light; check the noise target and the limits against the numbers
+
+## Later, after the first version
+
+- Improve our own model with photos taken for this project (about 200 for testing first, see `training/docs/photo-guide.md`). The training cannot mix in photos yet. Weak today: narrow coloured bars along an edge, pages on a pile of white sheets.
