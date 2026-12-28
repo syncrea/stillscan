@@ -38,6 +38,9 @@
     },
     {
       "path": "./packages/model-docaligner"
+    },
+    {
+      "path": "./apps/lab"
     }
   ],
   "compilerOptions": {}

@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "release": "nx release",
+    "lab": "nx run lab:serve",
     "docs:dev": "nx run docs:dev",
     "docs:preview": "nx run docs:preview"
   },

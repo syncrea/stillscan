@@ -1,0 +1,51 @@
+{
+  "name": "@stillscan/lab",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Device lab: a page that measures what a phone's camera, memory and GPU can do.",
+  "type": "module",
+  "nx": {
+    "name": "lab",
+    "tags": [
+      "scope:internal",
+      "layer:lab"
+    ],
+    "targets": {
+      "build": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "vite build",
+          "cwd": "{projectRoot}"
+        },
+        "cache": true,
+        "inputs": [
+          "production",
+          "^production"
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ]
+      },
+      "serve": {
+        "executor": "nx:run-commands",
+        "continuous": true,
+        "options": {
+          "command": "vite preview",
+          "cwd": "{projectRoot}"
+        },
+        "dependsOn": [
+          "build"
+        ]
+      }
+    }
+  },
+  "dependencies": {
+    "@stillscan/core": "workspace:*",
+    "@stillscan/graphics": "workspace:*",
+    "@stillscan/runtime": "workspace:*",
+    "onnxruntime-web": "1.31.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "^2.3.0"
+  }
+}

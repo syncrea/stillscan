@@ -21,10 +21,11 @@ agent working in the repo. Read it fully before changing code.
 5. **Frames have one owner.** Whoever receives a frame closes it. Never hold
    camera `VideoFrame`s across a burst: copy, then close.
 6. **Respect the dependency direction** (enforced by
-   `@nx/enforce-module-boundaries`): `core` ← `graphics` ← stages (`camera`,
-   `detection`, `fusion`, `imaging`); `core` ← `session`; all of them ←
-   `stillscan` ← `model-docaligner`, `ui` ← `docs`. Stages never import each
-   other.
+   `@nx/enforce-module-boundaries`): `core` ← `graphics`, `runtime` ← stages
+   (`camera`, `detection`, `fusion`, `imaging`); `core` ← `session`; all of
+   them ← `stillscan` ← `model-docaligner`, `ui` ← `docs`. Stages never import
+   each other. `testing` depends on `core` only and is a `devDependency` of
+   stages and `stillscan`, for tests; no published code imports it.
 7. **No private material.** Only fictional documents, openly licensed data
    and photos taken for this project. Never real customer documents.
 
@@ -34,6 +35,8 @@ agent working in the repo. Read it fully before changing code.
 | --------------------------- | --------------------------------------------- | -------------------------------------------------------------- |
 | `packages/core`             | `@stillscan/core` (internal)                  | Contracts and pure helpers: frames, quads, homographies, codes |
 | `packages/graphics`         | `@stillscan/graphics` (internal)              | WebGL2 context, textures and shader passes                     |
+| `packages/runtime`          | `@stillscan/runtime` (internal)               | The worker shell: calls, frame transfer, cancellation          |
+| `packages/testing`          | `@stillscan/testing` (internal, tests only)   | Fictional documents and simulated bursts with known truth      |
 | `packages/camera`           | `@stillscan/camera` (internal)                | Permission, device choice, resolution, live frame source       |
 | `packages/detection`        | `@stillscan/detection` (internal)             | Runs a pluggable model in a worker, decodes the corners        |
 | `packages/fusion`           | `@stillscan/fusion` (internal)                | Sharpness scoring, alignment, stacking                         |
@@ -43,6 +46,7 @@ agent working in the repo. Read it fully before changing code.
 | `packages/model-docaligner` | `@syncrea/stillscan-model-docaligner` (publ.) | The temporary page detection model                             |
 | `packages/ui`               | `@syncrea/stillscan-ui` (published)           | Themeable web components (Lit), also the example app           |
 | `apps/docs`                 | `@stillscan/docs` (private app)               | Astro documentation site                                       |
+| `apps/lab`                  | `@stillscan/lab` (private app)                | Device lab: measures a real phone, see its README              |
 | `docs/`                     |                                               | TypeScript guidelines and, later, the architecture             |
 | `openspec/`                 |                                               | Requirements (`specs/`) and changes in progress (`changes/`)   |
 
@@ -60,11 +64,23 @@ Always run tasks through Nx with pnpm (`pnpm nx ...`), never the tools directly.
 | --------------------- | -------------------------------------------- |
 | Everything CI runs    | `pnpm check`                                 |
 | One project           | `pnpm nx test core` (or `lint`, `typecheck`) |
+| Tests in browsers     | `pnpm nx test-browser graphics`              |
+| Device lab for phones | `pnpm lab`                                   |
 | Build the packages    | `pnpm build`                                 |
 | Format                | `pnpm format`                                |
 | Release (asks first)  | `pnpm nx release --dry-run`                  |
 | Docs site: dev server | `pnpm nx dev docs`                           |
 | Docs site: build      | `pnpm nx build docs`                         |
+
+## Tests
+
+- `*.test.ts` runs in Node, `*.browser.test.ts` in headless Chromium and
+  WebKit. Use the browser only for what Node does not have. The browsers come
+  from `pnpm exec playwright install chromium-headless-shell webkit`.
+- WebKit on Linux has no WebGL in workers (Apple's builds do) and no camera.
+  Test shaders on the page there, and never call that "tested on iOS".
+- Coordinates, frame ownership and the rules for stages are documented on the
+  types in `packages/core/src` (`geometry.ts`, `frame.ts`, `stages.ts`).
 
 ## Definition of done
 
