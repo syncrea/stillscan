@@ -11,6 +11,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./worker": {
+      "types": "./src/worker.ts",
+      "import": "./src/worker.ts",
+      "default": "./src/worker.ts"
+    },
     "./package.json": "./package.json"
   },
   "nx": {
@@ -20,12 +25,32 @@
       "layer:stage"
     ],
     "targets": {
-      "test-browser": {}
+      "test-browser": {
+        "inputs": [
+          "default",
+          "^production",
+          "{workspaceRoot}/vitest.browser.shared.mts",
+          "{workspaceRoot}/packages/model-docaligner/src/**/*",
+          {
+            "externalDependencies": [
+              "vitest",
+              "@vitest/browser-playwright",
+              "playwright",
+              "onnxruntime-web"
+            ]
+          }
+        ]
+      }
     }
   },
   "dependencies": {
     "@stillscan/core": "workspace:*",
-    "@stillscan/graphics": "workspace:*"
+    "@stillscan/graphics": "workspace:*",
+    "onnxruntime-web": "1.31.1"
   },
-  "description": "Page detection: runs a pluggable model in a worker and decodes its corners."
+  "description": "Page detection: runs a pluggable model in a worker and decodes its corners.",
+  "devDependencies": {
+    "@stillscan/runtime": "workspace:*",
+    "@stillscan/testing": "workspace:*"
+  }
 }
