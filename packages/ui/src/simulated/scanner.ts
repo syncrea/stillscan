@@ -35,6 +35,8 @@ export interface SimulatedView {
   /** 0 to 1. */
   readonly pictureProgress?: number;
   readonly isWaitingForChange?: boolean;
+  /** A picture that is taken now is marked as likely blurred. */
+  readonly isBlurred?: boolean;
 }
 
 export type SimulatedCall =
@@ -386,6 +388,7 @@ export const createSimulatedScanner = ({
     const source = createCanvas(picture);
     contextOf(source).drawImage(picture, 0, 0);
     const quad = pictureQuad();
+    const { isBlurred } = view;
     update({ status: 'processing', hint: undefined, outline: undefined });
     await Promise.all([wait(processingDelay), loading]);
     if (run !== camera) {
@@ -407,6 +410,7 @@ export const createSimulatedScanner = ({
             frameCount: 10,
             stopReason: 'target-reached',
             noise: 0.003,
+            ...(isBlurred && { isLikelyBlurred: true }),
           },
         },
         isDetected: isFound,

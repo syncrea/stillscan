@@ -16,6 +16,16 @@ if (captured.success && captured.value.source.type === 'camera') {
 }
 // #endregion
 
+const suggestRetake = (): void => undefined;
+// #region blurred
+scanner.subscribe(({ pages }) => {
+  const source = pages.at(-1)?.source;
+  if (source?.type === 'camera' && source.capture.isLikelyBlurred) {
+    suggestRetake();
+  }
+});
+// #endregion
+
 // #region settings
 const quickScanner = createScanner({
   model: pageDetector(),

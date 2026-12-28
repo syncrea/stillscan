@@ -47,6 +47,15 @@ The scanner SHALL ask to hold still while a picture is being taken, and SHALL sh
 - **WHEN** the person prefers reduced motion
 - **THEN** the picture freezes without a flash
 
+### Requirement: Say when a page may be blurred
+
+The review SHALL show a note when the page is marked as likely blurred. The app SHALL be able to replace its text.
+
+#### Scenario: Page moved
+
+- **WHEN** a page marked as likely blurred is reviewed
+- **THEN** a note suggests to take it again if small print is hard to read
+
 ### Requirement: Take on the app's look
 
 Every colour, radius, space and font of the components SHALL come from a documented design token.

@@ -223,10 +223,10 @@ export interface CaptureRequest {
   /** Milliseconds between two frames. */
   readonly interval: number;
   /**
-   * Milliseconds from the first outline to the shutter, or `after-all` for a
-   * shutter once every frame was shown.
+   * Milliseconds from the first outline to the shutter, `after-all` for a
+   * shutter once every frame was shown, or `by-itself` for the automatic one.
    */
-  readonly shutter: number | 'after-all';
+  readonly shutter: number | 'after-all' | 'by-itself';
   /** One capture is made with each of these, all of the same frames. */
   readonly settings: readonly Partial<CaptureSettings>[];
 }
@@ -237,7 +237,7 @@ export interface CaptureOutcome {
   readonly file: string;
   readonly measured: Pick<
     Extract<ScannerDiagnostic, { readonly type: 'capture' }>,
-    'light' | 'taken'
+    'light' | 'taken' | 'total'
   >;
 }
 
@@ -263,7 +263,7 @@ const captureOnce = async (
   let measured: CaptureOutcome['measured'] | undefined;
   const scanner = createScanner({
     model,
-    isAutoCaptureEnabled: false,
+    isAutoCaptureEnabled: shutter === 'by-itself',
     capture: settings,
     onDiagnostic: (diagnostic) => {
       isLoaded ||= diagnostic.type === 'model-loaded';
@@ -292,14 +292,22 @@ const captureOnce = async (
       await wait(interval);
     };
     const showing = showRest();
-    if (shutter === 'after-all') {
+    if (shutter === 'by-itself') {
+      await showing;
+      // Over and over, until there was a moment to take the picture in.
+      for (let i = 0; !measured && i < 5 * frames.length; i++) {
+        show(frames[i % frames.length]);
+        await wait(interval);
+      }
+      await until(scanner, () => measured !== undefined);
+    } else if (shutter === 'after-all') {
       await showing;
     } else {
       await wait(shutter - (performance.now() - start));
     }
-    const captured = scanner.capture();
+    const captured = shutter === 'by-itself' ? undefined : scanner.capture();
     await showing;
-    const page = valueOf(await captured);
+    const page = captured ? valueOf(await captured) : scanner.snapshot.pages[0];
     if (!measured) {
       throw new Error('no diagnostic');
     }

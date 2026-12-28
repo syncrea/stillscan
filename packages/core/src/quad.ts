@@ -169,3 +169,16 @@ export const quadIoU = (a: Quad, b: Quad): number => {
   );
   return overlap / (quadArea(a) + quadArea(b) - overlap);
 };
+
+/**
+ * How far the corners moved between two sightings: the largest movement of a
+ * corner over the page's size (the square root of its area). Corners change
+ * their names when a page turns past 45 degrees, so the best match counts.
+ */
+export const cornerMovement = (from: Quad, to: Quad): number => {
+  const [a, b] = [quadToPoints(from), quadToPoints(to)];
+  const largest = [0, 1, 2, 3].map((turn) =>
+    Math.max(...a.map((p, i) => distance(p, b[(i + turn) % 4]))),
+  );
+  return Math.min(...largest) / Math.sqrt(quadArea(to));
+};

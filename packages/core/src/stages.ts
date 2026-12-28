@@ -60,6 +60,8 @@ export interface ScoreInput {
   readonly frame: Frame;
   /** Measure only here, so a sharp desk does not hide a blurry page. */
   readonly quad?: Quad;
+  /** How long the frame was exposed, in milliseconds. Left out when nobody knows, which is the usual case. */
+  readonly exposureTime?: number;
 }
 
 /** How good a frame is. */
@@ -74,6 +76,14 @@ export interface FrameScore {
    * merged frames have to tell.
    */
   readonly noise?: number;
+  /**
+   * How far the page moved in the picture while this frame was exposed, as a
+   * share of the page's size (the square root of its area). Print smears by as
+   * much; 0.001 is a quarter of a millimetre on A4. The built-in stage works it
+   * out from the frame before, so it is an estimate, and missing for the first
+   * frame. Without it, nothing waits for the page to rest.
+   */
+  readonly blur?: number;
 }
 
 /** Judges how sharp and how bright a frame is. */

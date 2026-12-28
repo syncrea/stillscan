@@ -10,6 +10,7 @@ import {
   type Size,
 } from '@stillscan/core';
 import { LUMA_WHITE, type Luma, type LumaReader } from './luma';
+import { profilePage, type PageProfiles } from './movement';
 
 export interface SharpnessReading {
   /** Strength of the edges relative to the brightness. Noise adds next to nothing. */
@@ -21,6 +22,8 @@ export interface SharpnessReading {
 export interface SampledReading extends SharpnessReading {
   /** Standard deviation on blank paper as a share of its brightness. Left out when there is no room to measure it. */
   readonly noise?: number;
+  /** For finding out how far the page moves until the next frame. */
+  readonly profiles: PageProfiles;
 }
 
 /** Side of the squares the picture is judged in, in pixels. */
@@ -280,7 +283,8 @@ export const measureSampledSharpness = (
   const horizontal = aboveNoise(rows, (x, y) =>
     isInside(area.x + x, area.y + y * stepY),
   );
-  const vertical = aboveNoise(transpose(columns), (y, x) =>
+  const turned = transpose(columns);
+  const vertical = aboveNoise(turned, (y, x) =>
     isInside(area.x + x * stepX, area.y + y),
   );
   const noises = [horizontal.noise, vertical.noise].filter(
@@ -293,6 +297,7 @@ export const measureSampledSharpness = (
     ]),
     // Lines across and along the light's slope differ a little; the calmer one shows the paper.
     ...(noises.length > 0 && { noise: Math.min(...noises) }),
+    profiles: profilePage(frame, area, rows, turned),
   };
 };
 

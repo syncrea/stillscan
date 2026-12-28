@@ -44,6 +44,31 @@ By default, a person SHALL hold still for no longer than 0.5 s after the shutter
 - **WHEN** a capture goes on because single frames are noisy
 - **THEN** the hint `hold-longer` is reported
 
+### Requirement: Take the page at rest
+
+The SDK SHALL go on looking at frames until the shutter, whatever the memory limit, and SHALL prefer newer frames among those that are about as sharp. It SHALL estimate how far the page moved while a frame was exposed. As long as that is more than print can bear, a capture SHALL wait for a better frame within its time limit.
+
+#### Scenario: Phone comes to rest
+
+- **WHEN** the first frames of a page are blurred and later ones are sharp
+- **THEN** the result is one of the later frames
+
+#### Scenario: Page that fills a large picture
+
+- **WHEN** the memory limit leaves room for only two frames
+- **THEN** every new frame can still replace the best one
+
+#### Scenario: Steady hand
+
+- **WHEN** the page is at rest from the first frame on
+- **THEN** the capture takes no longer than without the estimate
+
+#### Scenario: Page never rests
+
+- **WHEN** the time is up and the page moved in every frame
+- **THEN** the result is the sharpest frame
+- **AND** it is marked as likely blurred
+
 ### Requirement: Use the frames from before the shutter
 
 The SDK SHALL collect good frames while a page is held in view, so that a capture only waits for what is still missing.

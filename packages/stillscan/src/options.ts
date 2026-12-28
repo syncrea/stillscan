@@ -62,6 +62,8 @@ export interface CaptureStep {
   readonly brightness?: number;
   /** Only for `score`: noise of this one frame, in the unit of `CaptureSettings.noiseTarget`. */
   readonly noise?: number;
+  /** Only for `score`: how far the page moved while this frame was exposed, see `FrameScore.blur`. */
+  readonly blur?: number;
   /** Only for `align`: why the frame could not be merged. Missing when it could. */
   readonly misalignment?: Misalignment;
 }

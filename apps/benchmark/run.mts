@@ -1,7 +1,7 @@
 /**
  * Runs the benchmark: `pnpm nx bench benchmark`. `BENCH=full` in front of it
- * takes more pages; `BENCH=dark` only reads dark pages; `BENCH=noise` only
- * works out from which noise on merging pays, and how long a hold in dim light
+ * takes more pages; `BENCH=dark` only reads dark pages, `BENCH=moving` only
+ * those of a hand that moves; `BENCH=noise` only works out from which noise on merging pays, and how long a hold in dim light
  * has to be. `MODEL=docaligner` takes that model instead of our own.
  */
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
@@ -21,6 +21,7 @@ import { wordsRead } from './src/words.ts';
 
 const isFull = process.env['BENCH'] === 'full';
 const isDarkOnly = process.env['BENCH'] === 'dark';
+const isMovingOnly = process.env['BENCH'] === 'moving';
 const isNoiseOnly = process.env['BENCH'] === 'noise';
 const modelName =
   process.env['MODEL'] === 'docaligner' ? 'docaligner' : 'page-detector';
@@ -66,6 +67,15 @@ const CONDITIONS = {
       distance: 0.2,
     },
   },
+  // A slow swing of 4 mm to each side, up to 2 cm per second, as when somebody
+  // is still looking for the right place. The exposure is that of a lamp.
+  'moving hand': {
+    brightness: 0.5,
+    noise: 1,
+    exposureTime: 1 / 30,
+    framesPerSecond: 8,
+    sway: { x: 4, y: 2, period: 1.3 },
+  },
 } as const satisfies Readonly<Record<string, Light>>;
 
 /** From good to dim, for the noise curve. */
@@ -88,6 +98,8 @@ const HD_INTERVAL = 250;
 const HD_SHUTTER = 500;
 /** The dark page has to come to rest first. */
 const DARK_SHUTTER = 1250;
+/** Conditions in which the scanner decides itself when to take the picture. */
+const TAKEN_BY_ITSELF: Run['condition'] = 'moving hand';
 /** This computer draws without a GPU, so at the large size everything takes that much longer, limits included. */
 const LARGE_SLOWDOWN = 3.6;
 /** Limits for noisy light that are compared, in milliseconds. */
@@ -95,7 +107,7 @@ const HOLDS = [500, 1000, 1500, 2000, 2500];
 const TIME_LIMITS = { timeLimit: 500, noisyTimeLimit: 1500 };
 
 const hdPages: Run['pages'] =
-  isFull || isNoiseOnly || isDarkOnly
+  isFull || isNoiseOnly || isDarkOnly || isMovingOnly
     ? [1, 2, 3, 4].flatMap((seed) =>
         (['letter', 'invoice', 'form'] as const).map(
           (kind) => [kind, seed] as const,
@@ -106,7 +118,7 @@ const hdPages: Run['pages'] =
         ['invoice', 2],
       ];
 const largePages: Run['pages'] =
-  isFull || isDarkOnly
+  isFull || isDarkOnly || isMovingOnly
     ? [
         ['letter', 1],
         ['invoice', 2],
@@ -141,10 +153,23 @@ const ALL_RUNS: readonly Run[] = [
     condition: 'dark page',
     pages: largePages,
   },
+  { name: '1080 x 1920', size: HD, condition: 'moving hand', pages: hdPages },
+  {
+    name: '3072 x 4080',
+    size: LARGE,
+    condition: 'moving hand',
+    pages: largePages,
+  },
 ];
-const RUNS = isDarkOnly
-  ? ALL_RUNS.filter(({ condition }) => condition === 'dark page')
-  : ALL_RUNS;
+/** One row alone, as `good light 1080`: many in a row fill the memory. */
+const onlyRow = process.env['ROW'];
+const RUNS = ALL_RUNS.filter(({ name, condition }) =>
+  onlyRow
+    ? `${condition} ${name}`.startsWith(onlyRow)
+    : isDarkOnly
+      ? condition === 'dark page'
+      : !isMovingOnly || condition === 'moving hand',
+);
 
 const root = import.meta.dirname;
 const start = performance.now();
@@ -380,11 +405,13 @@ try {
   /** What a person gets with the default settings, next to the best single frame of all. */
   const measureReading = async (): Promise<void> => {
     say(
-      '| Camera | Condition | Pages | Sharpest of all frames | As shipped | Better / worse | Single frames | Frames in a stack | Noise of one frame | Held after the shutter |',
+      '| Camera | Condition | Pages | Sharpest of all frames | As shipped | Better / worse | Single frames | Frames in a stack | Noise of one frame | Held after the shutter | Marked as blurred |',
     );
-    say('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+    say('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
     for (const { name, size, condition, pages } of RUNS) {
-      const slowdown = size === LARGE ? LARGE_SLOWDOWN : 1;
+      const isByItself = condition === TAKEN_BY_ITSELF;
+      // How fast a page moves can only be told in real time.
+      const slowdown = size === LARGE && !isByItself ? LARGE_SLOWDOWN : 1;
       const results = [];
       for (const [kind, seed] of pages) {
         const request = {
@@ -392,8 +419,8 @@ try {
           light: CONDITIONS[condition],
           size,
           seed,
-          frameCount: FRAMES,
-          interval: HD_INTERVAL * slowdown,
+          frameCount: isByItself ? 2 * FRAMES : FRAMES,
+          interval: isByItself ? HD_INTERVAL / 2 : HD_INTERVAL * slowdown,
         };
         const best = await captureAndRead(`${size.width} ${condition} best`, {
           ...request,
@@ -402,8 +429,10 @@ try {
         });
         const shipped = await captureAndRead(`${size.width} ${condition}`, {
           ...request,
-          shutter:
-            (condition === 'dark page' ? DARK_SHUTTER : HD_SHUTTER) * slowdown,
+          shutter: isByItself
+            ? 'by-itself'
+            : (condition === 'dark page' ? DARK_SHUTTER : HD_SHUTTER) *
+              slowdown,
           settings: [
             {
               timeLimit: TIME_LIMITS.timeLimit * slowdown,
@@ -437,7 +466,15 @@ try {
         )} | ${range(
           outcomes.map(({ measured }) => measured.taken / slowdown / 1000),
           2,
-        )} s |`,
+        )} s | ${
+          outcomes.filter(
+            ({ page: { source } }) =>
+              source.type === 'camera' && source.capture.isLikelyBlurred,
+          ).length
+        } |`,
+      );
+      console.error(
+        JSON.stringify(shares.map((row) => row.map((v) => +v.toFixed(3)))),
       );
     }
     const clean = await Promise.all(
@@ -499,7 +536,7 @@ try {
     await measureNoise();
     await measureHold();
   } else {
-    if (!isDarkOnly) {
+    if (!isDarkOnly && !isMovingOnly && !onlyRow) {
       await measureDetection();
     }
     await measureReading();
