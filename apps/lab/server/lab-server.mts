@@ -39,6 +39,7 @@ const saveReport = async (
 ): Promise<string> => {
   const report = JSON.parse(body) as {
     readonly text?: unknown;
+    readonly page?: unknown;
     readonly resolution?: unknown;
     readonly granted?: unknown;
   };
@@ -136,7 +137,9 @@ export const labServer = (folders: LabFolders): Plugin => ({
     server.httpServer?.once('listening', () => {
       console.log('\n  Open one of these on the phone (same Wi-Fi):');
       lanAddresses().forEach((address) =>
-        console.log(`    https://${address}:${port}/`),
+        console.log(
+          `    https://${address}:${port}/scan.html to scan, https://${address}:${port}/ to measure the phone`,
+        ),
       );
       console.log(
         '  The browser warns about the certificate, because it is self-signed. Continue anyway.\n',

@@ -83,13 +83,14 @@ export interface CollectorOptions {
 export interface Collector {
   /**
    * Offers a frame and hands it over: it is closed when it is not needed.
-   * Returns at once. While an earlier frame is still being looked at, the new
-   * one is dropped, so offer whatever the camera delivers.
+   * While an earlier frame is still being looked at, the new one is dropped,
+   * so offer whatever the camera delivers. The promise settles when this frame
+   * was looked at or dropped; it never rejects because of the frame.
    *
    * @param quad - The page in the frame's pixels. Without it the whole
    *   picture is used.
    */
-  readonly offer: (frame: Frame, quad?: Quad) => void;
+  readonly offer: (frame: Frame, quad?: Quad) => Promise<void>;
   /**
    * Asks for the picture. Resolves at once when it is good enough already;
    * otherwise keep offering frames until it does. Call it once; it ends the
@@ -625,7 +626,7 @@ export const createCollector = ({
   };
 
   return {
-    offer: (frame, quad) => {
+    offer: async (frame, quad) => {
       // With very large frames there is only room for one besides the reference.
       const hasRoom = countAtHand() < maxFrames;
       if (phase === 'over' || intake || !hasRoom || isTimeUp()) {
@@ -640,6 +641,7 @@ export const createCollector = ({
         }
       };
       intake = run();
+      await intake;
     },
     finish,
     discard,

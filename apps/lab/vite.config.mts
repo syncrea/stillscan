@@ -16,6 +16,15 @@ export default defineConfig({
       results: join(import.meta.dirname, 'results'),
     }),
   ],
-  build: { target: 'es2022', outDir: 'dist', emptyOutDir: true },
+  build: {
+    target: 'es2022',
+    outDir: 'dist',
+    emptyOutDir: true,
+    rolldownOptions: {
+      input: ['index.html', 'scan.html'].map((page) =>
+        join(import.meta.dirname, page),
+      ),
+    },
+  },
   preview: { host: true, port: 5180, strictPort: true },
 });

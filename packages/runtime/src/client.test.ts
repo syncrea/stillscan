@@ -82,6 +82,40 @@ describe('worker calls', () => {
     expect(firstByte(frame)).toBe(1);
   });
 
+  it('passes a port on, so that the worker can call the page', async () => {
+    const { client } = setUp({
+      ask: async ({
+        port,
+      }: {
+        readonly port: MessagePort;
+      }): Promise<Result<number>> => {
+        const { client: page } = connect<{
+          readonly double: (
+            input: { readonly value: number },
+            context: StageContext,
+          ) => Promise<Result<number>>;
+        }>(port as unknown as Endpoint, () => port.close());
+        port.start();
+        const answer = await page.call('double', { value: 21 });
+        page.close();
+        return answer as Result<number>;
+      },
+    });
+    const { port1, port2 } = new MessageChannel();
+    serveOperations(
+      {
+        double: async ({ value }: { readonly value: number }) =>
+          succeed(value * 2),
+      },
+      port1 as unknown as Endpoint,
+    );
+    port1.start();
+    expect(
+      await client.call('ask', { port: port2 as unknown as MessagePort }),
+    ).toEqual({ success: true, value: 42 });
+    port1.close();
+  });
+
   it('lets a handler keep a frame by taking it over', async () => {
     const kept: Frame[] = [];
     const { client } = setUp({

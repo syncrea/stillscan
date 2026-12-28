@@ -1,5 +1,6 @@
 /** Turns frames of a page into one clean picture: sharpness scoring, alignment and a running stack. */
 export * from './align';
+export { breathe } from './breathe';
 export {
   createCollector,
   type CaptureProblem,

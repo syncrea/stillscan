@@ -132,6 +132,12 @@ importers:
       '@stillscan/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@syncrea/stillscan':
+        specifier: workspace:*
+        version: link:../../packages/stillscan
+      '@syncrea/stillscan-model-docaligner':
+        specifier: workspace:*
+        version: link:../../packages/model-docaligner
       onnxruntime-web:
         specifier: 1.31.1
         version: 1.31.1
@@ -244,9 +250,18 @@ importers:
       '@stillscan/imaging':
         specifier: workspace:*
         version: link:../imaging
+      '@stillscan/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@stillscan/session':
         specifier: workspace:*
         version: link:../session
+      '@stillscan/testing':
+        specifier: workspace:*
+        version: link:../testing
+      onnxruntime-web:
+        specifier: 1.31.1
+        version: 1.31.1
 
   packages/testing:
     dependencies:

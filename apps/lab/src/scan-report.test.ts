@@ -1,0 +1,44 @@
+import { formatScanReport } from './scan-report';
+
+describe('formatScanReport', () => {
+  it('works before anything happened', () => {
+    const text = formatScanReport({
+      device: 'a phone',
+      diagnostics: [],
+      errors: [],
+    });
+    expect(text).toContain('granted: nothing');
+    expect(text).not.toContain('## Errors');
+  });
+
+  it('lists what was measured and what went wrong', () => {
+    const text = formatScanReport({
+      device: 'a phone',
+      requested: '4x3',
+      granted: { width: 3072, height: 4080 },
+      diagnostics: [
+        { type: 'detection', found: true, milliseconds: 150, roundTrip: 170 },
+        {
+          type: 'capture',
+          trigger: 'auto',
+          origin: {
+            strategy: 'stacked',
+            frameCount: 6,
+            stopReason: 'target-reached',
+            noise: 0.0028,
+          },
+          framesSeen: 9,
+          total: 1234.4,
+          steps: { collect: 700, detect: 150, rectify: 200, enhance: 180 },
+        },
+        { type: 'problem', step: 'align', detail: 'too dark' },
+      ],
+      errors: ['Camera: camera-ended'],
+    });
+    expect(text).toContain('shutterToPage: 1234 ms');
+    expect(text).toContain('framesUsed: 6 of 9 looked at');
+    expect(text).toContain('pageFound: 1 of 1');
+    expect(text).toContain('- align: too dark');
+    expect(text).toContain('- Camera: camera-ended');
+  });
+});

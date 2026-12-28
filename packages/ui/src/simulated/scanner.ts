@@ -166,6 +166,8 @@ export const createSimulatedScanner = ({
     autoCapture: { isEnabled: true, progress: 0, isWaitingForChange: false },
     pages: [],
     pictureProgress: 0,
+    isPaused: false,
+    isImporting: false,
   };
   let isPlaying = shouldPlay;
   let view: SimulatedView = {};
@@ -306,8 +308,10 @@ export const createSimulatedScanner = ({
     bottomLeft: { x: 0, y: height },
   });
 
-  const capture: Scanner['capture'] = async ({ replacePageId } = {}) => {
-    if (snapshot.status !== 'running') {
+  const capture: Scanner['capture'] = async ({
+    replacePageId = snapshot.retakePageId,
+  } = {}) => {
+    if (snapshot.status !== 'running' || snapshot.isPaused) {
       return fail('not-running');
     }
     const run = camera;
@@ -343,7 +347,7 @@ export const createSimulatedScanner = ({
       }),
       replacePageId,
     );
-    update({ status: 'running' });
+    update({ status: 'running', retakePageId: undefined });
     if (isPlaying) {
       sheetIndex = (sheetIndex + 1) % SHEET_COUNT;
       sheetImage = undefined;
@@ -396,6 +400,9 @@ export const createSimulatedScanner = ({
 
   const removePages = (ids: readonly string[]): void => {
     ids.forEach((id) => stored.delete(id));
+    if (ids.some((id) => id === snapshot.retakePageId)) {
+      update({ retakePageId: undefined });
+    }
     update({ pages: snapshot.pages.filter(({ id }) => !ids.includes(id)) });
   };
 
@@ -405,6 +412,7 @@ export const createSimulatedScanner = ({
     if (snapshot.status !== 'idle') {
       update({
         status: 'idle',
+        isPaused: false,
         hint: undefined,
         outline: undefined,
         pictureProgress: 0,
@@ -468,6 +476,19 @@ export const createSimulatedScanner = ({
       update({
         autoCapture: { ...snapshot.autoCapture, isEnabled, progress: 0 },
       }),
+    setRetake: (retakePageId) => update({ retakePageId }),
+    pause: () => {
+      if (snapshot.status === 'running' && !snapshot.isPaused) {
+        stopTimers();
+        update({ isPaused: true, outline: undefined, pictureProgress: 0 });
+      }
+    },
+    resume: () => {
+      if (snapshot.isPaused) {
+        update({ isPaused: false });
+        play();
+      }
+    },
     importImage: async (image, { replacePageId } = {}) => {
       await wait(delay);
       const failure = takeFailure('importImage');

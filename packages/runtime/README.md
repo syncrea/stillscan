@@ -15,6 +15,10 @@ Runs heavy work in one worker, so the page stays responsive.
   step: it runs one at a time, keeps only the newest waiting frame and closes
   the ones it skips.
 
+A `MessagePort` inside an input moves along. With one, the worker can call the
+page: the page answers with `serveOperations(handlers, port)` and the worker
+talks to it with `connect(port)`. Call `port.start()` on both sides.
+
 ## Building a worker
 
 The default worker is inlined as text, so it works with any bundler of the
@@ -29,7 +33,7 @@ const client = await startWorker<Operations>({ source });
 
 The suffix is handled by `inlineWorker()` from
 `@stillscan/runtime/inline-worker-plugin`. Add it to `plugins` in
-`tsdown.config.ts` and in `vitest.browser.config.mts`.
+`tsdown.config.ts`. The shared settings of the browser tests have it already.
 
 An app whose content security policy forbids `blob:` workers hosts the worker
 file itself and passes `workerUrl`. The published SDK therefore has to ship the

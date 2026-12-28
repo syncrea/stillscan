@@ -4,6 +4,7 @@ import type {
   PageInfo,
   Quad,
   Result,
+  ScannerError,
   Size,
 } from '@stillscan/core';
 import type { ScannerState } from '@stillscan/session';
@@ -15,6 +16,27 @@ export interface ScannerSnapshot extends ScannerState {
    * It grows while the page is held and starts again with another page.
    */
   readonly pictureProgress: number;
+  /** The last failure with everything known about it. It comes and goes with `lastError`. */
+  readonly lastFailure?: ScannerError;
+  /** The running camera. Left out while there is none. */
+  readonly camera?: RunningCamera;
+  /** Nothing is detected or captured until `resume()`. */
+  readonly isPaused: boolean;
+  /** A photo is being made into a page. */
+  readonly isImporting: boolean;
+  /** The page that the next capture replaces, see `setRetake`. */
+  readonly retakePageId?: string;
+}
+
+/** The camera whose picture is shown. */
+export interface RunningCamera {
+  /** Left out when the browser does not tell. */
+  readonly deviceId?: string;
+  /** Size of the live picture as shown. It changes when the phone is turned. */
+  readonly size: Size;
+  /** Some phones only know it a moment after the start. */
+  readonly hasTorch: boolean;
+  readonly isTorchOn: boolean;
 }
 
 /** A camera the person can choose. */
@@ -57,6 +79,21 @@ export interface Scanner {
   /** Takes the page in view, or the whole picture when there is none. */
   capture(options?: CaptureOptions): Promise<Result<PageInfo>>;
   setAutoCapture(isEnabled: boolean): void;
+  /**
+   * The next capture, automatic or manual, replaces this page, and the page in
+   * view may be captured again at once. It ends with that capture (a failed
+   * one can be repeated), with `undefined`, and when the page is removed.
+   */
+  setRetake(pageId: string | undefined): void;
+  /**
+   * Stops detecting and collecting, for example while a person reviews a page.
+   * The camera and its live picture go on. A capture that is running is still
+   * finished; new ones fail with `not-running`. Without a running camera it
+   * does nothing, and stopping or starting the camera ends the pause.
+   */
+  pause(): void;
+  /** Goes on after `pause`. A page that was captured before and is still in view is not captured again by itself. */
+  resume(): void;
   /** Adds a page from an existing picture. Works without the camera. */
   importImage(image: Blob, options?: CaptureOptions): Promise<Result<PageInfo>>;
 
