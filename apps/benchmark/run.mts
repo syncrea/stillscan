@@ -51,16 +51,16 @@ const CONDITIONS = {
   // first frames come while the phone still moves into place.
   'dark page': {
     brightness: 0.22,
-    noise: 1.2,
+    noise: 0.7,
     grain: 1,
     exposureTime: 1 / 120,
     framesPerSecond: 4,
     arrival: {
-      duration: 1,
-      turn: 6,
-      tilt: { x: 7, y: -5 },
+      duration: 0.5,
+      turn: 8,
+      tilt: { x: 10, y: -7 },
       shift: { x: 0.04, y: 0.03 },
-      distance: 0.12,
+      distance: 0.2,
     },
   },
 } as const satisfies Readonly<Record<string, Light>>;
