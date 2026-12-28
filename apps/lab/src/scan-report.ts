@@ -1,5 +1,7 @@
 import type {
+  CaptureStep,
   DownloadTiming,
+  Misalignment,
   ScannerDiagnostic,
   Size,
 } from '@syncrea/stillscan';
@@ -52,6 +54,48 @@ export const describeDownload = ({
         ? 'from the cache'
         : `${megabytes(transferred)} over the network`;
   return `${Math.round(time)} ms, ${megabytes(bytes)}, ${way}`;
+};
+
+/** Why a frame could not be merged, in one line. */
+const describeMisalignment = ({
+  reason,
+  features,
+  tracked,
+  agreeing,
+  residual,
+  uncertainty,
+  moved,
+}: Misalignment): string =>
+  [
+    `not merged: ${reason}`,
+    `${features} places`,
+    `${tracked} found again`,
+    `${agreeing} agree`,
+    ...(residual === undefined ? [] : [`off by ${residual.toFixed(2)} px`]),
+    ...(uncertainty === undefined
+      ? []
+      : [`uncertain by ${uncertainty.toFixed(2)} px`]),
+    ...(moved === undefined ? [] : [`page moved ${Math.round(moved)} px`]),
+  ].join(', ');
+
+/** How many of the frames that were tried fitted over each other. Nothing when none was tried. */
+export const describeMerging = (
+  timeline: readonly CaptureStep[],
+): string | undefined => {
+  const tried = timeline.filter(({ step }) => step === 'align');
+  const reasons = tried.flatMap(
+    ({ misalignment }) => misalignment?.reason ?? [],
+  );
+  const counts = [...new Set(reasons)].map(
+    (reason) =>
+      `${reasons.filter((other) => other === reason).length} ${reason}`,
+  );
+  return tried.length === 0
+    ? undefined
+    : [
+        `${tried.length - reasons.length} of ${tried.length} frames fitted`,
+        ...counts,
+      ].join(', ');
 };
 
 /** The numbers of a run as text. */
@@ -145,6 +189,9 @@ export const formatScanReport = ({
           strategy: origin.strategy,
           framesUsed: `${origin.frameCount} of ${framesSeen} looked at`,
           stopReason: origin.stopReason,
+          ...(describeMerging(timeline) && {
+            merging: describeMerging(timeline),
+          }),
           ...(origin.strategy === 'stacked'
             ? { noise: origin.noise.toFixed(4) }
             : { fallbackReason: origin.reason }),
@@ -159,13 +206,22 @@ export const formatScanReport = ({
           },
           steps: steps(times),
           timeline: timeline.map(
-            ({ step, worker, start, duration, sharpness, noise }) =>
+            ({
+              step,
+              worker,
+              start,
+              duration,
+              sharpness,
+              noise,
+              misalignment,
+            }) =>
               [
                 `${Math.round(start)} ms: ${step} ${Math.round(duration)} ms (${worker})`,
                 ...(sharpness === undefined
                   ? []
                   : [`sharpness ${sharpness.toFixed(3)}`]),
                 ...(noise === undefined ? [] : [`noise ${noise.toFixed(4)}`]),
+                ...(misalignment ? [describeMisalignment(misalignment)] : []),
               ].join(', '),
           ),
         }),

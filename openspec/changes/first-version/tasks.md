@@ -85,3 +85,4 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.6 Two workers, and the measured noise decides between one frame and a stack; `/speed.html` in the device lab
 - [x] 11.8 Tell whether pages can be found yet, load the model early, try again after a failure
 - [ ] 11.7 Run `/speed.html` and `/scanner.html` on the Android phone, in good and in dim light; check the noise target and the limits against the numbers
+- [ ] 11.9 On the Android phone: tap "Only test merging" on `/speed.html`, then scan the dark page of the third visit again with `/scanner.html`; check in the reports that frames are merged and how long `align` takes

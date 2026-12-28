@@ -159,3 +159,13 @@ The same phone at 3072 x 4080, eight automatic captures in two visits, the secon
 - All eight used a single frame. **Merging noisy frames has never run on a phone.**
 - In dimmer light this phone exposes longer instead of getting noisier. The risk there is motion blur, which merging does not remove; choosing the sharpest frame helps.
 - The exposure time is read when the camera starts and does not change during a visit, and ISO is always 100.
+
+## The first capture that wanted to merge, 2026-12-28
+
+The same phone at 3072 x 4080. One of nine captures was noisy (0.015 to 0.019, at a brightness of 0.46) and was to be merged. One frame of five fitted, so the page is a single frame (`too-few-aligned`).
+
+- **All four failures had the first frame in them.** Replaying the queue with the sharpness from the report gives the pairs: the first frame against three later ones, a new start from the third, one success without the first frame, then the first frame once more. The report does not name the pairs, so this is worked out, not read off.
+- **That first frame was taken about 2 s before the page came to rest.** In simulations a page that is turned by up to 4 degrees, tilted by up to 5 and up to 9 % further away failed the same way in 4 of 12 tries, all of them against the first frame. Noise, blotches, a fixed pattern, low contrast, little print, a changing focus and a trembling hand alone did not cause a single failure. A strong shadow edge caused one in three.
+- **The noise may not be noise.** The other pages in the same minutes had 0.003 to 0.004, and less light explains about 0.006. A printed or structured surface measures as noise too, and merging does not remove it.
+
+Since then alignment starts from the page's corners, and an odd reference is given up after two frames. The half-size pictures for it come from the camera's planes instead of a canvas. None of this has run on the phone yet.
