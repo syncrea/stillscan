@@ -30,6 +30,7 @@
           "default",
           "^production",
           "{workspaceRoot}/vitest.browser.shared.mts",
+          "{workspaceRoot}/packages/model/src/**/*",
           "{workspaceRoot}/packages/model-docaligner/src/**/*",
           {
             "externalDependencies": [

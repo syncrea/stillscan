@@ -24,13 +24,14 @@ has to come from exactly the version in this package's `package.json`.
 
 ## Accuracy
 
-`pnpm nx test-browser detection` runs the DocAligner model on simulated scenes
-and prints the result. `VITE_SCENES=400` makes the run longer. On 400 scenes
-with a page and 100 without, in Chromium:
+`pnpm nx test-browser detection` runs our own model and DocAligner on simulated
+scenes and prints the results. `VITE_SCENES=400` makes the run longer. On 400 scenes
+with a page and 100 or more without, in Chromium:
 
-| Model                      | IoU above 0.9 | Median IoU | False finds |
-| -------------------------- | ------------- | ---------- | ----------- |
-| LCNet100, float16 weights  | 98.75 %       | 0.982      | 1 of 100    |
-| LCNet100, float32 original | 98.75 %       | 0.982      | 1 of 100    |
+| Model                        | IoU above 0.9 | Median IoU | False finds |
+| ---------------------------- | ------------- | ---------- | ----------- |
+| Our own model                | 100 %         | 0.993      | 0 of 134    |
+| DocAligner, float16 weights  | 98.75 %       | 0.982      | 1 of 100    |
+| DocAligner, float32 original | 98.75 %       | 0.982      | 1 of 100    |
 
 Simulated scenes are easier than real ones, see `packages/testing`.

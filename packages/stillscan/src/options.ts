@@ -164,7 +164,7 @@ export interface PictureTimings {
 
 /** What a scanner is made with. Only `model` is required. */
 export interface ScannerOptions {
-  /** The page detection model, for example `docaligner()` of `@syncrea/stillscan-model-docaligner`. */
+  /** The page detection model, for example `pageDetector()` of `@syncrea/stillscan-model`. */
   readonly model: ModelDefinition;
   /**
    * Where the ONNX Runtime's WASM file is, absolute or relative to the page.
