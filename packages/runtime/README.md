@@ -33,7 +33,7 @@ const client = await startWorker<Operations>({ source });
 
 The suffix is handled by `inlineWorker()` from
 `@stillscan/runtime/inline-worker-plugin`. Add it to `plugins` in
-`tsdown.config.ts` and in `vitest.browser.config.mts`.
+`tsdown.config.ts`. The shared settings of the browser tests have it already.
 
 An app whose content security policy forbids `blob:` workers hosts the worker
 file itself and passes `workerUrl`. The published SDK therefore has to ship the

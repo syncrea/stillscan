@@ -1,5 +1,6 @@
 import { playwright } from '@vitest/browser-playwright';
 import type { ViteUserConfig } from 'vitest/config';
+import { inlineWorker } from './packages/runtime/build/inline-worker-plugin.mjs';
 
 /**
  * Settings of a package's `vitest.browser.config.mts`: runs
@@ -8,6 +9,8 @@ import type { ViteUserConfig } from 'vitest/config';
  */
 export const browserTests = (name: string, root: string): ViteUserConfig => ({
   root,
+  // For every package, because a test may load the SDK from source.
+  plugins: [inlineWorker()],
   cacheDir: `../../node_modules/.vite/packages/${name}-browser`,
   test: {
     name: `${name}-browser`,
