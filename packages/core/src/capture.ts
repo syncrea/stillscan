@@ -1,4 +1,5 @@
 import type { Frame } from './frame';
+import type { Quad } from './quad';
 
 /** `stacked` merges good frames into one picture; `sharpest` picks the best frame. */
 export type CaptureStrategy = 'stacked' | 'sharpest';
@@ -73,5 +74,7 @@ export type CaptureOrigin =
 /** The picture a capture led to. The receiver owns the frame. */
 export interface CaptureResult {
   readonly frame: Frame;
+  /** The page's corners that came with this very frame, in its pixels. They may be a moment older than the frame. */
+  readonly quad?: Quad;
   readonly origin: CaptureOrigin;
 }

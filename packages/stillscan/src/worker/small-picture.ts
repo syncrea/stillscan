@@ -100,6 +100,28 @@ export const shrinkFrame = (frame: Frame): SmallPicture | undefined => {
   return { format: 'rgba8', width, height, data };
 };
 
+/**
+ * Continues a picture beyond its edges with the pixels it ends with.
+ *
+ * @param by - Pixels on each side.
+ */
+export const padPicture = (
+  { data, width, height }: SmallPicture,
+  by: number,
+): SmallPicture => {
+  const size = { width: width + 2 * by, height: height + 2 * by };
+  const from = new Uint32Array(data.buffer, data.byteOffset, width * height);
+  const to = new Uint32Array(size.width * size.height);
+  for (let y = 0; y < size.height; y++) {
+    const row = Math.min(Math.max(y - by, 0), height - 1) * width;
+    const start = y * size.width;
+    to.fill(from[row], start, start + by);
+    to.set(from.subarray(row, row + width), start + by);
+    to.fill(from[row + width - 1], start + by + width, start + size.width);
+  }
+  return { format: 'rgba8', ...size, data: new Uint8ClampedArray(to.buffer) };
+};
+
 export const toFrame = (pixels: SmallPicture): Frame =>
   createFrame({ type: 'pixels', pixels });
 

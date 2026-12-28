@@ -4,7 +4,6 @@ import {
   mapQuad,
   moveFrame,
   quadFromSize,
-  quadIoU,
   succeed,
   type CaptureOrigin,
   type CaptureSettings,
@@ -21,7 +20,11 @@ import {
   type StageContext,
   type Stages,
 } from '@stillscan/core';
-import { createDetector, type Detector } from '@stillscan/detection/worker';
+import {
+  createDetector,
+  refineQuad,
+  type Detector,
+} from '@stillscan/detection/worker';
 import {
   breathe,
   createAlignStage,
@@ -45,10 +48,22 @@ import {
   type RemoteStages,
   type StageName,
 } from './remote-stages';
-import { measureBrightness, shrinkFrame, toFrame } from './small-picture';
+import { chooseCorners } from './corners';
+import {
+  measureBrightness,
+  padPicture,
+  shrinkFrame,
+  toFrame,
+  type SmallPicture,
+} from './small-picture';
 
-/** Two outlines that overlap less show different things, or one of them is wrong. */
-const SAME_PAGE_IOU = 0.8;
+/**
+ * Room that is made up around a captured page before the model sees it, as a
+ * share of the small copy's long side. The picture ends 5 % beside the page,
+ * and the model is weak near the edge: of 160 simulated crops it lost 21 pages
+ * and put 5 corners far off; with this room none.
+ */
+const ROOM_AROUND = 0.15;
 
 export interface LiveDetection {
   readonly detection: Detection;
@@ -152,7 +167,38 @@ export const createOperations = () => {
     return collection;
   };
 
-  /** Finds the page with the model, on a small copy, or with the app's own stage, on the frame itself. */
+  /** Finds the page with the model, on the small copy, or with the app's own stage, on the frame itself. */
+  const detectPage = async (
+    frame: Frame,
+    small: SmallPicture,
+    context: StageContext,
+    room = 0,
+  ): Answer<Detection> => {
+    if (stages.detect) {
+      return stages.detect({ frame }, context);
+    }
+    if (!detector) {
+      return fail('detection-failed', 'no model is loaded');
+    }
+    const by = Math.round(Math.max(small.width, small.height) * room);
+    const picture = by > 0 ? padPicture(small, by) : small;
+    const found = await detector.detect({ frame: toFrame(picture) }, context);
+    if (!found.success || !found.value.found) {
+      return found;
+    }
+    const { quad, confidence } = found.value;
+    return succeed({
+      found: true,
+      confidence,
+      quad: scaleQuad(
+        mapQuad(quad, ({ x, y }) => ({ x: x - by, y: y - by })),
+        small,
+        frame,
+      ),
+    });
+  };
+
+  /** Finds the page in a live frame, and what else the session wants to know about it. */
   const look = async (
     frame: Frame,
     context: StageContext,
@@ -161,22 +207,7 @@ export const createOperations = () => {
     if (!small) {
       return fail('detection-failed', 'no 2D canvas');
     }
-    let found: Result<Detection, ErrorCode>;
-    if (stages.detect) {
-      found = await stages.detect({ frame }, context);
-    } else if (detector) {
-      found = await detector.detect({ frame: toFrame(small) }, context);
-      if (found.success && found.value.found) {
-        const { quad, confidence } = found.value;
-        found = succeed({
-          found: true,
-          confidence,
-          quad: scaleQuad(quad, small, frame),
-        });
-      }
-    } else {
-      return fail('detection-failed', 'no model is loaded');
-    }
+    const found = await detectPage(frame, small, context);
     if (!found.success) {
       return found;
     }
@@ -192,6 +223,44 @@ export const createOperations = () => {
       ...(brightness !== undefined && { brightness }),
       ...(signature && { signature }),
     });
+  };
+
+  /** Where the page is in a picture that is to become a page. Nothing when there is none. */
+  const findCorners = async (
+    source: Frame,
+    expected: Quad | undefined,
+    context: StageContext,
+  ): Promise<Quad | undefined> => {
+    const small = shrinkFrame(source);
+    if (!small) {
+      return expected;
+    }
+    const find = async (room: number): Promise<Quad | undefined> => {
+      const seen = await detectPage(source, small, context, room);
+      return seen.success && seen.value.found ? seen.value.quad : undefined;
+    };
+    // A whole picture mostly shows the page well inside. It is only given room
+    // when nothing is found, because the page fills it.
+    const found = expected
+      ? await find(ROOM_AROUND)
+      : ((await find(0)) ??
+        (stages.detect ? undefined : await find(ROOM_AROUND)));
+    const quad = found && expected ? chooseCorners(found, expected) : found;
+    if (found && quad !== found) {
+      void page?.call('problem', {
+        step: 'corners',
+        detail: `corrected ${JSON.stringify(found)} to ${JSON.stringify(quad)}`,
+      });
+    }
+    const chosen = quad ?? expected;
+    // An app that finds the page itself gets exactly its corners.
+    return chosen && !stages.detect
+      ? scaleQuad(
+          refineQuad(small, scaleQuad(chosen, source, small)),
+          small,
+          source,
+        )
+      : chosen;
   };
 
   const enhance = (
@@ -249,7 +318,9 @@ export const createOperations = () => {
 
   /**
    * Turns a picture into a page. The page is looked for in this very picture,
-   * because the hand moved since the last look at the live one.
+   * because the hand moved since the last look at the live one, and then the
+   * corners move onto the paper's edges. Without `expected` nothing tells a
+   * wrong corner from a right one: the first detection counts.
    *
    * @param source - Taken over: it is in the result, or closed.
    * @param expected - Where the page was last seen, in the source's pixels.
@@ -263,18 +334,10 @@ export const createOperations = () => {
   ): Answer<FinishedPicture> => {
     try {
       const canDetect = stages.detect !== undefined || detector !== undefined;
-      const [found, detect] = await timed(async () =>
-        canDetect ? await look(source, context) : undefined,
+      const [quad, detect] = await timed(async () =>
+        canDetect ? await findCorners(source, expected, context) : expected,
       );
       await breathe();
-      const seen =
-        found?.success && found.value.detection.found
-          ? found.value.detection.quad
-          : undefined;
-      const quad =
-        seen && (!expected || quadIoU(seen, expected) >= SAME_PAGE_IOU)
-          ? seen
-          : expected;
       const made = await makePage(
         source,
         quad ?? quadFromSize(source),
@@ -295,7 +358,7 @@ export const createOperations = () => {
         source,
         quad: quad ?? quadFromSize(source),
         isDetected: quad !== undefined,
-        timings: { ...(found && { detect }), ...made.value.timings },
+        timings: { ...(canDetect && { detect }), ...made.value.timings },
       });
     } catch (error) {
       source.close();
@@ -399,12 +462,14 @@ export const createOperations = () => {
       if (!captured.success) {
         return captured;
       }
-      const { frame, origin } = captured.value;
+      const { frame, origin, quad } = captured.value;
       const { x: left, y: top } = frameArea(frame);
       const finished = await finishPicture(
         frame,
-        input.quad &&
-          mapQuad(input.quad, ({ x, y }) => ({ x: x - left, y: y - top })),
+        // What came with the frame itself fits better than what was seen last.
+        quad ??
+          (input.quad &&
+            mapQuad(input.quad, ({ x, y }) => ({ x: x - left, y: y - top }))),
         input,
         origin.frameCount,
         context,

@@ -578,11 +578,13 @@ export const createCollector = ({
         stopReason,
         noise,
       };
-      return succeed({ frame: outcome, origin });
+      const { quad } = reserve[0];
+      return succeed({ frame: outcome, origin, ...(quad && { quad }) });
     }
     closeAll(best.frame);
     return succeed({
       frame: best.frame,
+      ...(best.quad && { quad: best.quad }),
       origin: {
         strategy: 'sharpest',
         frameCount: 1,

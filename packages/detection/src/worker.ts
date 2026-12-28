@@ -4,3 +4,4 @@ export {
   type Detector,
   type DetectorOptions,
 } from './detector';
+export { refineQuad } from './refine';
