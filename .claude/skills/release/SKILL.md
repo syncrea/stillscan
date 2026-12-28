@@ -1,12 +1,12 @@
 ---
 name: release
-description: Version and publish @syncrea/stillscan, @syncrea/stillscan-ui and @syncrea/stillscan-model-docaligner. The full nx release (version, changelog, commit, tag, push, GitHub release, npm publish with provenance) runs in the Release GitHub Actions workflow after a manual approval. Use when asked to cut a release, bump the version, generate the changelog or publish. Publishing is outward-facing, so always dry-run first and get explicit confirmation.
+description: Version and publish @syncrea/stillscan, @syncrea/stillscan-ui, @syncrea/stillscan-model and @syncrea/stillscan-model-docaligner. The full nx release (version, changelog, commit, tag, push, GitHub release, npm publish with provenance) runs in the Release GitHub Actions workflow after a manual approval. Use when asked to cut a release, bump the version, generate the changelog or publish. Publishing is outward-facing, so always dry-run first and get explicit confirmation.
 ---
 
 # Release
 
 `nx.json` configures `nx release` for the public packages (`stillscan`, `ui`,
-`model-docaligner`) in **lockstep**: one version number for all. Internal `@stillscan/*`
+`model`, `model-docaligner`) in **lockstep**: one version number for all. Internal `@stillscan/*`
 libraries are private and bundled, so they are never published.
 
 Releases run in `.github/workflows/release.yml`, never on a developer

@@ -45,6 +45,7 @@
     "@stillscan/core": "workspace:*",
     "@stillscan/testing": "workspace:*",
     "@syncrea/stillscan": "workspace:*",
+    "@syncrea/stillscan-model": "workspace:*",
     "@syncrea/stillscan-model-docaligner": "workspace:*"
   },
   "devDependencies": {

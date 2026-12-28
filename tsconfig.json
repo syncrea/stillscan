@@ -37,6 +37,9 @@
       "path": "./packages/ui"
     },
     {
+      "path": "./packages/model"
+    },
+    {
       "path": "./packages/model-docaligner"
     },
     {

@@ -112,6 +112,7 @@
     "@fontsource/geist-mono": "5.3.0",
     "@fontsource/geist-sans": "5.3.0",
     "@syncrea/stillscan": "workspace:*",
+    "@syncrea/stillscan-model": "workspace:*",
     "@syncrea/stillscan-model-docaligner": "workspace:*",
     "@syncrea/stillscan-ui": "workspace:*",
     "astro": "7.3.5"

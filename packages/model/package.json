@@ -1,0 +1,77 @@
+{
+  "name": "@syncrea/stillscan-model",
+  "version": "0.0.0",
+  "description": "The page detection model of @syncrea/stillscan, trained by the project itself.",
+  "keywords": [
+    "document-scanner",
+    "page-detection",
+    "onnx"
+  ],
+  "homepage": "https://stillscan.syncrea.ch",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/syncrea/stillscan.git",
+    "directory": "packages/model"
+  },
+  "bugs": {
+    "url": "https://github.com/syncrea/stillscan/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@syncrea/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./page-detector-256-fp16.onnx": {
+      "@syncrea/source": "./src/page-detector-256-fp16.onnx",
+      "default": "./dist/page-detector-256-fp16.onnx"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "nx": {
+    "name": "model",
+    "tags": [
+      "scope:public",
+      "layer:model"
+    ],
+    "targets": {
+      "build": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "tsdown",
+          "cwd": "{projectRoot}"
+        },
+        "inputs": [
+          "production",
+          "^production"
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ],
+        "dependsOn": [
+          "^build"
+        ]
+      }
+    }
+  },
+  "peerDependencies": {
+    "@syncrea/stillscan": "workspace:*"
+  },
+  "devDependencies": {
+    "@syncrea/stillscan": "workspace:*"
+  }
+}
