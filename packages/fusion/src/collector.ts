@@ -49,8 +49,12 @@ const NEW_REFERENCE_SHARPNESS = 1.1;
 /** Each new reference throws work away. A hand that slowly comes to rest must not go on like that forever. */
 const MAX_RESTARTS = 3;
 
-/** Frames in a row that do not fit a reference with next to nothing on it. By then the reference is the odd one. */
-const MAX_STRAYS = 3;
+/**
+ * Frames in a row that do not fit a reference with next to nothing on it. Two
+ * against one: then the reference is the odd one, most likely from before the
+ * hand came to rest. A third try took a phone another 0.3 s.
+ */
+const MAX_STRAYS = 2;
 
 /**
  * From this number on, one more frame removes less than 2 % of the noise.
@@ -173,6 +177,8 @@ interface Entry {
   readonly quad?: Quad;
   /** 0 when scoring failed. */
   readonly sharpness: number;
+  /** A reference that this frame does not fit to. Trying the two again would only take time. */
+  readonly misfitOf?: Frame;
 }
 
 /** An entry that is part of the stack. */
@@ -342,8 +348,12 @@ export const createCollector = ({
     return reading.frameCount >= ENOUGH_FRAMES ? 'no-gain' : undefined;
   };
 
+  const isMisfit = ({ misfitOf }: Entry): boolean =>
+    misfitOf !== undefined && misfitOf === reference()?.frame;
+
   /** Frames that a merge can still use: those that wait, and the one on its way. */
-  const countWaiting = (): number => waiting.length + (isAdding ? 1 : 0);
+  const countWaiting = (): number =>
+    waiting.filter((entry) => !isMisfit(entry)).length + (isAdding ? 1 : 0);
 
   /** How many merges fit into a time. All of them as long as nobody knows how long one takes. */
   const mergesWithin = (milliseconds: number): number =>
@@ -375,8 +385,11 @@ export const createCollector = ({
       }
     }
     const wanted = wantedFrames();
+    // After a frame that did not fit, the next has to show that others do.
+    const isProven = !hasStrays || frameCount > 1;
     const reachable =
-      frameCount + Math.min(countWaiting(), mergesWithin(MERGE_AFTER));
+      frameCount +
+      (isProven ? Math.min(countWaiting(), mergesWithin(MERGE_AFTER)) : 0);
     return wanted !== undefined && reachable >= wanted
       ? wanted < ENOUGH_FRAMES
         ? 'target-reached'
@@ -450,7 +463,8 @@ export const createCollector = ({
       )
       .forEach(dropFromWaiting);
     while (waiting.length > 0 && countAtHand() > maxAtHand()) {
-      const worst = leastSharpOf(waiting);
+      const worst =
+        leastSharpOf(waiting.filter(isMisfit)) ?? leastSharpOf(waiting);
       if (!worst) {
         return;
       }
@@ -569,7 +583,12 @@ export const createCollector = ({
     const { frame, quad } = reserve[0];
     const alignments = await attempt('align', () =>
       stages.align(
-        { reference: frame, frames: [entry.frame], ...(quad && { quad }) },
+        {
+          reference: frame,
+          frames: [entry.frame],
+          quads: [entry.quad],
+          ...(quad && { quad }),
+        },
         context,
       ),
     );
@@ -586,14 +605,16 @@ export const createCollector = ({
     if (!referenceToFrame) {
       strays++;
       hasStrays = true;
-      if (
-        strays >= MAX_STRAYS &&
-        reading.frameCount < minStacked &&
-        restarts < MAX_RESTARTS
-      ) {
+      if (reading.frameCount >= minStacked || restarts >= MAX_RESTARTS) {
+        entry.frame.close();
+      } else if (strays >= MAX_STRAYS) {
+        // What is in the stack does not fit to this one any better than the other way round.
+        reserve = reserve.map((other) => ({ ...other, misfitOf: entry.frame }));
         await restartFrom(entry);
       } else {
-        entry.frame.close();
+        // It may well fit the next reference.
+        waiting = [...waiting, { ...entry, misfitOf: reserve[0].frame }];
+        tidy();
       }
       return;
     }
@@ -621,9 +642,15 @@ export const createCollector = ({
     }
   };
 
-  /** Takes the next frame out of the queue: the sharpest, because the best references and the best frames come first. */
+  /**
+   * Takes the next frame out of the queue: the sharpest, because the best
+   * references and the best frames come first. One that did not fit an earlier
+   * reference has to wait for the others.
+   */
   const takeNext = (): Entry | undefined => {
-    const next = sharpestOf(waiting);
+    const next =
+      sharpestOf(waiting.filter(({ misfitOf }) => !misfitOf)) ??
+      sharpestOf(waiting.filter((entry) => !isMisfit(entry)));
     if (!next || (doneBecause() && !isWorthRestarting(next))) {
       return undefined;
     }
@@ -649,10 +676,14 @@ export const createCollector = ({
       } else {
         isAdding = true;
         const start = performance.now();
+        const before = restarts;
         await addToStack(next);
-        mergeTimes = [...mergeTimes, performance.now() - start].slice(
-          -REMEMBERED,
-        );
+        // Starting again is not what the next merge will take.
+        if (restarts === before) {
+          mergeTimes = [...mergeTimes, performance.now() - start].slice(
+            -REMEMBERED,
+          );
+        }
         isAdding = false;
       }
       publish();

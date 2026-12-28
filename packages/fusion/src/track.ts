@@ -1,4 +1,4 @@
-import type { Point } from '@stillscan/core';
+import { applyHomography, type Homography, type Point } from '@stillscan/core';
 import type { Luma } from './luma';
 import type { Pyramid } from './pyramid';
 
@@ -53,6 +53,11 @@ const cutSmooth = (
         6 * data[i];
     }
   }
+  smoothColumns(size, output);
+  return true;
+};
+
+const smoothColumns = (size: number, output: Float32Array): void => {
   for (let o = 0; o < size * size; o++) {
     output[o] =
       (smoothRows[o] +
@@ -61,6 +66,67 @@ const cutSmooth = (
         6 * smoothRows[o + 2 * size]) /
       256;
   }
+};
+
+/** How a small step in the reference looks in the frame, around one point: x by x, x by y, y by x, y by y. */
+type Warp = readonly [xx: number, xy: number, yx: number, yy: number];
+
+const warpedRow = new Float32Array(WINDOW + 4);
+
+/**
+ * The same for a frame that is turned, tilted or nearer: the square is taken
+ * out the way the reference shows it. `centre` stays where it is.
+ */
+const cutWarped = (
+  { width, height, data }: Luma,
+  [xx, xy, yx, yy]: Warp,
+  centre: Point,
+  left: number,
+  top: number,
+  size: number,
+  output: Float32Array,
+): boolean => {
+  const placeOf = (x: number, y: number): Point => {
+    const [dx, dy] = [x + 0.5 - centre.x, y + 0.5 - centre.y];
+    return {
+      x: centre.x + xx * dx + xy * dy - 0.5,
+      y: centre.y + yx * dx + yy * dy - 0.5,
+    };
+  };
+  const isInside = [left - 2, left + size + 1].every((x) =>
+    [top - 2, top + size + 1].every((y) => {
+      const place = placeOf(x, y);
+      return (
+        place.x >= 0 &&
+        place.y >= 0 &&
+        place.x < width - 1 &&
+        place.y < height - 1
+      );
+    }),
+  );
+  if (!isInside) {
+    return false;
+  }
+  for (let y = 0; y < size + 4; y++) {
+    let { x: px, y: py } = placeOf(left - 2, top - 2 + y);
+    for (let x = 0; x < size + 4; x++, px += xx, py += yx) {
+      const [x0, y0] = [px | 0, py | 0];
+      const [fx, fy] = [px - x0, py - y0];
+      const i = y0 * width + x0;
+      const upper = data[i] + (data[i + 1] - data[i]) * fx;
+      const lower =
+        data[i + width] + (data[i + width + 1] - data[i + width]) * fx;
+      warpedRow[x] = upper + (lower - upper) * fy;
+    }
+    for (let x = 0; x < size; x++) {
+      smoothRows[y * size + x] =
+        warpedRow[x] +
+        warpedRow[x + 4] +
+        4 * (warpedRow[x + 1] + warpedRow[x + 3]) +
+        6 * warpedRow[x + 2];
+    }
+  }
+  smoothColumns(size, output);
   return true;
 };
 
@@ -80,12 +146,16 @@ export interface Tracker {
    *
    * @param guesses - Where the points roughly are, in the frame's level 0.
    *   A point without a guess is skipped.
+   * @param levels - The first and the last level to look at.
+   * @param mapping - Roughly from the reference to the frame. With it, points
+   *   are found again in a page that is turned, tilted or nearer.
    * @returns The places in level 0, or `undefined` for lost points.
    */
   readonly track: (
     frame: Pyramid,
     guesses: readonly (Point | undefined)[],
     levels: { readonly from: number; readonly to: number },
+    mapping?: Homography,
   ) => readonly (Point | undefined)[];
 }
 
@@ -155,6 +225,7 @@ const follow = (
   { values, slopesX, slopesY, inverses }: Templates,
   index: number,
   start: Point,
+  warp: Warp | undefined,
   window: Float32Array,
   buffer: Float32Array,
 ): Point | undefined => {
@@ -176,7 +247,10 @@ const follow = (
     if (!(x0 >= 0 && y0 >= 0 && x0 <= 2 * SLACK && y0 <= 2 * SLACK)) {
       windowX = Math.floor(left) - SLACK;
       windowY = Math.floor(top) - SLACK;
-      if (!cutSmooth(level, windowX, windowY, WINDOW, window)) {
+      const isCut = warp
+        ? cutWarped(level, warp, start, windowX, windowY, WINDOW, window)
+        : cutSmooth(level, windowX, windowY, WINDOW, window);
+      if (!isCut) {
         return undefined;
       }
       x0 = SLACK;
@@ -224,10 +298,42 @@ const follow = (
     left += dx;
     top += dy;
     if (dx * dx + dy * dy < PRECISION * PRECISION) {
-      return { x: left + 0.5 + RADIUS, y: top + 0.5 + RADIUS };
+      const found = { x: left + 0.5 + RADIUS, y: top + 0.5 + RADIUS };
+      if (!warp) {
+        return found;
+      }
+      const [xx, xy, yx, yy] = warp;
+      const [mx, my] = [found.x - start.x, found.y - start.y];
+      return {
+        x: start.x + xx * mx + xy * my,
+        y: start.y + yx * mx + yy * my,
+      };
     }
   }
   return undefined;
+};
+
+/** Below this change of shape, a square is taken out as it is: at its edge that is off by a seventh of a pixel. */
+const MIN_WARP = 0.02;
+
+/** The change of shape around a point, or nothing when it hardly changes. */
+const warpAt = (mapping: Homography, point: Point): Warp | undefined => {
+  const here = applyHomography(mapping, point);
+  const right = applyHomography(mapping, { x: point.x + 1, y: point.y });
+  const below = applyHomography(mapping, { x: point.x, y: point.y + 1 });
+  const warp: Warp = [
+    right.x - here.x,
+    below.x - here.x,
+    right.y - here.y,
+    below.y - here.y,
+  ];
+  const change = Math.max(
+    Math.abs(warp[0] - 1),
+    Math.abs(warp[1]),
+    Math.abs(warp[2]),
+    Math.abs(warp[3] - 1),
+  );
+  return change > MIN_WARP ? warp : undefined;
 };
 
 /**
@@ -254,7 +360,10 @@ export const createTracker = (
   const window = new Float32Array(WINDOW * WINDOW);
   const buffer = new Float32Array(AREA);
   return {
-    track: (frame, guesses, { from, to }) => {
+    track: (frame, guesses, { from, to }, mapping) => {
+      const warps = points.map((point, i) =>
+        mapping && guesses[i] ? warpAt(mapping, point) : undefined,
+      );
       let places = guesses;
       for (let level = from; level >= to; level--) {
         const scale = 2 ** level;
@@ -268,6 +377,7 @@ export const createTracker = (
             templates,
             index,
             { x: place.x / scale, y: place.y / scale },
+            warps[index],
             window,
             buffer,
           );

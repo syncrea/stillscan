@@ -189,6 +189,7 @@ export const createPageOperations = ({
         readonly reference?: Frame;
         readonly frames: readonly Frame[];
         readonly quad?: Quad;
+        readonly quads?: readonly (Quad | undefined)[];
       },
       context: StageContext,
     ): Answer<readonly Alignment[]> => {
@@ -216,6 +217,7 @@ export const createPageOperations = ({
                 reference: known.frame,
                 frames: input.frames,
                 ...(input.quad && { quad: input.quad }),
+                ...(input.quads && { quads: input.quads }),
               },
               context,
             )),

@@ -8,5 +8,6 @@ export {
   type CollectorOptions,
   type CollectorState,
 } from './collector';
+export { createHalfPictures, type HalfPictures } from './half';
 export { createFuseStage } from './stack';
 export * from './score';

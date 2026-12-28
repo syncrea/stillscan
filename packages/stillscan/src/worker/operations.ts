@@ -1,5 +1,6 @@
 import {
   createFrame,
+  DEFAULT_CAPTURE_SETTINGS,
   fail,
   frameArea,
   IDENTITY_HOMOGRAPHY,
@@ -28,6 +29,7 @@ import {
   createAlignStage,
   createCollector,
   createFuseStage,
+  createHalfPictures,
   createScoreStage,
   type Collector,
 } from '@stillscan/fusion';
@@ -128,17 +130,27 @@ export const createOperations = () => {
   const exportPicture = createExporter(graphics);
   let page: WorkerClient<PageOperations> | undefined;
   let remote: RemoteStages | undefined;
+  const halves = createHalfPictures();
   const builtIn: Omit<Stages, 'detect'> = {
     score: createScoreStage({
       // While the camera's picture is in memory anyway, a small copy costs next to nothing.
-      onPlanes: ({ timestamp }, planes) => {
+      onPlanes: (frame, planes, { noise = Infinity }) => {
+        const { timestamp } = frame;
+        const { strategy, noiseTarget } = {
+          ...DEFAULT_CAPTURE_SETTINGS,
+          ...captureSettings,
+        };
+        // Only a noisy frame is going to be aligned.
+        if (strategy === 'stacked' && noise > noiseTarget) {
+          halves.keep(frame, planes);
+        }
         smallCopies = [
           ...smallCopies.slice(1 - MAX_SMALL_COPIES),
           { timestamp, picture: shrinkPlanes(planes, smallSize(planes)) },
         ];
       },
     }),
-    align: createAlignStage(),
+    align: createAlignStage({ halves }),
     fuse: createFuseStage(graphics),
     rectify: createRectifyStage(graphics),
     enhance: createEnhanceStage(graphics),
@@ -163,7 +175,9 @@ export const createOperations = () => {
   const note = async <T>(
     step: CaptureStep['step'],
     work: () => Promise<T>,
-    describe?: (value: T) => Partial<FrameScore>,
+    describe?: (
+      value: T,
+    ) => Partial<Pick<CaptureStep, keyof FrameScore | 'misalignment'>>,
   ): Promise<T> => {
     const start = clock();
     const value = await work();
@@ -192,7 +206,19 @@ export const createOperations = () => {
         () => score(input, context),
         (scored) => (scored.success ? scored.value : {}),
       ),
-    align: (input, context) => note('align', () => align(input, context)),
+    align: (input, context) =>
+      note(
+        'align',
+        () => align(input, context),
+        (done) => {
+          const why = done.success
+            ? done.value.flatMap((alignment) =>
+                alignment.aligned ? [] : (alignment.why ?? []),
+              )
+            : [];
+          return why.length > 0 ? { misalignment: why[0] } : {};
+        },
+      ),
     fuse: async (input, context) => {
       const opened = await note('open', () => fuse(input, context));
       if (!opened.success) {
@@ -217,6 +243,7 @@ export const createOperations = () => {
       endCollection();
       timeline = [];
       smallCopies = [];
+      halves.clear();
       const created = {
         id,
         framesSeen: 0,
@@ -466,6 +493,16 @@ export const createOperations = () => {
           await breathe();
         }
         if (
+          stages.align === builtIn.align &&
+          captureSettings.strategy !== 'sharpest'
+        ) {
+          await stages.align(
+            { reference: page, frames: [page], quad },
+            context,
+          );
+          await breathe();
+        }
+        if (
           stages.fuse === builtIn.fuse &&
           captureSettings.strategy !== 'sharpest'
         ) {
@@ -557,6 +594,7 @@ export const createOperations = () => {
         ({ timestamp }) => timestamp === frame.timestamp,
       )?.picture;
       smallCopies = [];
+      halves.clear();
       const finished = await finishPicture(
         frame,
         // What came with the frame itself fits better than what was seen last.
