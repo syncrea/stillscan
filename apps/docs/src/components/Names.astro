@@ -1,0 +1,75 @@
+---
+/** Names with a short explanation, such as properties or parts. */
+import type { Described } from '../lib/component-docs';
+import RichText from './RichText.astro';
+
+interface Props {
+  readonly title: string;
+  readonly names: Described;
+  /** Level of the heading, one below the one above it. */
+  readonly level?: 3 | 4;
+}
+
+const { title, names, level = 4 } = Astro.props;
+const Heading = `h${level}` as const;
+const entries = Object.entries(names);
+---
+
+{
+  entries.length > 0 && (
+    <div class="names">
+      <Heading class="title">{title}</Heading>
+      <dl>
+        {entries.map(([name, text]) => (
+          <div>
+            <dt>
+              <code>{name}</code>
+            </dt>
+            <dd>
+              <RichText text={text} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+<style>
+  .names .title {
+    margin: 22px 0 6px;
+    color: var(--ink);
+    font-size: 15.5px;
+    font-weight: 600;
+    letter-spacing: normal;
+    line-height: 1.5;
+  }
+
+  dl {
+    margin: 0;
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  dl div {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 2px 20px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  dt code {
+    font-size: 14px;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  @media (max-width: 560px) {
+    dl div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

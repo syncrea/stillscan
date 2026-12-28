@@ -1,0 +1,36 @@
+---
+title: Privacy
+description: What happens to the pictures, what is loaded, and what remains your job.
+group: In production
+order: 2
+---
+
+Scanned documents are often private. stillscan is built so that they never have to leave the device.
+
+## What stays on the device
+
+- **All processing.** Finding, stacking, straightening and enhancing a page happen in the browser.
+- **All pictures.** They stay with the scanner in the open page. stillscan writes nothing to cookies, local storage or a database.
+
+There is no telemetry, no licence check and no account.
+
+## What is loaded
+
+stillscan makes requests for its own files only: the model, the WebAssembly file and, if you set it, the worker file. They come from the addresses you control, and no request contains a picture or anything derived from one.
+
+You can check this yourself. Open the network panel of your browser, scan a page and look at the list. A [content security policy](/guide/offline-and-csp/#content-security-policy) with a strict `connect-src` makes the browser enforce it for your whole site.
+
+## When pictures are released
+
+- `removePage()` and `clearPages()` release the pictures of those pages.
+- `stop()` releases the camera. The pages stay.
+- `dispose()` releases everything.
+- Closing the page or loading it again removes everything too. Nothing can be restored afterwards.
+
+`<stillscan-scanner>` clears its pages when it has handed them to your app, and when the person discards them.
+
+## What remains your job
+
+The finished files belong to your app. Where they are stored, who sees them and how long they are kept is up to you, and so is telling people about it. The same goes for everything else on your page: another script on it could read the pictures too.
+
+This site follows the same rules. It loads nothing from other hosts, and the scanner on the [components page](/components/) shows made-up documents without using your camera.
