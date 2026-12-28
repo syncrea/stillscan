@@ -42,9 +42,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 6. Session
 
-- [ ] 6.1 Hint rules with priorities and minimum duration
-- [ ] 6.2 Steadiness and auto-capture
-- [ ] 6.3 Pages: order, replace, remove, release
+- [x] 6.1 Hint rules with priorities and minimum duration
+- [x] 6.2 Steadiness and auto-capture
+- [x] 6.3 Pages: order, replace, remove, release
 
 ## 7. Our own model (runs alongside, does not block the release)
 
