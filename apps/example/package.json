@@ -24,6 +24,9 @@
         ],
         "outputs": [
           "{projectRoot}/dist"
+        ],
+        "dependsOn": [
+          "^build"
         ]
       },
       "dev": {
@@ -32,7 +35,10 @@
         "options": {
           "command": "vite",
           "cwd": "{projectRoot}"
-        }
+        },
+        "dependsOn": [
+          "^build"
+        ]
       }
     }
   },
