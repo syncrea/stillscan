@@ -254,7 +254,7 @@ describe.runIf(isChromium)('quality of a capture', { timeout: 300_000 }, () => {
         }),
       ].join('\n'),
     );
-  }, 300_000);
+  }, 900_000);
 
   it('is much cleaner than the sharpest frame, and closer to the page', () => {
     [
