@@ -139,7 +139,7 @@ const partsOf = (
     for (let along = from; along < to; along++) {
       for (let side = 0; side < breadth; side++) {
         const [row, column] = isDown ? [along, side] : [side, along];
-        sum += data[y.offset + row * y.stride + column];
+        sum += data[y.offset + row * y.stride + column * y.step];
       }
     }
     const value = sum / ((to - from) * breadth);

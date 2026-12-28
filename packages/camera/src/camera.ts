@@ -29,6 +29,7 @@ import {
   supportsTorch,
   toldExposureTime,
 } from './track';
+import { createTurnFinder } from './turn-finder';
 import { createVideoSource, videoSize } from './video-source';
 
 /**
@@ -162,6 +163,7 @@ export const createCamera = ({
   environment = browserEnvironment(),
 }: CameraOptions): Camera => {
   let current: Run | undefined;
+  const turns = createTurnFinder(environment);
   /** Settles when no request for a camera is open any more. */
   let lastRequest: Promise<unknown> = Promise.resolve();
 
@@ -298,9 +300,11 @@ export const createCamera = ({
     // iOS mutes the camera and pauses the video while the page is in the background.
     track.addEventListener('unmute', () => void resume(), { signal });
     environment.onPageVisible(() => {
+      turns.doubt();
       void resume();
       exposureControl()?.restart();
     }, signal);
+    environment.onScreenTurned(turns.doubt, signal);
     environment.onPageHidden(() => exposureControl()?.suspend(), signal);
     video.addEventListener(
       'resize',
@@ -379,6 +383,7 @@ export const createCamera = ({
         error: { code: 'resolution-too-low', granted: size },
       };
     }
+    turns.doubt();
     run.isLive = true;
     observe(run, track, size);
     void inOrder(() => keepFocusing(track));
@@ -390,6 +395,7 @@ export const createCamera = ({
     video,
     environment,
     currentRun: () => liveRun()?.controller.signal,
+    turns,
   });
 
   return {

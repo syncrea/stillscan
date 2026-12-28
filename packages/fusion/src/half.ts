@@ -33,19 +33,19 @@ const halvePlane = ({
   width: fullWidth,
   height: fullHeight,
   data: source,
-  y: { offset, stride },
+  y: { offset, stride, step },
 }: CameraPlanes): Pick<Kept, 'width' | 'height' | 'data'> => {
   const [width, height] = [fullWidth >> 1, fullHeight >> 1];
   const data = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     let i = offset + 2 * y * stride;
     const end = (y + 1) * width;
-    for (let o = y * width; o < end; o++, i += 2) {
+    for (let o = y * width; o < end; o++, i += 2 * step) {
       data[o] =
         (source[i] +
-          source[i + 1] +
+          source[i + step] +
           source[i + stride] +
-          source[i + stride + 1] +
+          source[i + stride + step] +
           2) >>
         2;
     }

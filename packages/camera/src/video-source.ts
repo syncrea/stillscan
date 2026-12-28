@@ -2,12 +2,14 @@ import {
   createFrame,
   fail,
   succeed,
+  type Frame,
   type Rect,
   type Result,
   type Size,
 } from '@stillscan/core';
 import type { CameraEnvironment } from './environment';
 import { describeError } from './failures';
+import type { TurnFinder } from './turn-finder';
 import type {
   BurstFailureCode,
   BurstOptions,
@@ -26,6 +28,8 @@ export interface VideoSourceOptions {
    * When the run ends it is aborted with the code as the reason.
    */
   readonly currentRun: () => AbortSignal | undefined;
+  /** Makes frames upright. */
+  readonly turns: TurnFinder;
 }
 
 /** The size of what a video element shows, or `undefined` before the first picture. */
@@ -56,10 +60,27 @@ export const createVideoSource = ({
   video,
   environment,
   currentRun,
+  turns,
 }: VideoSourceOptions): PictureSource => {
   const currentSize = (): Size | undefined =>
     currentRun() ? videoSize(video) : undefined;
   let isWatched = false;
+
+  /** The current picture, upright. */
+  const takeFrame = (timestamp: number): Frame | undefined => {
+    const videoFrame = environment.createVideoFrame(video);
+    const turn = turns.find(video, videoFrame);
+    if (turn !== undefined) {
+      return createFrame(
+        { type: 'video-frame', videoFrame, ...(turn !== 0 && { turn }) },
+        { timestamp },
+      );
+    }
+    // Rather slow than lying on its side.
+    videoFrame.close();
+    const bitmap = environment.drawPicture(video);
+    return bitmap && createFrame({ type: 'bitmap', bitmap }, { timestamp });
+  };
 
   const watch = ({ onFrame, isReady = () => true }: WatchOptions) => {
     if (isWatched) {
@@ -73,15 +94,10 @@ export const createVideoSource = ({
         // First, so that an exception below cannot end the live picture.
         next();
         if (currentSize() && isReady()) {
-          onFrame(
-            createFrame(
-              {
-                type: 'video-frame',
-                videoFrame: environment.createVideoFrame(video),
-              },
-              { timestamp: mediaTime * 1000 },
-            ),
-          );
+          const frame = takeFrame(mediaTime * 1000);
+          if (frame) {
+            onFrame(frame);
+          }
         }
       });
     };

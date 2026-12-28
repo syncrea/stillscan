@@ -1,6 +1,7 @@
 import type { Frame } from '@stillscan/core';
 import { createFakeEnvironment, FakeVideo } from './fakes.testing';
 import type { BurstOptions } from './picture-source';
+import { createTurnFinder } from './turn-finder';
 import { createVideoSource, fitCrop } from './video-source';
 
 const setUp = () => {
@@ -14,6 +15,7 @@ const setUp = () => {
     video: video.asElement(),
     environment: fake.environment,
     currentRun: () => state.run?.signal,
+    turns: createTurnFinder(fake.environment),
   });
   const frames: Frame[] = [];
   const burst = (options: Partial<BurstOptions> = {}) =>

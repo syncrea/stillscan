@@ -1,4 +1,6 @@
 import {
+  copyUpright,
+  isTurned,
   succeed,
   type Frame,
   type FrameStack,
@@ -7,6 +9,23 @@ import {
 } from '@stillscan/core';
 import type { WorkerClient } from '@stillscan/runtime';
 import type { PageOperations } from '../page-operations';
+
+/**
+ * The input for a stage of the app that gets a live frame. The app knows
+ * nothing of pictures that lie on their side, so it gets an upright copy.
+ */
+const forApp = async <T extends { readonly frame: Frame }>(
+  input: T,
+  signal: AbortSignal,
+): Promise<
+  [T, { readonly signal: AbortSignal; readonly keepFrames: boolean }]
+> =>
+  isTurned(input.frame)
+    ? [
+        { ...input, frame: await copyUpright(input.frame) },
+        { signal, keepFrames: false },
+      ]
+    : [input, { signal, keepFrames: true }];
 
 export type StageName = keyof Stages;
 
@@ -98,13 +117,13 @@ export const createRemoteStages = (
   };
 
   const all: Stages = {
-    detect: (input, { signal }) =>
-      page.call('detect', input, { signal, keepFrames }) as ReturnType<
-        Stages['detect']
+    detect: async (input, { signal }) =>
+      (await page.call('detect', ...(await forApp(input, signal)))) as Awaited<
+        ReturnType<Stages['detect']>
       >,
-    score: (input, { signal }) =>
-      page.call('score', input, { signal, keepFrames }) as ReturnType<
-        Stages['score']
+    score: async (input, { signal }) =>
+      (await page.call('score', ...(await forApp(input, signal)))) as Awaited<
+        ReturnType<Stages['score']>
       >,
     align,
     fuse,

@@ -1,4 +1,5 @@
 import {
+  drawFrame,
   fail,
   succeed,
   type ExportOptions,
@@ -186,10 +187,11 @@ export const createExporter =
           0,
         );
       } else if (content.type !== 'pixels') {
-        canvasContext.drawImage(
-          content.type === 'bitmap' ? content.bitmap : content.videoFrame,
-          0,
-          0,
+        drawFrame(
+          canvasContext,
+          { content, ...size },
+          { x: 0, y: 0, ...size },
+          size,
         );
       }
       const encoded = await encode(canvas, format, quality);

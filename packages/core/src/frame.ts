@@ -15,10 +15,24 @@ export type PixelImage =
       readonly data: Uint16Array<ArrayBuffer>;
     });
 
+/** Degrees that a picture has to be turned clockwise until it is upright. */
+export type QuarterTurn = 90 | 180 | 270;
+
 /** What a frame can be made of. All three are sRGB-encoded and opaque. */
 export type FrameContent =
   /** A picture of the camera. There are only a few at a time, so close it soon. */
-  | { readonly type: 'video-frame'; readonly videoFrame: VideoFrame }
+  | {
+      readonly type: 'video-frame';
+      readonly videoFrame: VideoFrame;
+      /**
+       * Set when the browser hands out the sensor's picture as it lies, as
+       * Safari does on iPhones. The frame's size and everything that refers to
+       * its pixels are upright, only what is drawn or copied from `videoFrame`
+       * still has to be turned: use `drawFrame`, `copyToBitmap` or a
+       * `PlaneReader`. Frames that reach an app's own stage never have it.
+       */
+      readonly turn?: QuarterTurn;
+    }
   /** A decoded picture, for example of a file. */
   | { readonly type: 'bitmap'; readonly bitmap: ImageBitmap }
   /** Plain pixels that code can read and write. */
@@ -82,11 +96,12 @@ interface OwnedFrame extends Frame {
 
 const contentSize = (content: FrameContent): Size => {
   switch (content.type) {
-    case 'video-frame':
-      return {
-        width: content.videoFrame.displayWidth,
-        height: content.videoFrame.displayHeight,
-      };
+    case 'video-frame': {
+      const { displayWidth, displayHeight } = content.videoFrame;
+      return content.turn === 90 || content.turn === 270
+        ? { width: displayHeight, height: displayWidth }
+        : { width: displayWidth, height: displayHeight };
+    }
     case 'bitmap':
       return { width: content.bitmap.width, height: content.bitmap.height };
     case 'pixels':

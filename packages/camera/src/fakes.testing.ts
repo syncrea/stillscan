@@ -119,6 +119,7 @@ export interface FakeEnvironment {
   /** What `getUserMedia` does. Grants 3840 x 2160 at first. */
   grant: () => Promise<FakeStream>;
   copy: () => Promise<void>;
+  readonly turnScreen: () => void;
   readonly showPage: () => void;
   readonly hidePage: () => void;
 }
@@ -131,6 +132,7 @@ export const createFakeEnvironment = (
   const streams: FakeStream[] = [];
   const visible = new Set<() => void>();
   const hidden = new Set<() => void>();
+  const turned = new Set<() => void>();
   const picture = ({ width, height }: Size): object => {
     pictures.made++;
     return {
@@ -147,6 +149,7 @@ export const createFakeEnvironment = (
     streams,
     grant: async () => new FakeStream({ width: 3840, height: 2160 }),
     copy: async () => undefined,
+    turnScreen: () => turned.forEach((callback) => callback()),
     showPage: () => visible.forEach((callback) => callback()),
     hidePage: () => hidden.forEach((callback) => callback()),
     environment: {
@@ -168,6 +171,17 @@ export const createFakeEnvironment = (
       onPageHidden: (callback, signal) => {
         hidden.add(callback);
         signal.addEventListener('abort', () => hidden.delete(callback));
+      },
+      hidesTurns: false,
+      lookAtBoth: () => undefined,
+      drawPicture: (video) =>
+        picture({
+          width: video.videoWidth,
+          height: video.videoHeight,
+        }) as ImageBitmap,
+      onScreenTurned: (callback, signal) => {
+        turned.add(callback);
+        signal.addEventListener('abort', () => turned.delete(callback));
       },
       createVideoFrame: (video) =>
         picture({

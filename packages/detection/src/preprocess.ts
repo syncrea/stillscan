@@ -1,9 +1,11 @@
-import type {
-  Frame,
-  ModelInput,
-  PixelImage,
-  Rect,
-  Size,
+import {
+  drawFrame,
+  type DrawableContent,
+  type Frame,
+  type ModelInput,
+  type PixelImage,
+  type Rect,
+  type Size,
 } from '@stillscan/core';
 import { fromHalfFloat, toHalfFloat } from '@stillscan/graphics';
 
@@ -93,7 +95,7 @@ let canvas: OffscreenCanvas | undefined;
 
 /** Lets the browser shrink a camera frame or bitmap. Returns RGBA, or nothing without a 2D canvas. */
 const drawShrunk = (
-  source: CanvasImageSource,
+  source: Size & { readonly content: DrawableContent },
   { width, height }: Size,
 ): Uint8ClampedArray | undefined => {
   canvas ??= new OffscreenCanvas(width, height);
@@ -111,23 +113,22 @@ const drawShrunk = (
   }
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
-  context.drawImage(source, 0, 0, width, height);
+  drawFrame(
+    context,
+    source,
+    { x: 0, y: 0, width: source.width, height: source.height },
+    { width, height },
+  );
   return context.getImageData(0, 0, width, height).data;
 };
 
 const shrinkFrame = (
-  { content }: Frame,
+  { content, width, height }: Frame,
   size: Size,
-): ArrayLike<number> | undefined => {
-  switch (content.type) {
-    case 'pixels':
-      return shrinkPixels(content.pixels, size);
-    case 'bitmap':
-      return drawShrunk(content.bitmap, size);
-    case 'video-frame':
-      return drawShrunk(content.videoFrame, size);
-  }
-};
+): ArrayLike<number> | undefined =>
+  content.type === 'pixels'
+    ? shrinkPixels(content.pixels, size)
+    : drawShrunk({ content, width, height }, size);
 
 /** Turns a picture into the numbers a model expects. What the picture does not cover is black. */
 export const pixelsToInput = (

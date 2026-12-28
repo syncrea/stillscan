@@ -1,4 +1,4 @@
-import type { Frame, PixelImage } from './frame';
+import type { Frame, PixelImage, QuarterTurn } from './frame';
 import type { Rect, Size } from './geometry';
 
 /**
@@ -6,7 +6,7 @@ import type { Rect, Size } from './geometry';
  * resolution, the two colour differences (U, V) at half of it.
  */
 export interface CameraPlanes extends Size {
-  /** Which part of the frame this is, in the frame's pixels. The corner is even. */
+  /** Which part of the frame this is, in the frame's pixels. The corner is even, as long as the frame's sides are. */
   readonly area: Rect;
   /** Belongs to the `PlaneReader` and is overwritten by its next call. */
   readonly data: Uint8Array;
@@ -18,12 +18,17 @@ export interface CameraPlanes extends Size {
   readonly matrix: 'bt601' | 'bt709' | 'bt2020';
 }
 
-/** Where a plane lies in the data. */
+/**
+ * Where a plane lies in the data. For a picture that is stored on its side or
+ * upside down the two distances are swapped or negative, so whoever goes by
+ * them reads it upright. Nothing is copied for that.
+ */
 export interface PlaneLayout {
+  /** The top left value. */
   readonly offset: number;
   /** Bytes from one row to the next. */
   readonly stride: number;
-  /** Bytes from one value to the next: 2 where U and V alternate. */
+  /** Bytes from one value to the next, for example 2 where U and V alternate. */
   readonly step: number;
 }
 
@@ -38,17 +43,123 @@ export type PlaneReader = (
 ) => Promise<CameraPlanes | undefined>;
 
 /** Not in every browser and not in every version of the types. */
-type TurnedFrame = VideoFrame & {
+type OrientedFrame = VideoFrame & {
   readonly rotation?: number;
   readonly flip?: boolean;
 };
 
-/** What is displayed has to be what is stored, or the area would lie elsewhere. */
-const isStraight = (frame: TurnedFrame): boolean =>
-  !frame.rotation &&
-  !frame.flip &&
-  frame.visibleRect?.width === frame.displayWidth &&
-  frame.visibleRect.height === frame.displayHeight;
+/** How stored planes have to be turned clockwise. */
+type Turn = 0 | QuarterTurn;
+
+const swapsSides = (turn: Turn): boolean => turn === 90 || turn === 270;
+
+/**
+ * How the stored picture has to be turned, by what the browser says and what
+ * was found out. Nothing when it is mirrored or scaled, because the area would
+ * lie elsewhere.
+ */
+const findTurn = (
+  {
+    rotation = 0,
+    flip,
+    visibleRect,
+    displayWidth,
+    displayHeight,
+  }: OrientedFrame,
+  turn: Turn,
+): Turn | undefined => {
+  const told = (rotation % 360) as Turn;
+  const [width, height] = swapsSides(told)
+    ? [displayHeight, displayWidth]
+    : [displayWidth, displayHeight];
+  return flip || visibleRect?.width !== width || visibleRect.height !== height
+    ? undefined
+    : (((told + turn) % 360) as Turn);
+};
+
+/** The same part of the upright picture in the picture as it is stored, whose size this is. */
+const toStored = (
+  { x, y, width, height }: Rect,
+  turn: Turn,
+  stored: Size,
+): Rect => {
+  switch (turn) {
+    case 0:
+      return { x, y, width, height };
+    case 90:
+      return {
+        x: y,
+        y: stored.height - x - width,
+        width: height,
+        height: width,
+      };
+    case 180:
+      return {
+        x: stored.width - x - width,
+        y: stored.height - y - height,
+        width,
+        height,
+      };
+    case 270:
+      return {
+        x: stored.width - y - height,
+        y: x,
+        width: height,
+        height: width,
+      };
+  }
+};
+
+/** And back. */
+const toUpright = (
+  { x, y, width, height }: Rect,
+  turn: Turn,
+  stored: Size,
+): Rect => {
+  switch (turn) {
+    case 90:
+      return {
+        x: stored.height - y - height,
+        y: x,
+        width: height,
+        height: width,
+      };
+    case 270:
+      return {
+        x: y,
+        y: stored.width - x - width,
+        width: height,
+        height: width,
+      };
+    default:
+      // Half a turn is its own way back.
+      return toStored({ x, y, width, height }, turn, stored);
+  }
+};
+
+/** Describes a stored plane of this size so that it is read upright. */
+const turnLayout = (
+  { offset, stride, step }: PlaneLayout,
+  turn: Turn,
+  { width, height }: Size,
+): PlaneLayout => {
+  const lastRow = (height - 1) * stride;
+  const lastColumn = (width - 1) * step;
+  switch (turn) {
+    case 0:
+      return { offset, stride, step };
+    case 90:
+      return { offset: offset + lastRow, stride: step, step: -stride };
+    case 180:
+      return {
+        offset: offset + lastRow + lastColumn,
+        stride: -stride,
+        step: -step,
+      };
+    case 270:
+      return { offset: offset + lastColumn, stride: -step, step: stride };
+  }
+};
 
 const matrixOf = ({ matrix }: VideoColorSpace): CameraPlanes['matrix'] => {
   switch (String(matrix)) {
@@ -78,18 +189,20 @@ export const createPlaneReader = (): PlaneReader => {
     }
     const { videoFrame } = content;
     const { format, visibleRect, colorSpace } = videoFrame;
+    const turn = findTurn(videoFrame, content.turn ?? 0);
     if (
       (format !== 'I420' && format !== 'NV12') ||
       !visibleRect ||
-      !isStraight(videoFrame)
+      turn === undefined
     ) {
       return undefined;
     }
+    const part = toStored(area, turn, visibleRect);
     // One pair of colours covers 2 x 2 pixels, so the part has to be even.
-    const [x, y] = [area.x & ~1, area.y & ~1];
-    const width = Math.min(area.x + area.width - x, visibleRect.width - x) & ~1;
+    const [x, y] = [part.x & ~1, part.y & ~1];
+    const width = Math.min(part.x + part.width - x, visibleRect.width - x) & ~1;
     const height =
-      Math.min(area.y + area.height - y, visibleRect.height - y) & ~1;
+      Math.min(part.y + part.height - y, visibleRect.height - y) & ~1;
     if (width < 2 || height < 2) {
       return undefined;
     }
@@ -104,7 +217,12 @@ export const createPlaneReader = (): PlaneReader => {
       if (memory.length < size) {
         memory = new Uint8Array(size);
       }
-      const [first, second, third] = await videoFrame.copyTo(memory, { rect });
+      const layouts = await videoFrame.copyTo(memory, { rect });
+      // Safari answers with an empty list when it could not get at the picture.
+      if (layouts.length < (format === 'NV12' ? 2 : 3)) {
+        return undefined;
+      }
+      const [first, second, third] = layouts;
       const [u, v] =
         format === 'NV12'
           ? [
@@ -115,14 +233,16 @@ export const createPlaneReader = (): PlaneReader => {
               { ...second, step: 1 },
               { ...third, step: 1 },
             ];
+      const colours = { width: width >> 1, height: height >> 1 };
+      const upright = toUpright({ x, y, width, height }, turn, visibleRect);
       return {
-        area: { x, y, width, height },
-        width,
-        height,
+        area: upright,
+        width: upright.width,
+        height: upright.height,
         data: memory,
-        y: { ...first, step: 1 },
-        u,
-        v,
+        y: turnLayout({ ...first, step: 1 }, turn, { width, height }),
+        u: turnLayout(u, turn, colours),
+        v: turnLayout(v, turn, colours),
         isFullRange: colorSpace.fullRange === true,
         matrix: matrixOf(colorSpace),
       };
@@ -155,8 +275,9 @@ export const shrinkPlanes = (
   const result = new Uint8ClampedArray(width * height * 4);
   const at = (i: number, count: number, size: number): number =>
     Math.min(size - 1, Math.floor(((i + 0.5) * size) / count));
-  const columns = Int32Array.from({ length: width * SAMPLES }, (_, i) =>
-    at(i, width * SAMPLES, from.width),
+  const columns = Int32Array.from(
+    { length: width * SAMPLES },
+    (_, i) => at(i, width * SAMPLES, from.width) * y.step,
   );
   const colourColumns = Int32Array.from({ length: width }, (_, i) =>
     at(i, width, from.width >> 1),
