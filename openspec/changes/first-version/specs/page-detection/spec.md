@@ -36,3 +36,17 @@ The SDK SHALL run any model that comes with a valid model definition, and load i
 - **WHEN** the model file is missing
 - **THEN** the scanner reports the code `model-load-failed`
 - **AND** the camera still runs, so that a person can take the picture by hand and set the corners
+
+### Requirement: Right corners on the finished page
+
+The SDK SHALL look for the corners again in the captured picture and place them on the paper's edges. It SHALL NOT accept a corner that is far from where the live picture showed it.
+
+#### Scenario: The hand moved before the shutter
+
+- **WHEN** the page lies elsewhere in the captured picture than in the last live one
+- **THEN** the page is cut out along its edges in the captured picture
+
+#### Scenario: The model misplaces one corner
+
+- **WHEN** one corner is found more than 8 % of the page's long side away from its live position, and the other three are near theirs
+- **THEN** that corner moves to its live position, shifted like the other three
