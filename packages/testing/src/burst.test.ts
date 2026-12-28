@@ -56,14 +56,19 @@ const gradientEnergy = ({ data, width, height }: PixelImage): number => {
   return sum;
 };
 
+/** Compares every byte. `toEqual` does too, but takes seconds for a picture on a slow machine. */
+const hasSameBytes = (a: PixelImage, b: PixelImage): boolean =>
+  a.data.length === b.data.length &&
+  a.data.every((value, index) => value === b.data[index]);
+
 describe('createBurst', () => {
   it('gives the same bytes for the same seed, and others for another', () => {
     const options = { imageSize, page: patternPage, frameCount: 2 };
     const first = createBurst({ ...options, seed: 1 }).render(1);
     const again = createBurst({ ...options, seed: 1 }).render(1);
     const other = createBurst({ ...options, seed: 2 }).render(1);
-    expect(again.data).toEqual(first.data);
-    expect(other.data).not.toEqual(first.data);
+    expect(hasSameBytes(again, first)).toBe(true);
+    expect(hasSameBytes(other, first)).toBe(false);
   });
 
   it('puts things exactly where the truth says', () => {
