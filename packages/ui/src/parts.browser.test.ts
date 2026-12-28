@@ -1,0 +1,196 @@
+import {
+  click,
+  createStillScanner,
+  eventually,
+  findButton,
+  findText,
+  focused,
+  mount,
+  openCamera,
+  PAGE_IN_VIEW,
+  visibleText,
+} from './testing';
+import type { SimulatedScanner } from './simulated';
+
+const spoken = (element: HTMLElement): string | undefined =>
+  element.shadowRoot?.querySelector('[role=status]')?.textContent?.trim();
+
+/** A scanner with pages and no element attached to it. */
+const scanPages = async (count: number): Promise<SimulatedScanner> => {
+  const scanner = createStillScanner();
+  scanner.show({ quad: PAGE_IN_VIEW });
+  await scanner.start(document.createElement('video'));
+  for (let i = 0; i < count; i++) {
+    await scanner.capture();
+  }
+  return scanner;
+};
+
+describe('labels', () => {
+  it('takes one own text and keeps the others in English', async () => {
+    const scanner = createStillScanner();
+    const element = await mount('stillscan-scanner', {
+      scanner,
+      labels: {
+        hints: { 'hold-still': 'Nicht bewegen' },
+        camera: { openPages: (count) => `Fertig, ${count}` },
+      },
+    });
+    await openCamera(scanner);
+    await findText('Nicht bewegen');
+    const viewfinder = element.shadowRoot?.querySelector(
+      'stillscan-viewfinder',
+    ) as HTMLElement;
+    await eventually(() => expect(spoken(viewfinder)).toBe('Nicht bewegen'));
+    scanner.show({ hint: 'no-page' });
+    await findText('Point the camera at a page');
+    await click('Take picture');
+    await click('Keep page');
+    await findButton('Fertig, 1');
+  });
+});
+
+describe('stillscan-viewfinder', () => {
+  it('tells what to do when the page was captured already', async () => {
+    const scanner = createStillScanner();
+    const element = await mount('stillscan-viewfinder', { scanner });
+    await element.start();
+    scanner.show({
+      quad: PAGE_IN_VIEW,
+      hint: 'ready',
+      isWaitingForChange: true,
+    });
+    await findText('Show the next page');
+    await click('Auto');
+    await findText('Ready. Tap the button');
+  });
+
+  it('draws the outline where the page is in the picture', async () => {
+    const scanner = createStillScanner();
+    // Same proportions as the picture, so it fills the view exactly.
+    const element = await mount('stillscan-viewfinder', { scanner });
+    scanner.show({ quad: PAGE_IN_VIEW, hint: 'hold-still' });
+    await element.start();
+    await eventually(() => {
+      const view = element.shadowRoot?.querySelector('.view') as HTMLElement;
+      const [left, top] = (
+        element.shadowRoot?.querySelector('.page')?.getAttribute('points') ?? ''
+      )
+        .split(/[ ,]/)
+        .map(Number);
+      const scale = Math.max(view.clientWidth / 1080, view.clientHeight / 1920);
+      const x = (view.clientWidth - 1080 * scale) / 2 + 0.15 * 1080 * scale;
+      const y = (view.clientHeight - 1920 * scale) / 2 + 0.19 * 1920 * scale;
+      expect(left).toBeCloseTo(x, 0);
+      expect(top).toBeCloseTo(y, 0);
+    });
+  });
+});
+
+describe('stillscan-corner-editor', () => {
+  it('moves a corner with the keyboard and says where it is', async () => {
+    const scanner = await scanPages(1);
+    const [page] = scanner.snapshot.pages;
+    const element = await mount('stillscan-corner-editor', {
+      scanner,
+      pageId: page.id,
+    });
+    const applied = vi.fn();
+    element.addEventListener('stillscan-corners-applied', applied);
+    const corner = await findButton('Top left corner');
+    corner.focus();
+    const press = (key: string, shiftKey = false): boolean =>
+      corner.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey }));
+    press('ArrowRight');
+    press('ArrowDown', true);
+    // 0.15 × 1080 + 1920 / 400, and 0.19 × 1920 + 1920 / 40
+    await eventually(() =>
+      expect(spoken(element)).toBe(
+        'Top left corner: 15% from the left, 22% from the top',
+      ),
+    );
+    await click('Apply');
+    await eventually(() => expect(applied).toHaveBeenCalledOnce());
+    const { topLeft } = scanner.snapshot.pages[0].quad;
+    expect(topLeft.x).toBeCloseTo(166.8, 5);
+    expect(topLeft.y).toBeCloseTo(412.8, 5);
+  });
+
+  it('shows the magnifier only while a finger is down', async () => {
+    const scanner = await scanPages(1);
+    const element = await mount('stillscan-corner-editor', {
+      scanner,
+      pageId: scanner.snapshot.pages[0].id,
+    });
+    const magnifier = (): Element | null | undefined =>
+      element.shadowRoot?.querySelector('.magnifier');
+    await eventually(() =>
+      expect(element.shadowRoot?.querySelector('.photo')).not.toBeNull(),
+    );
+    const corner = await findButton('Top right corner');
+    // Synthetic pointers cannot be captured.
+    corner.setPointerCapture = () => undefined;
+    const send = (type: string, clientX: number, clientY: number): boolean =>
+      corner.dispatchEvent(
+        new PointerEvent(type, { pointerId: 1, clientX, clientY }),
+      );
+    send('pointerdown', 300, 200);
+    await eventually(() => expect(magnifier()?.className).toContain('left'));
+    send('pointermove', 280, 220);
+    send('pointerup', 280, 220);
+    await eventually(() => expect(magnifier()).toBeNull());
+  });
+});
+
+describe('stillscan-pages', () => {
+  it('keeps the focus on a page that moves, and says where it went', async () => {
+    const scanner = await scanPages(3);
+    const element = await mount('stillscan-pages', { scanner });
+    const [first] = scanner.snapshot.pages;
+    await click('Move or delete page 1');
+    await click('Move later');
+    await eventually(() =>
+      expect(focused()?.textContent?.trim()).toBe('Move later'),
+    );
+    expect(scanner.snapshot.pages[1].id).toBe(first.id);
+    expect(spoken(element)).toBe('Moved to position 2 of 3');
+  });
+
+  it('deletes a page and focuses the one that takes its place', async () => {
+    const scanner = await scanPages(2);
+    await mount('stillscan-pages', { scanner });
+    await click('Move or delete page 1');
+    await click('Delete');
+    await eventually(() =>
+      expect(focused()?.getAttribute('aria-label')).toBe('Open page 1'),
+    );
+    expect(visibleText()).toContain('1 page');
+  });
+
+  it('moves a page by dragging it onto another one', async () => {
+    const scanner = await scanPages(3);
+    const element = await mount('stillscan-pages', { scanner });
+    const opened = vi.fn();
+    element.addEventListener('stillscan-open-page', opened);
+    const [first] = scanner.snapshot.pages;
+    const from = await findButton('Open page 1');
+    from.setPointerCapture = () => undefined;
+    const target = (await findButton('Open page 3')).getBoundingClientRect();
+    const start = from.getBoundingClientRect();
+    const send = (type: string, box: DOMRect): boolean =>
+      from.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: box.x + 20,
+          clientY: box.y + 20,
+        }),
+      );
+    send('pointerdown', start);
+    send('pointermove', target);
+    send('pointerup', target);
+    from.click();
+    expect(scanner.snapshot.pages[2].id).toBe(first.id);
+    expect(opened).not.toHaveBeenCalled();
+  });
+});
