@@ -2,6 +2,7 @@ import type {
   ErrorCode,
   ExportOptions,
   PageInfo,
+  Scanner,
   ScannerError,
   ScannerSnapshot,
 } from '@syncrea/stillscan';
@@ -144,11 +145,13 @@ export class StillscanScanner extends StillscanElement {
   }
 
   protected override onSnapshot(snapshot: ScannerSnapshot): void {
-    const { pages, lastError } = snapshot;
-    const newPages = pages.filter(({ id }) => !this.#knownPages.has(id));
+    const { pages } = snapshot;
+    const captured = pages.find(
+      ({ id, source }) => source.type === 'camera' && !this.#knownPages.has(id),
+    );
     this.#knownPages = new Set(pages.map(({ id }) => id));
-    if (newPages[0] && this.#screen.name === 'camera' && !this.#work) {
-      this.#onCaptured(newPages[0], this.#screen.retake);
+    if (captured) {
+      this.#onCaptured(captured);
     }
     const screen = this.#screen;
     if (
@@ -158,21 +161,11 @@ export class StillscanScanner extends StillscanElement {
       // The app removed the page.
       this.#show(pages.length > 0 ? { name: 'pages' } : { name: 'start' });
     }
-    if (lastError !== this.#lastError) {
-      this.#lastError = lastError;
-      // The result of a call says more than the code here. A camera that ends
-      // is nobody's call.
-      if (
-        lastError &&
-        (lastError === 'camera-ended' || !this.hasPendingCalls)
-      ) {
-        this.#fail(
-          // The snapshot holds the code only.
-          { code: lastError } as ScannerError,
-          snapshot.status === 'idle' && this.#screen.name === 'camera',
-        );
-      }
+    const retake = this.#retake;
+    if (retake && !this.#knownPages.has(retake.pageId)) {
+      this.#show({ name: 'camera' });
     }
+    this.#showNewFailure();
   }
 
   protected override updated(): void {
@@ -192,7 +185,7 @@ export class StillscanScanner extends StillscanElement {
   protected override render(): TemplateResult {
     return html`
       ${this.#viewfinder()}
-      ${this.#work ? this.#waiting(this.#work) : this.#overlay()}
+      ${this.#waitingFor ? this.#waiting(this.#waitingFor) : this.#overlay()}
       ${this.#notice ? this.#noticeBox(this.#notice) : nothing}
       <input
         type="file"
@@ -206,11 +199,19 @@ export class StillscanScanner extends StillscanElement {
     `;
   }
 
+  /** The app may import photos as well. */
+  get #waitingFor(): 'importing' | 'finishing' | undefined {
+    return (
+      this.#work ??
+      (this.scanner?.snapshot.isImporting ? 'importing' : undefined)
+    );
+  }
+
   // --- screens --------------------------------------------------------------
 
   /** Always there, because the camera keeps its video element while a page is reviewed. */
   #viewfinder(): TemplateResult {
-    const isCurrent = this.#screen.name === 'camera' && !this.#work;
+    const isCurrent = this.#screen.name === 'camera' && !this.#waitingFor;
     const { camera, common } = this.texts;
     const pages = this.scanner?.snapshot.pages ?? [];
     const retake = this.#retake;
@@ -222,7 +223,6 @@ export class StillscanScanner extends StillscanElement {
       .labels=${this.labels}
       .theme=${this.theme}
       .isPaused=${!isCurrent}
-      .replacePageId=${retake?.pageId}
       @stillscan-error=${this.#onCameraError}
     >
       <button slot="start" class="quiet" @click=${this.#choosePhotos}>
@@ -469,6 +469,7 @@ export class StillscanScanner extends StillscanElement {
   #show(screen: Screen): void {
     this.#screen = screen;
     this.#notice = undefined;
+    this.scanner?.setRetake(this.#retake?.pageId);
     // Never takes the focus from another part of the app.
     const { activeElement } = document;
     this.#shouldMoveFocus =
@@ -476,10 +477,6 @@ export class StillscanScanner extends StillscanElement {
       (activeElement === null ||
         activeElement === document.body ||
         this.matches(':focus-within'));
-    if (screen.name === 'pages') {
-      // Sorting pages needs no camera, and it would drain the battery.
-      this.scanner?.stop();
-    }
     this.requestUpdate();
   }
 
@@ -499,34 +496,27 @@ export class StillscanScanner extends StillscanElement {
       'stillscan-viewfinder',
     );
     await viewfinder?.start(deviceId);
-    const { name } = this.#screen;
-    if (name === 'start' || name === 'pages' || name === 'discard') {
+    if (this.#screen.name === 'start') {
       // The person left while the browser was asking.
       this.scanner?.stop();
+      return;
     }
+    this.#showNewFailure();
   }
 
-  #onCaptured(
-    page: PageInfo,
-    retake: { readonly pageId: string; readonly origin: Origin } | undefined,
-  ): void {
+  /** Also called for a capture that was still running when the person left the camera. */
+  #onCaptured({ id: pageId }: PageInfo): void {
     this.announce(this.texts.camera.captured);
-    this.#show({
-      name: 'review',
-      pageId: page.id,
-      origin: retake?.origin ?? 'camera',
-    });
-    const { scanner } = this;
-    if (retake && scanner) {
-      // Auto-capture adds a page and knows nothing of a retake. Taken by hand,
-      // the old page is gone already.
-      const index = scanner.snapshot.pages.findIndex(
-        ({ id }) => id === retake.pageId,
-      );
-      if (index >= 0) {
-        scanner.removePage(retake.pageId);
-        scanner.movePage(page.id, index);
-      }
+    const screen = this.#screen;
+    if (screen.name === 'camera') {
+      const origin = screen.retake?.origin ?? 'camera';
+      this.#show({ name: 'review', pageId, origin });
+    } else if (
+      screen.name === 'review' &&
+      !this.#knownPages.has(screen.pageId)
+    ) {
+      // Went back from a retake a moment too late: the new picture has replaced the old one.
+      this.#show({ ...screen, pageId });
     }
   }
 
@@ -581,6 +571,7 @@ export class StillscanScanner extends StillscanElement {
     const origin =
       retake?.origin ?? (this.#screen.name === 'camera' ? 'camera' : 'pages');
     this.#startWork('importing');
+    const before = this.#knownPages;
     const imported: PageInfo[] = [];
     let failure: ScannerError | undefined;
     await this.track(async () => {
@@ -599,7 +590,9 @@ export class StillscanScanner extends StillscanElement {
     });
     this.#work = undefined;
     const [first] = imported;
-    if (first && imported.length === 1) {
+    // A capture that was running when the photos were chosen may have added one more.
+    const added = scanner.snapshot.pages.filter(({ id }) => !before.has(id));
+    if (first && added.length === 1) {
       this.#show({ name: 'review', pageId: first.id, origin });
     } else if (first) {
       this.#show({ name: 'pages' });
@@ -607,8 +600,23 @@ export class StillscanScanner extends StillscanElement {
     if (failure) {
       this.#fail(failure, false);
     }
+    this.#showNewFailure();
     this.requestUpdate();
   };
+
+  /** A page that is just being taken belongs to the result. */
+  #captureEnded(scanner: Scanner): Promise<void> {
+    return new Promise((resolve) => {
+      const unsubscribe = scanner.subscribe(check);
+      function check(): void {
+        if (scanner.snapshot.status !== 'capturing') {
+          unsubscribe();
+          resolve();
+        }
+      }
+      check();
+    });
+  }
 
   readonly #finish = async (): Promise<void> => {
     const { scanner } = this;
@@ -616,6 +624,9 @@ export class StillscanScanner extends StillscanElement {
       return;
     }
     this.#startWork('finishing');
+    await this.#captureEnded(scanner);
+    // The person is done with the camera, also when the app keeps the pages.
+    scanner.stop();
     const pages: ScannedPage[] = [];
     let failure: ScannerError | undefined;
     for (const info of scanner.snapshot.pages) {
@@ -639,7 +650,30 @@ export class StillscanScanner extends StillscanElement {
 
   // --- errors ---------------------------------------------------------------
 
+  /**
+   * Shows a failure that no call returns, such as a model that does not load.
+   * While a call is under way it waits, because the result of that call says
+   * what failed. A camera that ends is nobody's call.
+   */
+  #showNewFailure(): void {
+    const { lastFailure, status } = this.scanner?.snapshot ?? {};
+    const code = lastFailure?.code;
+    if (code === this.#lastError) {
+      return;
+    }
+    if (!lastFailure) {
+      this.#lastError = undefined;
+    } else if (code === 'camera-ended' || !this.hasPendingCalls) {
+      this.#fail(
+        lastFailure,
+        status === 'idle' && this.#screen.name === 'camera',
+      );
+    }
+  }
+
   #fail(error: ScannerError, isScreen: boolean): void {
+    // Also when a call returned it: the snapshot must not tell it again.
+    this.#lastError = this.scanner?.snapshot.lastError;
     if (error.code === 'aborted') {
       return;
     }

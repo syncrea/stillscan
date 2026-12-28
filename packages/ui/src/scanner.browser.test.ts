@@ -2,6 +2,7 @@ import type { ScannerError } from '@syncrea/stillscan';
 import type { CompleteDetail, ErrorDetail } from './events';
 import {
   click,
+  createSlowScanner,
   createStillScanner,
   eventually,
   findButton,
@@ -31,7 +32,8 @@ describe('stillscan-scanner', () => {
     await scanPage();
     const [first, second] = scanner.snapshot.pages;
     await click('Finish, 2 pages');
-    expect(scanner.snapshot.status).toBe('idle');
+    // Another page needs no new start of the camera.
+    await eventually(() => expect(scanner.snapshot.isPaused).toBe(true));
     await click('Move or delete page 2');
     await click('Move earlier');
     await click('Done');
@@ -40,6 +42,7 @@ describe('stillscan-scanner', () => {
     const { pages } = completed.mock.calls[0][0];
     expect(pages.map(({ info }) => info.id)).toEqual([second.id, first.id]);
     expect(pages[0].image.type).toBe('image/jpeg');
+    expect(scanner.snapshot.status).toBe('idle');
     // Memory is freed, and the next person starts fresh.
     expect(scanner.snapshot.pages).toEqual([]);
     await findButton('Start camera');
@@ -67,11 +70,12 @@ describe('stillscan-scanner', () => {
     await scanner.capture();
     await findButton('Keep page');
     // Nothing may be captured while somebody looks at the page.
-    expect(scanner.snapshot.autoCapture.isEnabled).toBe(false);
+    expect(scanner.snapshot).toMatchObject({
+      status: 'running',
+      isPaused: true,
+    });
     await click('Keep page');
-    await eventually(() =>
-      expect(scanner.snapshot.autoCapture.isEnabled).toBe(true),
-    );
+    await eventually(() => expect(scanner.snapshot.isPaused).toBe(false));
   });
 
   it.each(['by hand', 'automatically'])(
@@ -96,6 +100,59 @@ describe('stillscan-scanner', () => {
       expect(ids).not.toContain(first.id);
     },
   );
+
+  describe('a capture that is still running', () => {
+    const startCapture = async (
+      name: string,
+    ): Promise<ReturnType<typeof createSlowScanner>> => {
+      const scanner = createSlowScanner();
+      await mount('stillscan-scanner', { scanner });
+      await openCamera(scanner);
+      await scanPage();
+      if (name === 'Back') {
+        await click('Finish, 1 page');
+        await click('Open page 1');
+        await click('Retake');
+      }
+      await findButton(name);
+      await eventually(() => expect(scanner.snapshot.isPaused).toBe(false));
+      void scanner.capture();
+      return scanner;
+    };
+
+    it('adds its page to the list the person opened meanwhile', async () => {
+      const scanner = await startCapture('Finish, 1 page');
+      await click('Finish, 1 page');
+      await findText('2 pages');
+      expect(scanner.snapshot.isPaused).toBe(true);
+    });
+
+    it('is waited for when the person finishes', async () => {
+      const scanner = await startCapture('Finish, 1 page');
+      const completed = vi.fn<(detail: CompleteDetail) => void>();
+      document
+        .querySelector('stillscan-scanner')
+        ?.addEventListener('stillscan-complete', ({ detail }) =>
+          completed(detail),
+        );
+      await click('Finish, 1 page');
+      await click('Done');
+      await eventually(() => expect(completed).toHaveBeenCalledOnce());
+      expect(completed.mock.calls[0][0].pages).toHaveLength(2);
+      expect(scanner.snapshot.status).toBe('idle');
+    });
+
+    it('shows the new page when it has replaced the one under review', async () => {
+      const scanner = await startCapture('Back');
+      const [old] = scanner.snapshot.pages;
+      await click('Back');
+      await eventually(() =>
+        expect(scanner.snapshot.pages[0].id).not.toBe(old.id),
+      );
+      await findButton('Keep page');
+      expect(scanner.snapshot.pages).toHaveLength(1);
+    });
+  });
 
   it('asks before it discards pages', async () => {
     const scanner = createStillScanner();

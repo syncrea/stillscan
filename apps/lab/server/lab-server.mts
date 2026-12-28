@@ -138,7 +138,11 @@ export const labServer = (folders: LabFolders): Plugin => ({
       console.log('\n  Open one of these on the phone (same Wi-Fi):');
       lanAddresses().forEach((address) =>
         console.log(
-          `    https://${address}:${port}/scan.html to scan, https://${address}:${port}/ to measure the phone`,
+          [
+            `    https://${address}:${port}/scanner.html  the complete scanner`,
+            `    https://${address}:${port}/scan.html     a bare page with every number`,
+            `    https://${address}:${port}/              measure the phone`,
+          ].join('\n'),
         ),
       );
       console.log(

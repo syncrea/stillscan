@@ -15,6 +15,10 @@ export const PAGE_IN_VIEW: Quad = {
 export const createStillScanner = (): SimulatedScanner =>
   createSimulatedScanner({ isPlaying: false, delay: 5 });
 
+/** Slow enough to do something else while it takes a picture. */
+export const createSlowScanner = (): SimulatedScanner =>
+  createSimulatedScanner({ isPlaying: false, delay: 400 });
+
 /** Waits until the check passes, and fails with its last error. */
 export const eventually = async (check: () => void): Promise<void> => {
   const end = performance.now() + 5000;

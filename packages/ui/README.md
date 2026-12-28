@@ -2,7 +2,7 @@
 
 A document scanner as web components, built on [@syncrea/stillscan](https://www.npmjs.com/package/@syncrea/stillscan): live picture, hints, automatic capture, corner correction, looks and several pages. It takes on your colours and your words.
 
-**Status:** in development, not published yet. It has not been tried with the real SDK or on a phone.
+**Status:** in development, not published yet. It runs with the real SDK and a simulated camera, but has not been tried on a phone.
 
 ## Install
 
@@ -115,15 +115,17 @@ declare module 'react' {
 
 All elements have the properties `scanner`, `labels` and `theme` (`'light'` or `'dark'`, also as an attribute; without it they follow the system). They fill the width and height of their container.
 
-| Element                     | Further properties                                                                                                                                 | Methods              |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| `<stillscan-scanner>`       | `exportOptions` for the finished files; `isAutoStarted` (attribute `autostart`) skips the start screen                                             | `start()`, `reset()` |
-| `<stillscan-viewfinder>`    | `isPaused` (attribute `paused`) keeps the camera on but captures nothing; `replacePageId` for a retake; slots `start` and `end` beside the shutter | `start(deviceId?)`   |
-| `<stillscan-corner-editor>` | `pageId` (attribute `page-id`)                                                                                                                     |                      |
-| `<stillscan-review>`        | `pageId` (attribute `page-id`)                                                                                                                     |                      |
-| `<stillscan-pages>`         |                                                                                                                                                    |                      |
+| Element                     | Further properties                                                                                                     | Methods              |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `<stillscan-scanner>`       | `exportOptions` for the finished files; `isAutoStarted` (attribute `autostart`) skips the start screen                 | `start()`, `reset()` |
+| `<stillscan-viewfinder>`    | `isPaused` (attribute `paused`) pauses the scanner and keeps the camera on; slots `start` and `end` beside the shutter | `start(deviceId?)`   |
+| `<stillscan-corner-editor>` | `pageId` (attribute `page-id`)                                                                                         |                      |
+| `<stillscan-review>`        | `pageId` (attribute `page-id`)                                                                                         |                      |
+| `<stillscan-pages>`         |                                                                                                                        |                      |
 
-`<stillscan-scanner>` is the complete flow. The parts work alone, with the same `scanner`, if you want to build your own flow.
+`<stillscan-scanner>` is the complete flow. The parts work alone, with the same `scanner`, if you want to build your own flow. For a retake, call `scanner.setRetake(pageId)` and show the viewfinder: the next picture then replaces that page.
+
+While a page is checked or the list of pages is open, `<stillscan-scanner>` pauses the scanner. The camera stays on, so the next page needs no new start. It is switched off when the person taps Done, cancels, or the element leaves the page.
 
 ## Events
 
@@ -275,7 +277,7 @@ Parts inside the four building blocks are only reachable when you use those elem
 - Everything works with a keyboard. Corners move with the arrow keys, in larger steps with Shift, and their position is spoken. Pages move with the menu below each one.
 - The focus moves to the title of each new step, but never away from another part of your app.
 - Hints are spoken only when they last, and never in quick succession.
-- With reduced motion the outline jumps instead of gliding, transitions are off and the waiting sign turns slowly.
+- With reduced motion the frames around the page do not shake, transitions are off and the waiting sign turns slowly.
 - Colours reach a contrast of 4.5:1 with the default tokens. Check it again when you set single colours yourself.
 
 ## Without a camera

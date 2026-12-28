@@ -1,5 +1,4 @@
 import type {
-  PageOutline,
   Quad,
   Result,
   ScannerCamera,
@@ -12,14 +11,11 @@ import {
   nothing,
   svg,
   type PropertyDeclarations,
-  type PropertyValues,
   type TemplateResult,
 } from 'lit';
 import { StillscanElement } from './base-element';
 import {
-  approachQuad,
   chooseFit,
-  largestStep,
   mapQuad,
   placePicture,
   quadPoints,
@@ -28,12 +24,6 @@ import {
 import { createHintAnnouncer } from './hint-announcer';
 import { cameraIcon, lightIcon } from './icons';
 import { sharedStyles } from './styles';
-
-/**
- * Time after which about two thirds of a movement are drawn. The corners come
- * some six times a second, so this turns the steps into a glide.
- */
-const GLIDE_TIME = 90;
 
 /** Where the shaky frames lie around the page before the picture is good, as shares of `MAX_SHAKE`. */
 const SHAKES: readonly Quad[] = [
@@ -74,21 +64,19 @@ const pointList = (quad: Quad): string =>
 export class StillscanViewfinder extends StillscanElement {
   static override properties: PropertyDeclarations = {
     isPaused: { attribute: 'paused', type: Boolean },
-    replacePageId: { attribute: false },
   };
 
-  /** Keeps the camera on but captures and announces nothing, for example under another screen. */
+  /**
+   * Pauses the scanner but keeps the camera on, for example under another
+   * screen. A capture that is running is still finished.
+   */
   declare isPaused: boolean;
-  /** The next picture by hand takes the place of this page. */
-  declare replacePageId?: string;
 
   #cameras: readonly ScannerCamera[] = [];
-  #deviceId?: string;
-  #isLightOn = false;
-  #wasAutoOn?: boolean;
-  #shown?: PageOutline;
-  #lastFrame = 0;
-  #animation?: number;
+  /** The camera the person chose, for the next start. */
+  #chosenId?: string;
+  /** Whether the scanner's pause is this element's doing. */
+  #hasPaused = false;
   readonly #announcer = createHintAnnouncer((text) => this.announce(text));
 
   constructor() {
@@ -97,14 +85,13 @@ export class StillscanViewfinder extends StillscanElement {
   }
 
   /** Asks for the camera and shows it. Also restarts it, for example with another camera. */
-  async start(deviceId = this.#deviceId): Promise<Result<unknown>> {
+  async start(deviceId = this.#chosenId): Promise<Result<unknown>> {
     await this.updateComplete;
     const video = this.renderRoot.querySelector('video');
     if (!video) {
       throw new Error('Add the viewfinder to the page before starting it.');
     }
-    this.#isLightOn = false;
-    this.#deviceId = deviceId;
+    this.#chosenId = deviceId;
     const result = await this.track(async (scanner) => {
       const started = await scanner.start(video, deviceId ? { deviceId } : {});
       // Names and further cameras are only known once the camera was allowed.
@@ -133,24 +120,13 @@ export class StillscanViewfinder extends StillscanElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#announcer.stop();
-    this.#stopDrawing();
-    this.#resumeAuto();
-  }
-
-  protected override willUpdate(changed: PropertyValues): void {
-    super.willUpdate(changed);
-    if (changed.has('isPaused')) {
-      if (this.isPaused) {
-        this.#pauseAuto();
-      } else {
-        this.#resumeAuto();
-      }
-    }
+    this.#resume();
   }
 
   protected override updated(): void {
     this.#announcer.update(this.isPaused ? undefined : this.#hint());
-    this.#draw();
+    this.#syncPause();
+    this.#drawOutline();
   }
 
   protected override onResize(): void {
@@ -217,7 +193,7 @@ export class StillscanViewfinder extends StillscanElement {
     `;
   }
 
-  #tools({ autoCapture }: ScannerSnapshot): TemplateResult {
+  #tools({ autoCapture, camera }: ScannerSnapshot): TemplateResult {
     const { auto, light, chooseCamera, unnamedCamera } = this.texts.camera;
     return html`<div class="tools">
       <button
@@ -230,13 +206,13 @@ export class StillscanViewfinder extends StillscanElement {
       </button>
       <span></span>
       ${
-        this.scanner?.hasTorch
+        camera?.hasTorch
           ? html`<button
               class="tool"
               part="tool"
               aria-label=${light}
-              aria-pressed=${String(this.#isLightOn)}
-              @click=${this.#toggleLight}
+              aria-pressed=${String(camera.isTorchOn)}
+              @click=${() => this.#setLight(!camera.isTorchOn)}
             >
               ${lightIcon}
             </button>`
@@ -247,14 +223,14 @@ export class StillscanViewfinder extends StillscanElement {
           ? html`<label class="tool choose" part="tool">
               ${cameraIcon}
               <select aria-label=${chooseCamera} @change=${this.#chooseCamera}>
-                <option value="" ?selected=${!this.#deviceId} disabled hidden>
+                <option value="" ?selected=${!camera?.deviceId} disabled hidden>
                   ${chooseCamera}
                 </option>
                 ${this.#cameras.map(
                   ({ deviceId, label }, i) =>
                     html`<option
                       value=${deviceId}
-                      ?selected=${deviceId === this.#deviceId}
+                      ?selected=${deviceId === camera?.deviceId}
                     >
                       ${label || unnamedCamera(i + 1)}
                     </option>`,
@@ -278,10 +254,10 @@ export class StillscanViewfinder extends StillscanElement {
     if (snapshot.status === 'capturing') {
       return camera.capturing;
     }
-    const { hint, autoCapture } = snapshot;
+    const { hint, autoCapture, retakePageId } = snapshot;
     const isFine = hint === 'ready' || hint === 'hold-still';
     if (isFine && autoCapture.isEnabled && autoCapture.isWaitingForChange) {
-      return this.replacePageId === undefined ? camera.nextPage : camera.retake;
+      return retakePageId === undefined ? camera.nextPage : camera.retake;
     }
     if (hint === 'ready' && !autoCapture.isEnabled) {
       return camera.readyToTap;
@@ -289,17 +265,21 @@ export class StillscanViewfinder extends StillscanElement {
     return hint && hints[hint];
   }
 
-  #pauseAuto(): void {
-    if (this.scanner && this.#wasAutoOn === undefined) {
-      this.#wasAutoOn = this.scanner.snapshot.autoCapture.isEnabled;
-      this.scanner.setAutoCapture(false);
+  /** Also after a start, which ends every pause. */
+  #syncPause(): void {
+    if (!this.isPaused) {
+      this.#resume();
+    } else if (this.scanner && !this.scanner.snapshot.isPaused) {
+      this.scanner.pause();
+      this.#hasPaused = this.scanner.snapshot.isPaused;
     }
   }
 
-  #resumeAuto(): void {
-    if (this.#wasAutoOn !== undefined) {
-      this.scanner?.setAutoCapture(this.#wasAutoOn);
-      this.#wasAutoOn = undefined;
+  /** Leaves a pause alone that the app asked for. */
+  #resume(): void {
+    if (this.#hasPaused) {
+      this.#hasPaused = false;
+      this.scanner?.resume();
     }
   }
 
@@ -307,24 +287,16 @@ export class StillscanViewfinder extends StillscanElement {
     if (this.scanner?.snapshot.status !== 'running') {
       return;
     }
-    const { replacePageId } = this;
-    const result = await this.track((scanner) =>
-      scanner.capture(replacePageId === undefined ? {} : { replacePageId }),
-    );
+    const result = await this.track((scanner) => scanner.capture());
     if (!result.success) {
       this.reportError(result.error);
     }
   };
 
-  readonly #toggleLight = async (): Promise<void> => {
-    const result = await this.track((scanner) =>
-      scanner.setTorch(!this.#isLightOn),
-    );
-    if (result.success) {
-      this.#isLightOn = result.value;
-      this.requestUpdate();
-    }
-  };
+  #setLight(isOn: boolean): void {
+    // When it does not work, the button simply stays as it is.
+    void this.track((scanner) => scanner.setTorch(isOn));
+  }
 
   readonly #chooseCamera = (event: Event): void => {
     void this.start((event.target as HTMLSelectElement).value);
@@ -332,81 +304,32 @@ export class StillscanViewfinder extends StillscanElement {
 
   // --- the outline ----------------------------------------------------------
 
-  #pictureSize(): Size | undefined {
-    const outline = this.scanner?.snapshot.outline ?? this.#shown;
-    const video = this.renderRoot?.querySelector('video');
-    return (
-      outline?.pictureSize ??
-      (video?.videoWidth
-        ? { width: video.videoWidth, height: video.videoHeight }
-        : undefined)
-    );
-  }
-
   #box(): Size {
     const view = this.renderRoot?.querySelector('.view');
     return { width: view?.clientWidth ?? 0, height: view?.clientHeight ?? 0 };
   }
 
   #fit(): 'cover' | 'contain' {
-    const picture = this.#pictureSize();
+    const { camera, outline } = this.scanner?.snapshot ?? {};
+    const picture = camera?.size ?? outline?.pictureSize;
     return picture ? chooseFit(picture, this.#box()) : 'cover';
   }
 
-  #stopDrawing(): void {
-    if (this.#animation !== undefined) {
-      cancelAnimationFrame(this.#animation);
-      this.#animation = undefined;
-    }
-  }
-
-  /** Draws the outline, and keeps going until it has caught up with the page. */
-  #draw(): void {
+  /** The scanner moves the outline smoothly itself, so it is drawn where it is. */
+  #drawOutline(): void {
     const outline = this.isPaused ? undefined : this.scanner?.snapshot.outline;
     this.renderRoot
       .querySelector('.outline')
       ?.classList.toggle('is-visible', outline !== undefined);
-    if (!outline) {
-      this.#stopDrawing();
-      this.#shown = undefined;
-      return;
-    }
-    // A page that just came into view appears in place instead of flying in.
-    this.#shown ??= outline;
-    if (this.#animation === undefined) {
-      this.#lastFrame = performance.now();
-      this.#drawFrame(this.#lastFrame);
+    if (outline) {
+      const { quad, pictureSize } = outline;
+      const placement = placePicture(pictureSize, this.#box(), this.#fit());
+      this.#paint(mapQuad(quad, (point) => toBox(point, placement)));
     }
   }
 
-  readonly #drawFrame = (time: number): void => {
-    this.#animation = undefined;
-    const target = this.scanner?.snapshot.outline;
-    if (!target || !this.#shown) {
-      return;
-    }
+  #paint(quad: Quad): void {
     const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const elapsed = Math.max(0, time - this.#lastFrame);
-    this.#lastFrame = time;
-    const share = isStill ? 1 : 1 - Math.exp(-elapsed / GLIDE_TIME);
-    const quad = approachQuad(this.#shown.quad, target.quad, share);
-    this.#shown = { quad, pictureSize: target.pictureSize };
-    const placement = placePicture(
-      target.pictureSize,
-      this.#box(),
-      this.#fit(),
-    );
-    this.#paint(
-      mapQuad(quad, (point) => toBox(point, placement)),
-      isStill,
-    );
-    // Half a pixel on the screen is not worth another frame.
-    if (largestStep(quad, target.quad) * placement.scale > 0.5) {
-      this.#animation = requestAnimationFrame(this.#drawFrame);
-    }
-  };
-
-  #paint(quad: Quad, isStill: boolean): void {
     const progress = this.scanner?.snapshot.pictureProgress ?? 0;
     // The frames only show while a picture of the page is being collected.
     const shake = isStill || progress === 0 ? 0 : MAX_SHAKE * (1 - progress);
