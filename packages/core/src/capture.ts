@@ -1,51 +1,76 @@
 import type { Frame } from './frame';
 
-/** `stacked` merges the burst; `sharpest` picks its best frame. */
+/** `stacked` merges good frames into one picture; `sharpest` picks the best frame. */
 export type CaptureStrategy = 'stacked' | 'sharpest';
 
 /** Why a capture returned the sharpest frame instead of a stack. */
 export type FallbackReason =
   /** The app asked for `sharpest`. Not a problem. */
   | 'requested'
-  /** Fewer than three frames of the burst were sharp enough. */
+  /** Too few frames were sharp enough, or came in time. */
   | 'too-few-sharp'
-  /** Fewer than three frames could be aligned, for example because the page moved. */
+  /** Too few frames could be aligned, for example because the page moved. */
   | 'too-few-aligned'
   /** The stack came out less sharp than the best frame. */
   | 'less-sharp'
   /** Aligning or merging failed, for example because the GPU was lost. */
   | 'stacking-failed';
 
+/** Why a capture did not wait for more frames. */
+export type StopReason =
+  /** The picture is as good as asked for. */
+  | 'target-reached'
+  /** One more frame would hardly change the picture. */
+  | 'no-gain'
+  /** The time was up. The picture is as good as it got. */
+  | 'time-up'
+  /** Stacking failed, so waiting made no sense. */
+  | 'stacking-failed';
+
 export interface CaptureSettings {
   readonly strategy: CaptureStrategy;
-  /** Frames to collect at most. */
-  readonly maxFrames: number;
-  /** Frames to merge at most, counting the reference. */
-  readonly maxStacked: number;
+  /**
+   * Noise at which a stack is good enough: the standard deviation on blank
+   * paper as a share of the paper's brightness. 0 always uses the full time.
+   */
+  readonly noiseTarget: number;
+  /** Milliseconds a capture may wait for more frames after it was asked for. */
+  readonly timeLimit: number;
   /** Frames a stack needs at least, counting the reference. */
   readonly minStacked: number;
-  /** Memory the kept frames may take. Fewer frames are kept, never smaller ones. */
+  /**
+   * Memory in bytes for the running picture and all frames at hand. A tight
+   * limit means fewer frames at hand, never smaller ones. Two frames and the
+   * running picture are the least it takes.
+   */
   readonly memoryLimit: number;
 }
 
 export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
   strategy: 'stacked',
-  maxFrames: 15,
-  maxStacked: 10,
+  noiseTarget: 0.003,
+  timeLimit: 2000,
   minStacked: 3,
   memoryLimit: 225_000_000,
 };
 
 /** How a picture came about. */
 export type CaptureOrigin =
-  | { readonly strategy: 'stacked'; readonly frameCount: number }
+  | {
+      readonly strategy: 'stacked';
+      readonly frameCount: number;
+      readonly stopReason: StopReason;
+      /** Noise that is left, in the unit of `noiseTarget`. */
+      readonly noise: number;
+    }
   | {
       readonly strategy: 'sharpest';
       readonly frameCount: 1;
+      readonly stopReason: StopReason;
       readonly reason: FallbackReason;
     };
 
-/** The picture a burst led to. The receiver owns the frame. */
+/** The picture a capture led to. The receiver owns the frame. */
 export interface CaptureResult {
   readonly frame: Frame;
   readonly origin: CaptureOrigin;

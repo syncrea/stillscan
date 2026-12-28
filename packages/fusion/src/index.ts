@@ -1,2 +1,11 @@
-/** Burst processing: sharpness scoring, alignment and stacking. */
-export {};
+/** Turns frames of a page into one clean picture: sharpness scoring, alignment and a running stack. */
+export * from './align';
+export {
+  createCollector,
+  type CaptureProblem,
+  type Collector,
+  type CollectorOptions,
+  type CollectorState,
+} from './collector';
+export { createFuseStage } from './stack';
+export * from './score';
