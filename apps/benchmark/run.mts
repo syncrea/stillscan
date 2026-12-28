@@ -260,9 +260,8 @@ try {
 
   /** From which noise on a merged picture is easier to read than the sharpest of the same frames. */
   const measureNoise = async (): Promise<void> => {
-    const pages = isFull || isNoiseOnly ? hdPages : hdPages.slice(0, 1);
     say(
-      '| Noise of one frame | Brightness | Sharpest frame | 3 to 4 merged | 5 to 7 merged | All merged | Noise left (4, 7, all) |',
+      '| Noise of one frame | Brightness | Sharpest frame | Few merged | More merged | All merged | Noise left (few, more, all) |',
     );
     say('| --- | --- | --- | --- | --- | --- | --- |');
     for (const light of LIGHT_LEVELS) {
@@ -277,7 +276,7 @@ try {
       const single =
         (0.0057 * (light.noise ?? 1)) / (light.brightness ?? 1) ** 0.45;
       const results: Awaited<ReturnType<typeof captureAndRead>>[] = [];
-      for (const [kind, seed] of pages) {
+      for (const [kind, seed] of hdPages) {
         results.push(
           await captureAndRead(`noise ${light.brightness}`, {
             ...plan,
@@ -310,7 +309,7 @@ try {
           stacks.map(({ frameCount }) => frameCount),
           0,
         );
-        return `${percent(mean(shares.map((row) => row[setting])))}${setting > 0 ? ` (${counts}; ${stacks.length} of ${pages.length} pages)` : ''}`;
+        return `${percent(mean(shares.map((row) => row[setting])))}${setting > 0 ? ` (${counts}; ${stacks.length} of ${hdPages.length} pages)` : ''}`;
       };
       const noiseLeft = [1, 2, 3].map((setting) => {
         const stacks = originsOf(setting).flatMap((origin) =>
@@ -406,12 +405,11 @@ try {
     );
   };
 
-  if (!isNoiseOnly) {
+  if (isNoiseOnly) {
+    await measureNoise();
+  } else {
     await measureDetection();
     await measureReading();
-  }
-  if (isFull || isNoiseOnly) {
-    await measureNoise();
   }
 } finally {
   await browser.close();

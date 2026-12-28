@@ -1,6 +1,6 @@
 # @stillscan/runtime (internal)
 
-Runs heavy work in one worker, so the page stays responsive.
+Runs heavy work in a worker, so the page stays responsive.
 
 ## The three parts
 

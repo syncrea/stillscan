@@ -20,6 +20,23 @@ sharpness scoring and page detection. No picture leaves the phone.
 Anyone in the same network can open the page and send it reports while it
 runs. It serves only the built page and the model folder.
 
+## Find out where the time goes
+
+`/speed.html` takes one tap and less than a minute. It answers what the
+scanner's timeline cannot: which way to read a camera frame is the fastest on
+this phone, and how much the two workers of the scanner slow each other down.
+It opens the largest 4:3 picture and measures on real, new camera frames:
+
+- several ways to get the brightness that the sharpness is measured on, and to
+  get the small picture that the detection starts from,
+- the model alone, and while the other worker merges,
+- one merge and one read, split into shaders, upload, passes and readback,
+- the ways to read a frame once more while the model runs.
+
+It saves by itself, as `...-speed-...`. The stopwatch makes the GPU finish
+after every part, so the parts together take a little longer than in the
+scanner.
+
 ## Scan with it
 
 The same server has two pages that scan with the published packages, like an
@@ -33,6 +50,9 @@ app would:
   **Cancel**. Each file has all numbers since the page was opened, so the
   newest one is enough. For every capture it says when the picture was taken
   (`shutterToPictureTaken`) and when the page was ready (`shutterToPage`).
+  `stillToPictureTaken` is what a person feels: the time from the first frame
+  that showed the page at rest. `light` has the noise, the brightness, and the
+  ISO and exposure time if the browser tells.
   **Save the numbers** saves once more, for example after a failed start.
 - `/scan.html` is a bare page that shows every hint, code and timing while it
   scans, and lets you choose the resolution.
