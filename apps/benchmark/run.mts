@@ -1,7 +1,8 @@
 /**
  * Runs the benchmark: `pnpm nx bench benchmark`. `BENCH=full` in front of it
  * takes more pages; `BENCH=noise` only works out from which noise on merging
- * pays, and how long a hold in dim light has to be.
+ * pays, and how long a hold in dim light has to be. `MODEL=docaligner` takes
+ * that model instead of our own.
  */
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
@@ -20,6 +21,8 @@ import { wordsRead } from './src/words.ts';
 
 const isFull = process.env['BENCH'] === 'full';
 const isNoiseOnly = process.env['BENCH'] === 'noise';
+const modelName =
+  process.env['MODEL'] === 'docaligner' ? 'docaligner' : 'page-detector';
 const PAGES = isFull ? 200 : 32;
 const EMPTY = isFull ? 50 : 8;
 const READERS = 4;
@@ -57,6 +60,9 @@ const LIGHT_LEVELS: readonly Light[] = [
   { brightness: 0.18, noise: 2.5, exposureTime: 1 / 30 },
   { brightness: 0.12, noise: 3, exposureTime: 1 / 30 },
 ];
+
+/** The simulated bar is 3 % of the page's height. Half of it gone counts as cut off. */
+const BAR_CUT = 0.015;
 
 const FRAMES = 13;
 /** Milliseconds between two frames: about as long as the measured phone looks at one. */
@@ -170,18 +176,24 @@ const lines: string[] = [];
 const say = (line = ''): void => {
   lines.push(line);
   console.log(line);
-  writeFileSync(join(pictures, 'result.md'), `${lines.join('\n')}\n`);
+  writeFileSync(
+    join(pictures, `result-${modelName}.md`),
+    `${lines.join('\n')}\n`,
+  );
 };
 
 try {
   const page = await browser.newPage();
   page.on('pageerror', (error) => console.error(error));
-  await page.goto(server.resolvedUrls?.local[0] ?? '');
+  await page.goto(`${server.resolvedUrls?.local[0] ?? ''}?model=${modelName}`);
+  say(`Model: ${modelName}`);
+  say();
   await page.waitForFunction(() => 'benchmark' in window);
 
   const measureDetection = async (): Promise<void> => {
     const found: DetectionOutcome[] = [];
     const tight: DetectionOutcome[] = [];
+    const withBar: DetectionOutcome[] = [];
     let falseFinds = 0;
     for (let seed = 0; seed < PAGES + EMPTY; seed++) {
       const outcome = await page.evaluate(
@@ -191,6 +203,9 @@ try {
       if (outcome.tight) {
         found.push(outcome.whole);
         tight.push(outcome.tight);
+        if (outcome.hasBar && outcome.whole.found) {
+          withBar.push(outcome.whole);
+        }
       } else if (outcome.whole.found) {
         falseFinds++;
       }
@@ -218,6 +233,12 @@ try {
     detectionRow('Whole', found);
     detectionRow('Cut to the page and 5 % around it', tight);
     say();
+    say(
+      `Bar along the upper edge cut off: ${withBar.filter(({ topCut }) => topCut > BAR_CUT).length} of ${withBar.length} pages that were found.`,
+    );
+    say(
+      `Not found at all: ${found.filter((outcome) => !outcome.found).length} whole, ${tight.filter((outcome) => !outcome.found).length} cut.`,
+    );
     say(`False finds: ${falseFinds} of ${EMPTY}. (${seconds()})`);
     say();
   };
