@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>stillscan example</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Scan a document</h1>
+      <p>
+        One element, two looks. The scanner here is simulated, so it needs no
+        camera, and every document is made up.
+      </p>
+      <div class="choices">
+        <button data-look="stillscan">Open in the stillscan look</button>
+        <button data-look="lindenhof">Open in the Lindenhof look</button>
+      </div>
+      <section aria-live="polite">
+        <h2 id="result-title" hidden></h2>
+        <div id="result"></div>
+      </section>
+    </main>
+    <dialog aria-label="Scanner">
+      <stillscan-scanner></stillscan-scanner>
+    </dialog>
+  </body>
+</html>

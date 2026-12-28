@@ -1,0 +1,45 @@
+{
+  "name": "@stillscan/example",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example app: the scanner component in two looks.",
+  "type": "module",
+  "nx": {
+    "name": "example",
+    "tags": [
+      "scope:internal",
+      "layer:docs"
+    ],
+    "targets": {
+      "build": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "vite build",
+          "cwd": "{projectRoot}"
+        },
+        "cache": true,
+        "inputs": [
+          "production",
+          "^production"
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ]
+      },
+      "dev": {
+        "executor": "nx:run-commands",
+        "continuous": true,
+        "options": {
+          "command": "vite",
+          "cwd": "{projectRoot}"
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@fontsource/geist-sans": "^5.2.0",
+    "@fontsource/nunito": "^5.2.0",
+    "@syncrea/stillscan": "workspace:*",
+    "@syncrea/stillscan-ui": "workspace:*"
+  }
+}
