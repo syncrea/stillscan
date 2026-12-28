@@ -6,6 +6,7 @@ export * from './geometry';
 export * from './homography';
 export * from './model';
 export * from './page-size';
+export * from './planes';
 export * from './quad';
 export * from './result';
 export * from './session';

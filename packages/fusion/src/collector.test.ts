@@ -15,6 +15,20 @@ import {
 } from './collector';
 import { notAborted, paintFrame } from './frames.testing';
 
+/** Every copy the collector made for itself. */
+const copies = vi.hoisted((): Frame[] => []);
+vi.mock(import('./crop'), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    cropFrame: async (...args) => {
+      const copy = await original.cropFrame(...args);
+      copies.push(copy);
+      return copy;
+    },
+  };
+});
+
 const SIZE = 160;
 const FRAME_BYTES = SIZE * SIZE * 4;
 
@@ -61,7 +75,7 @@ interface Scene {
   readonly offer: (sharpness: number, quad?: Quad) => Promise<void>;
   /** Sharpness of the frames the collector still holds. */
   readonly open: () => readonly number[];
-  /** Every frame it ever took on. */
+  /** Every frame it looked at. */
   readonly held: readonly Frame[];
   /** What each stack was made of, the reference first. */
   readonly stacks: readonly (readonly number[])[];
@@ -73,6 +87,7 @@ const createScene = (
   settings: CollectorOptions['settings'] = {},
   overrides: StageOverrides = {},
 ): Scene => {
+  copies.splice(0);
   const held: Frame[] = [];
   const stacks: number[][] = [];
   const states: CollectorState[] = [];
@@ -100,7 +115,6 @@ const createScene = (
       },
       ...overrides,
       score: async (input, context) => {
-        // The collector takes offered frames over into frames of its own. This is where they show up.
         held.push(input.frame);
         return overrides.score
           ? overrides.score(input, context)
@@ -117,7 +131,7 @@ const createScene = (
       await settle();
     },
     open: () =>
-      held
+      [...held, ...copies]
         .filter(({ isClosed }) => !isClosed)
         .map(({ timestamp }) => timestamp),
     held,
@@ -611,11 +625,12 @@ describe('createCollector', () => {
       bottomLeft: at(40, 160),
     });
     expect((await finish(scene)).frame).toMatchObject({
-      width: 90,
-      height: 105,
-      origin: { offset: at(35, 55), fullSize: { width: SIZE, height: SIZE } },
+      width: 92,
+      height: 106,
+      origin: { offset: at(34, 54), fullSize: { width: SIZE, height: SIZE } },
     });
-    expect(quads).toEqual([at(5, 5)]);
+    // It was judged where it was, before the copy.
+    expect(quads).toEqual([at(40, 60)]);
   });
 
   it('fails only when there is no frame at all', async () => {

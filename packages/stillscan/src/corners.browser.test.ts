@@ -53,6 +53,7 @@ describe.runIf(canScan)('the corners of a captured page', () => {
     await operations.connect({
       port: channel.port1,
       replaced: [],
+      now: clock(),
       capture: { strategy: 'sharpest', timeLimit: 1 },
     });
     const model = await loadModel();

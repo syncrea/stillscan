@@ -22,6 +22,7 @@ import {
 } from './page-operations';
 import source from './scanner.worker.ts?inline-worker';
 import { defaultWasmUrl } from './wasm-url';
+import { clock } from './worker/clock';
 import type { ScannerOperations } from './worker/operations';
 import type { StageName } from './worker/remote-stages';
 
@@ -129,6 +130,7 @@ const createStation = (
       port: port2,
       replaced,
       capture,
+      now: clock(),
     });
     if (!connected.success) {
       end();

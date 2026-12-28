@@ -1,8 +1,11 @@
 /** Ways to get a few numbers out of a full camera frame, each timed as a whole. For the speed page. */
 import {
   createFrame,
+  createPlaneReader,
   fail,
+  shrinkPlanes,
   succeed,
+  type CameraPlanes,
   type Frame,
   type Rect,
   type Result,
@@ -71,6 +74,8 @@ const timed = async (
   const brightness = await work();
   return succeed({ milliseconds: performance.now() - start, brightness });
 };
+
+const readPlanes = createPlaneReader();
 
 let canvas: OffscreenCanvas | undefined;
 
@@ -308,6 +313,18 @@ export const SHRINK_WAYS = {
         false,
       ),
     ),
+  'copyTo, then the CPU': async (frame) => {
+    let planes: CameraPlanes | undefined;
+    const result = await timed(async () => {
+      planes = await readPlanes(frame, whole(frame));
+      return planes
+        ? meanOf(shrinkPlanes(planes, smallSize(frame)).data.subarray(1), 4)
+        : 0;
+    });
+    return planes
+      ? result
+      : fail('capture-failed', 'the frame has no planes to copy');
+  },
   'createImageBitmap with a size': async (frame) =>
     timed(async () => {
       const size = smallSize(frame);

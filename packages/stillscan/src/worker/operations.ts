@@ -4,6 +4,7 @@ import {
   mapQuad,
   moveFrame,
   quadFromSize,
+  shrinkPlanes,
   succeed,
   type CaptureOrigin,
   type CaptureSettings,
@@ -43,9 +44,14 @@ import {
   type StageName,
 } from './remote-stages';
 import { chooseCorners } from './corners';
-import { clock } from './clock';
+import { clock, setClock } from './clock';
 import { createFinder, scaleQuad } from './finder';
-import { shrinkFrame, toFrame, type SmallPicture } from './small-picture';
+import {
+  shrinkFrame,
+  smallSize,
+  toFrame,
+  type SmallPicture,
+} from './small-picture';
 
 /** What it takes to make a page from a picture. */
 interface PageRecipe {
@@ -68,6 +74,9 @@ export interface FinishedPicture extends PageImages {
   readonly quad: Quad;
   readonly isDetected: boolean;
 }
+
+/** Small copies that are kept, at 1.2 MB each. The picture is hardly ever older. */
+const MAX_SMALL_COPIES = 12;
 
 /** Steps that are remembered. A page that stays in view for minutes must not fill the memory. */
 const MAX_TIMELINE = 500;
@@ -103,13 +112,26 @@ export const createOperations = () => {
   let page: WorkerClient<PageOperations> | undefined;
   let remote: RemoteStages | undefined;
   let stages: Omit<Stages, 'detect'> & Partial<Pick<Stages, 'detect'>> = {
-    score: createScoreStage(),
+    score: createScoreStage({
+      // While the camera's picture is in memory anyway, a small copy costs next to nothing.
+      onPlanes: ({ timestamp }, planes) => {
+        smallCopies = [
+          ...smallCopies.slice(1 - MAX_SMALL_COPIES),
+          { timestamp, picture: shrinkPlanes(planes, smallSize(planes)) },
+        ];
+      },
+    }),
     align: createAlignStage(),
     fuse: createFuseStage(graphics),
     rectify: createRectifyStage(graphics),
     enhance: createEnhanceStage(graphics),
   };
   let captureSettings: Partial<CaptureSettings> = {};
+  /** Of the page's part of the latest frames, for finding the corners in the finished picture. */
+  let smallCopies: readonly {
+    readonly timestamp: number;
+    readonly picture: SmallPicture;
+  }[] = [];
 
   /** Frames of the page in view. After it was finished it stays here, so that late frames are dropped. */
   let collection:
@@ -176,6 +198,7 @@ export const createOperations = () => {
     if (collection?.id !== id) {
       endCollection();
       timeline = [];
+      smallCopies = [];
       const created = {
         id,
         framesSeen: 0,
@@ -231,9 +254,10 @@ export const createOperations = () => {
   const findCorners = async (
     source: Frame,
     expected: Quad | undefined,
+    known: SmallPicture | undefined,
     context: StageContext,
   ): Promise<Quad | undefined> => {
-    const small = shrinkFrame(source);
+    const small = known ?? shrinkFrame(source);
     if (!small) {
       return expected;
     }
@@ -319,6 +343,7 @@ export const createOperations = () => {
    *
    * @param source - Taken over: it is in the result, or closed.
    * @param expected - Where the page was last seen, in the source's pixels.
+   * @param known - A small copy of exactly this source, if there is one.
    */
   const finishPicture = async (
     source: Frame,
@@ -326,10 +351,11 @@ export const createOperations = () => {
     recipe: PageRecipe,
     frameCount: number,
     context: StageContext,
+    known?: SmallPicture,
   ): Answer<FinishedPicture> => {
     try {
       const [quad, detect] = await timed(() =>
-        findCorners(source, expected, context),
+        findCorners(source, expected, known, context),
       );
       await breathe();
       const made = await makePage(
@@ -368,11 +394,15 @@ export const createOperations = () => {
       port,
       replaced,
       capture,
+      now,
     }: {
       readonly port: MessagePort;
       readonly replaced: readonly StageName[];
       readonly capture: Partial<CaptureSettings>;
+      /** The page's time, by `clock`. */
+      readonly now: number;
     }): Answer<undefined> => {
+      setClock(now);
       const { client } = connect<PageOperations>(port, () => port.close());
       port.start();
       page = client;
@@ -442,6 +472,11 @@ export const createOperations = () => {
       }
       const { frame, origin, quad } = captured.value;
       const { x: left, y: top } = frameArea(frame);
+      // A stack lies on the grid of its reference and has its time.
+      const small = smallCopies.find(
+        ({ timestamp }) => timestamp === frame.timestamp,
+      )?.picture;
+      smallCopies = [];
       const finished = await finishPicture(
         frame,
         // What came with the frame itself fits better than what was seen last.
@@ -451,6 +486,7 @@ export const createOperations = () => {
         input,
         origin.frameCount,
         context,
+        small,
       );
       return finished.success
         ? succeed({

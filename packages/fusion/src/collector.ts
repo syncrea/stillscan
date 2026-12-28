@@ -466,35 +466,62 @@ export const createCollector = ({
     startWork();
   };
 
+  /** A function, because the phase may change during any `await`. */
+  const isOver = (): boolean => phase === 'over';
+
+  /** Tells before the frame is copied whether it would stay. */
+  const isWorthKeeping = (sharpness: number): boolean => {
+    const atHand = [...waiting, ...reserve];
+    return (
+      atHand.length === 0 ||
+      (isMerging()
+        ? sharpness >= bestSharpness * MIN_RELATIVE_SHARPNESS
+        : // Only one of them becomes the picture.
+          atHand.every((entry) => sharpness > entry.sharpness))
+    );
+  };
+
   const examine = async (frame: Frame, quad?: Quad): Promise<void> => {
     const start = performance.now();
-    let entry: Omit<Entry, 'sharpness'>;
-    try {
-      const area = quad
-        ? pageArea(quad, frame)
-        : { x: 0, y: 0, width: frame.width, height: frame.height };
-      maxFrames = framesThatFit(settings.memoryLimit, area);
-      entry = {
-        frame: await cropFrame(frame, area),
-        ...(quad && { quad: quadInArea(quad, area) }),
-      };
-    } catch (error) {
-      report('crop', error);
+    const area = quad
+      ? pageArea(quad, frame)
+      : { x: 0, y: 0, width: frame.width, height: frame.height };
+    maxFrames = framesThatFit(settings.memoryLimit, area);
+    // Judged where it is. Only a frame that is kept is worth a copy.
+    const score = await attempt('score', () =>
+      stages.score({ frame, ...(quad && { quad }) }, context),
+    );
+    if (isOver()) {
+      frame.close();
       return;
     }
-    const score = signal.aborted
-      ? undefined
-      : await attempt('score', () => stages.score(entry, context));
-    if (phase === 'over') {
-      entry.frame.close();
+    if (score?.noise !== undefined) {
+      noises = [...noises, score.noise].slice(-REMEMBERED);
+    }
+    const sharpness = score?.sharpness ?? 0;
+    let part: Frame | undefined;
+    if (isWorthKeeping(sharpness)) {
+      try {
+        part = await cropFrame(frame, area);
+      } catch (error) {
+        report('crop', error);
+      }
+    } else {
+      frame.close();
+    }
+    if (isOver()) {
+      part?.close();
       return;
     }
     seenCount++;
     lookTimes = [...lookTimes, performance.now() - start].slice(-REMEMBERED);
-    if (score?.noise !== undefined) {
-      noises = [...noises, score.noise].slice(-REMEMBERED);
+    if (part) {
+      enqueue({
+        frame: part,
+        ...(quad && { quad: quadInArea(quad, area) }),
+        sharpness,
+      });
     }
-    enqueue({ ...entry, sharpness: score?.sharpness ?? 0 });
     // Also a frame that is dropped can be the last one to look at.
     publish();
   };

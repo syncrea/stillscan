@@ -1,6 +1,8 @@
 import {
+  createPlaneReader,
   fail,
   mapQuad,
+  shrinkPlanes,
   succeed,
   type Detection,
   type ErrorCode,
@@ -18,6 +20,7 @@ import {
   measureBrightness,
   padPicture,
   shrinkFrame,
+  smallSize,
   toFrame,
   type SmallPicture,
 } from './small-picture';
@@ -59,6 +62,7 @@ export const scaleQuad = (quad: Quad, from: Size, to: Size): Quad =>
 // The handlers' types are what the page's side is typed with.
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export const createFinder = (replaced: () => Stages['detect'] | undefined) => {
+  const readPlanes = createPlaneReader();
   let detector: Detector | undefined;
 
   /** Finds the page in a small copy, in its pixels. */
@@ -90,7 +94,15 @@ export const createFinder = (replaced: () => Stages['detect'] | undefined) => {
     frame: Frame,
     context: StageContext,
   ): Answer<Omit<LiveDetection, 'start' | 'milliseconds' | 'pictureSize'>> => {
-    const small = shrinkFrame(frame);
+    const planes = await readPlanes(frame, {
+      x: 0,
+      y: 0,
+      width: frame.width,
+      height: frame.height,
+    });
+    const small = planes
+      ? shrinkPlanes(planes, smallSize(frame))
+      : shrinkFrame(frame);
     if (!small) {
       return fail('detection-failed', 'no 2D canvas');
     }

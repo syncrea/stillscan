@@ -1,4 +1,4 @@
-import type { Frame, Rect } from '@stillscan/core';
+import type { CameraPlanes, Frame, Rect } from '@stillscan/core';
 import { fromHalfFloat } from '@stillscan/graphics';
 
 /** Value of white in a `Luma`: fine enough for half floats, small enough for 16 bits. */
@@ -172,5 +172,48 @@ export const createLumaReader = (): LumaReader => {
       height,
       sampling: 'nearest',
     });
+  };
+};
+
+/**
+ * Reads single pixels from the brightness that a camera delivered, for parts
+ * inside of what was copied. It is on the same scale as a picture on a canvas:
+ * (red + 2 green + blue) / 4 differs from the camera's brightness by a quarter
+ * of the blue difference, which is next to nothing on paper.
+ */
+export const readFromPlanes = ({
+  area: copied,
+  data: source,
+  y: { offset, stride },
+  isFullRange,
+}: CameraPlanes): LumaReader => {
+  const steps = Uint16Array.from({ length: 256 }, (_, value) =>
+    Math.round(
+      LUMA_WHITE *
+        Math.min(
+          Math.max(isFullRange ? value / 255 : (value - 16) / 219, 0),
+          1,
+        ),
+    ),
+  );
+  return (_, { area, width, height }) => {
+    const data = new Uint16Array(width * height);
+    const columns = Int32Array.from({ length: width }, (_, x) =>
+      Math.min(
+        area.x - copied.x + Math.floor(((x + 0.5) * area.width) / width),
+        copied.width - 1,
+      ),
+    );
+    for (let y = 0; y < height; y++) {
+      const row = Math.min(
+        area.y - copied.y + Math.floor(((y + 0.5) * area.height) / height),
+        copied.height - 1,
+      );
+      const start = offset + row * stride;
+      for (let x = 0; x < width; x++) {
+        data[y * width + x] = steps[source[start + columns[x]]];
+      }
+    }
+    return { width, height, data };
   };
 };
