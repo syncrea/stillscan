@@ -1,0 +1,11 @@
+name: Feature request
+description: Something you would like stillscan to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: What are you building, and what would you write if this existed?
+    validations:
+      required: true

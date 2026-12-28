@@ -1,0 +1,82 @@
+{
+  "name": "@syncrea/stillscan",
+  "version": "0.0.0",
+  "description": "Headless document scanner SDK for the browser: camera, page detection, burst stacking, straightening and enhancement.",
+  "keywords": [
+    "document-scanner",
+    "scanner",
+    "camera",
+    "edge-detection",
+    "page-detection",
+    "burst",
+    "image-stacking",
+    "webgl",
+    "typescript"
+  ],
+  "homepage": "https://stillscan.syncrea.ch",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/syncrea/stillscan.git",
+    "directory": "packages/stillscan"
+  },
+  "bugs": {
+    "url": "https://github.com/syncrea/stillscan/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@syncrea/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "nx": {
+    "name": "stillscan",
+    "tags": [
+      "scope:public",
+      "layer:public"
+    ],
+    "targets": {
+      "build": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "tsdown",
+          "cwd": "{projectRoot}"
+        },
+        "inputs": [
+          "production",
+          "^production"
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ],
+        "dependsOn": [
+          "^build"
+        ]
+      }
+    }
+  },
+  "devDependencies": {
+    "@stillscan/core": "workspace:*",
+    "@stillscan/graphics": "workspace:*",
+    "@stillscan/camera": "workspace:*",
+    "@stillscan/detection": "workspace:*",
+    "@stillscan/fusion": "workspace:*",
+    "@stillscan/imaging": "workspace:*",
+    "@stillscan/session": "workspace:*"
+  }
+}

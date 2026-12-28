@@ -1,0 +1,38 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compileOnSave": false,
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/graphics"
+    },
+    {
+      "path": "./packages/camera"
+    },
+    {
+      "path": "./packages/detection"
+    },
+    {
+      "path": "./packages/fusion"
+    },
+    {
+      "path": "./packages/imaging"
+    },
+    {
+      "path": "./packages/session"
+    },
+    {
+      "path": "./packages/stillscan"
+    },
+    {
+      "path": "./packages/ui"
+    },
+    {
+      "path": "./packages/model-docaligner"
+    }
+  ],
+  "compilerOptions": {}
+}

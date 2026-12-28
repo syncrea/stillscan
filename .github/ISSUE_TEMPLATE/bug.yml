@@ -1,0 +1,30 @@
+name: Bug report
+description: A scan comes out wrong, the camera fails, or the API misbehaves.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: stillscan version
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: Pixel 9, Android 16, Chrome 143
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The smallest code or steps that show the problem. Never attach real documents.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+    validations:
+      required: true

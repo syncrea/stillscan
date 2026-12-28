@@ -1,0 +1,11 @@
+# Add files here to ignore them from prettier formatting
+/dist
+/coverage
+/.nx/cache
+/.nx/workspace-data
+.nx/self-healing
+/CHANGELOG.md
+pnpm-lock.yaml
+
+# The TypeScript guidelines are maintained by hand; keep them byte-for-byte.
+/docs/typescript.md
