@@ -378,9 +378,9 @@
           </p>
         </div>
         <pre><i>import</i> { createScanner } <i>from</i> <u>'@syncrea/stillscan'</u>;
-<i>import</i> { docaligner } <i>from</i> <u>'@syncrea/stillscan-model-docaligner'</u>;
+<i>import</i> { pageDetector } <i>from</i> <u>'@syncrea/stillscan-model'</u>;
 
-<i>const</i> scanner = createScanner({ model: docaligner() });
+<i>const</i> scanner = createScanner({ model: pageDetector() });
 
 scanner.subscribe(({ hint, corners }) =&gt; draw(hint, corners));
 

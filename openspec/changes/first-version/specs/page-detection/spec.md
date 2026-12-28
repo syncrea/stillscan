@@ -28,7 +28,7 @@ The SDK SHALL run any model that comes with a valid model definition, and load i
 
 #### Scenario: Self-hosted model
 
-- **WHEN** the app passes the DocAligner model with its own URL
+- **WHEN** the app passes a ready-made model with a URL of its own
 - **THEN** the model file is requested from that URL and from nowhere else
 
 #### Scenario: Model cannot be loaded

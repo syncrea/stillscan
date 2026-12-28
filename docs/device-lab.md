@@ -159,3 +159,7 @@ The same phone at 3072 x 4080, eight automatic captures in two visits, the secon
 - All eight used a single frame. **Merging noisy frames has never run on a phone.**
 - In dimmer light this phone exposes longer instead of getting noisier. The risk there is motion blur, which merging does not remove; choosing the sharpest frame helps.
 - The exposure time is read when the camera starts and does not change during a visit, and ISO is always 100.
+
+## Our own model against DocAligner, 2026-12-28
+
+The same phone at 3072 x 4080, one visit to `/scanner.html` per model. With our own model all ten pages were found and taken automatically, and no corner had to be corrected by hand. One look for the page took 166 ms, against 291 ms with DocAligner, and the shutter fired 0.52 s after the page came to rest, against 0.77 s. These are medians: of the looks shortly before each picture (65 and 45), and of the time from rest to the shutter in the automatic captures (10 and 8; DocAligner's ninth capture was by hand, with no page in view). The pages were not the same in both visits, so this compares the speed and not how well pages are found.
