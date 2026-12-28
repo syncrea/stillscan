@@ -26,4 +26,19 @@ What follows from it:
 - Ten frames of 1728 x 3072 need 212 MB. The first limit of 150 MB would have kept only seven.
 - The camera also reports a maximum of 4080 x 3072. A 4:3 picture that large would show an A4 page with up to 1.4 times more pixels per side. Whether it is granted, and how fast, is not measured yet.
 
+### The same phone, limited to 1080p
+
+One run. The camera has a mode of its own for this, so the browser scaled nothing.
+
+| What                                   | 1080p                                   | 4K, from above |
+| -------------------------------------- | --------------------------------------- | -------------- |
+| Granted                                | 1080 x 1920, about 33 frames per second | 2160 x 3840    |
+| Burst of 15 full frames                | 0.45 s, 124 MB at four bytes per pixel  | 0.5 s, 498 MB  |
+| Copying one frame to a bitmap          | 1.6 ms                                  | 9 to 12 ms     |
+| Sharpness of one frame cropped to 80 % | 26 ms on the CPU, 62 ms on the GPU      | 27 to 29 ms    |
+| Uploading and merging 10 frames        | 0.10 s                                  | 0.26 to 0.29 s |
+| LCNet100                               | 150 ms per run                          | 150 ms         |
+
+Everything fits easily at 1080p. What such a phone lacks is detail: an A4 page that fills the width gets 1080 pixels across, about 130 dpi, against about 260 dpi at 4K.
+
 Not measured: image quality, heat over longer use, iPhones, and phones with less memory.
