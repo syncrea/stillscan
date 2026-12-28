@@ -1,4 +1,5 @@
 import {
+  cornerMovement,
   isValidQuad,
   type Detection,
   type HintCode,
@@ -11,7 +12,6 @@ import {
   type HintState,
   type PageProblem,
 } from './hints';
-import { cornerMovement } from './page-shape';
 import type { SessionSettings } from './settings';
 import type { PageSignature } from './signature';
 import {
@@ -57,6 +57,8 @@ export interface Tracking {
   /** Sightings of a page without problems that has not moved. */
   readonly steadyRun: readonly Sighting[];
   readonly captured?: CapturedPage;
+  /** When the page would have been captured for the first time if it had not moved in the pictures. */
+  readonly waiting?: Sighting;
   /** Since when the page has not moved, however long that is. Only for measuring how long people hold still. */
   readonly still?: Sighting;
 }
@@ -103,11 +105,19 @@ const updateCaptured = (
     : { ...captured, changes };
 };
 
-/** Takes in one observation. */
+/** A page that went this many times the tolerance is being framed anew, which is no trembling. The wait starts over. */
+const NEW_FRAMING = 5;
+
+/**
+ * Takes in one observation.
+ *
+ * @param isMoving - Whether the best picture so far is from while the page moved.
+ */
 export const trackObservation = (
   tracking: Tracking,
   { time, detection, pictureSize, brightness, signature }: Observation,
   settings: SessionSettings,
+  isMoving = false,
 ): Tracking => {
   if (time <= tracking.time) {
     return tracking;
@@ -142,6 +152,7 @@ export const trackObservation = (
           problems: [],
           steadyRun: [],
           still: undefined,
+          waiting: undefined,
           hint: advanceHint(tracking.hint, 'no-page', time, hints, lastSeen),
         }
       : { ...tracking, ...seen };
@@ -160,22 +171,40 @@ export const trackObservation = (
     still !== undefined &&
     cornerMovement(still.quad, sighting.quad) <= autoCapture.tolerance &&
     !looksDifferent(still, sighting, autoCapture);
+  const isSteady = steadyProgress(steadyRun, autoCapture) === 1;
+  const { waiting } = tracking;
+  const isSameFraming =
+    waiting !== undefined &&
+    problems.length === 0 &&
+    cornerMovement(waiting.quad, sighting.quad) <=
+      autoCapture.tolerance * NEW_FRAMING;
   const hint: HintCode =
-    problems[0] ??
-    (steadyProgress(steadyRun, autoCapture) === 1 ? 'ready' : 'hold-still');
+    problems[0] ?? (isSteady && !isMoving ? 'ready' : 'hold-still');
   return {
     ...seen,
     page: sighting,
     problems,
     steadyRun,
     still: problems.length > 0 ? undefined : isStill ? still : sighting,
+    waiting: isSameFraming
+      ? waiting
+      : isSteady && isMoving
+        ? sighting
+        : undefined,
     hint: advanceHint(tracking.hint, hint, time, hints),
   };
 };
 
+/** Whether a page that moves in the pictures still has to wait for a better one. */
+export const isHeldByMovement = (
+  { time, waiting }: Tracking,
+  { autoCapture }: SessionSettings,
+): boolean => !waiting || time - waiting.time < autoCapture.movementLimit;
+
 /** Remembers what is in view as captured, so that it is not captured automatically again. */
 export const markCaptured = (tracking: Tracking): Tracking => ({
   ...tracking,
+  waiting: undefined,
   captured: tracking.page && {
     quad: tracking.page.quad,
     signature: tracking.page.signature,
@@ -201,6 +230,7 @@ export const forgetPosition = (tracking: Tracking): Tracking => ({
   page: undefined,
   steadyRun: [],
   still: undefined,
+  waiting: undefined,
 });
 
 /** Forgets the captured page and starts the steady time over. */
@@ -209,4 +239,5 @@ export const rearm = (tracking: Tracking): Tracking => ({
   captured: undefined,
   steadyRun: [],
   still: undefined,
+  waiting: undefined,
 });

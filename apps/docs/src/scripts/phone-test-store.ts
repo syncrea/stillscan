@@ -4,6 +4,7 @@
  */
 import type {
   CameraFacts,
+  FrameFacts,
   LoggedDiagnostic,
   StepReport,
 } from '../lib/phone-test-report';
@@ -25,6 +26,7 @@ export interface TestState {
   readonly steps: readonly StepReport[];
   readonly diagnostics: readonly LoggedDiagnostic[];
   readonly camera?: CameraFacts;
+  readonly frame?: FrameFacts;
   readonly typedModel: string;
   readonly remarks: string;
 }

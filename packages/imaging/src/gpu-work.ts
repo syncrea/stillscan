@@ -112,5 +112,7 @@ export const runOnGpu = async <TValue>(
     throw error;
   } finally {
     graphics.free(...made);
+    // Now, not with the next work: what was freed is large.
+    graphics.gl.flush();
   }
 };

@@ -102,6 +102,11 @@ export class StillscanReview extends StillscanElement {
               ? nothing
               : html`<p class="note">${review.notDetected}</p>`
           }
+          ${
+            page.source.type === 'camera' && page.source.capture.isLikelyBlurred
+              ? html`<p class="note">${review.blurred}</p>`
+              : nothing
+          }
           ${this.#looks(page)}
           <button
             class="main"

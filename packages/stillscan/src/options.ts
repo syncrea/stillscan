@@ -5,6 +5,7 @@ import type {
   ErrorCode,
   Misalignment,
   ModelDefinition,
+  Rect,
   Size,
   Stages,
 } from '@stillscan/core';
@@ -62,8 +63,15 @@ export interface CaptureStep {
   readonly brightness?: number;
   /** Only for `score`: noise of this one frame, in the unit of `CaptureSettings.noiseTarget`. */
   readonly noise?: number;
+  /** Only for `score`: how far the page moved while this frame was exposed, see `FrameScore.blur`. */
+  readonly blur?: number;
   /** Only for `align`: why the frame could not be merged. Missing when it could. */
   readonly misalignment?: Misalignment;
+  /**
+   * Only for `align`: which parts of the camera's picture were laid over each
+   * other, the one of the reference first. Parts that hardly overlap cannot fit.
+   */
+  readonly parts?: readonly [reference: Rect, frame: Rect];
 }
 
 /**
@@ -171,6 +179,8 @@ export type ScannerDiagnostic =
       readonly taken: number;
       /** From the shutter to the finished page. */
       readonly total: number;
+      /** How bright the page was on its way from the picture to the finished page. */
+      readonly brightness?: PageBrightness;
       readonly steps: PictureTimings & {
         /** Waiting for frames and reading the stack. */
         readonly collect: number;
@@ -190,6 +200,40 @@ export type ScannerDiagnostic =
       readonly total: number;
       readonly byteSize: number;
     }
+  /**
+   * The phone took the graphics context away, mostly for want of memory. The
+   * scanner gets a new one and works with less from now on: it merges no more
+   * frames and makes pages of 8 megapixels at most.
+   */
+  | {
+      readonly type: 'graphics-lost';
+      /** How often it happened to this scanner. */
+      readonly count: number;
+    }
+  /**
+   * The camera was opened again by itself. `no-picture`: none came for 3
+   * seconds after an interruption. `black-pictures`: the browser had lost what
+   * was in them.
+   */
+  | {
+      readonly type: 'camera-restarted';
+      readonly reason: 'no-picture' | 'black-pictures';
+    }
+  /**
+   * It was found out how the browser's frames lie. Safari on iPhones hands
+   * them out as the sensor has them and does not say so, so they are compared
+   * with what the video shows. Comes after every start and whenever the phone
+   * was turned. Browsers that turn their frames themselves are not checked.
+   */
+  | {
+      readonly type: 'frames-turned';
+      /** Degrees clockwise that make a frame upright. */
+      readonly turn: 0 | 90 | 180 | 270;
+      /** How much a frame differs from the video when it is turned like this, in steps of brightness from 0 to 255. */
+      readonly difference: number;
+      /** The same for the next best way. The clearer it is, the larger. */
+      readonly otherDifference: number;
+    }
   /** Memory the pages take, after the pages that are not in use were packed. */
   | { readonly type: 'memory'; readonly pageBytes: number }
   /** Something failed and the scanner found a way around it, or returned the code elsewhere. */
@@ -199,6 +243,19 @@ export type ScannerDiagnostic =
       readonly code?: ErrorCode;
       readonly detail?: string;
     };
+
+/**
+ * Mean brightness of a page, 0 to 1, in each of its pictures. One that drops
+ * to 0 on the way was lost by the browser. Left out where it is not known.
+ */
+export interface PageBrightness {
+  /** The page in the picture it was made from. */
+  readonly source?: number;
+  /** Cut out and straightened. */
+  readonly straightened?: number;
+  /** With its look. */
+  readonly finished?: number;
+}
 
 /** How long each step of a page image took in the worker. A step that did not run is missing. */
 export interface PictureTimings {

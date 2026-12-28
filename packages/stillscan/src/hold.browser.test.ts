@@ -136,10 +136,62 @@ describe.runIf(canScan)('how long a person holds still', () => {
     expect(scores).toBeLessThan(12);
     const before = scores;
     await wait(2200);
-    // One a second, in case it is much sharper.
+    // Four a second keep the picture up to date. The camera shows 30.
     expect(scores - before).toBeGreaterThanOrEqual(1);
-    expect(scores - before).toBeLessThanOrEqual(3);
+    expect(scores - before).toBeLessThanOrEqual(10);
   }, 30_000);
+
+  it('waits for a frame in which the page does not move', async () => {
+    let blur = 0.01;
+    await start(
+      {
+        score: async () => {
+          scores++;
+          return succeed({ sharpness: 1, brightness: 0.7, noise: 0.004, blur });
+        },
+      },
+      {
+        isAutoCaptureEnabled: true,
+        // Only a page at rest ends the wait.
+        session: { autoCapture: { movementLimit: 600_000 } },
+      },
+    );
+    const { scanner, until } = bench;
+    await until(({ autoCapture }) => autoCapture.progress === 0.9);
+    // Eight are enough in other cases.
+    await vi.waitFor(() => expect(scores).toBeGreaterThan(8), 20_000);
+    expect(scanner.snapshot).toMatchObject({
+      status: 'running',
+      hint: 'hold-still',
+    });
+    blur = 0;
+    await until(({ pages }) => pages.length === 1);
+    expect(lastCapture().origin).not.toHaveProperty('isLikelyBlurred');
+  }, 60_000);
+
+  it('takes a page that never rests all the same, and says so', async () => {
+    await start(
+      {
+        score: async () =>
+          succeed({
+            sharpness: 1,
+            brightness: 0.7,
+            noise: 0.004,
+            blur: 0.01,
+          }),
+      },
+      {
+        isAutoCaptureEnabled: true,
+        capture: { timeLimit: 200 },
+        session: { autoCapture: { movementLimit: 200 } },
+      },
+    );
+    await bench.until(({ pages }) => pages.length === 1);
+    expect(bench.scanner.snapshot.pages[0].source).toMatchObject({
+      type: 'camera',
+      capture: { stopReason: 'time-up', isLikelyBlurred: true },
+    });
+  }, 60_000);
 
   it('is measured, with the light and with who did what', async () => {
     await start({ score: scoreWith(0.004) }, { isAutoCaptureEnabled: true });

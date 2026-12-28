@@ -24,6 +24,7 @@ export type Light = Partial<
     | 'exposureTime'
     | 'tremor'
     | 'arrival'
+    | 'sway'
     | 'framesPerSecond'
   >
 >;

@@ -29,6 +29,7 @@ import {
   supportsTorch,
   toldExposureTime,
 } from './track';
+import type { FoundTurn } from './turn';
 import { createTurnFinder } from './turn-finder';
 import { createVideoSource, videoSize } from './video-source';
 
@@ -39,6 +40,19 @@ import { createVideoSource, videoSize } from './video-source';
  * (docs/device-lab.md). Cameras without such a mode grant 4K or 1080p.
  */
 export const DEFAULT_IDEAL_SIZE: Size = { width: 4096, height: 3072 };
+
+/** How long to wait for a picture after an interruption before the camera is opened again, in milliseconds. */
+const PICTURE_PATIENCE = 3000;
+
+/** So often a camera is opened again within `RENEWAL_PERIOD` milliseconds. After that it counts as ended. */
+const MAX_RENEWALS = 3;
+const RENEWAL_PERIOD = 60_000;
+
+/**
+ * Why a camera was opened again: no picture came after an interruption, or
+ * the pictures were black.
+ */
+export type RenewalReason = 'no-picture' | 'black-pictures';
 
 /** Smallest accepted short side, in pixels. */
 export const DEFAULT_MIN_SHORT_SIDE = 1080;
@@ -61,6 +75,10 @@ export interface CameraOptions {
   readonly onEnded?: (error: CodedError<'camera-ended'>) => void;
   /** The picture got another size while running, for example because the phone was turned. */
   readonly onSizeChange?: (size: Size) => void;
+  /** The camera was opened again because of a fault. Its light is off now. */
+  readonly onRenewed?: (reason: RenewalReason) => void;
+  /** It was found out how the browser's frames lie compared to the video. Only where the browser may hide it. */
+  readonly onTurnFound?: (found: FoundTurn) => void;
   /** For tests. */
   readonly environment?: CameraEnvironment;
 }
@@ -115,6 +133,12 @@ export interface Camera extends PictureSource {
   exposureValidFrom(): number;
   /** The brightness is changing because of the exposure limit, or about to. */
   isExposureChanging(): boolean;
+  /**
+   * Tells that the pictures are black though there was light. In Safari that
+   * happens when the browser lost the memory of its pictures, and only a newly
+   * opened camera helps. Elsewhere it does nothing: there it is just dark.
+   */
+  reportBlack(): void;
   /** Releases the camera. Calling it again does nothing. */
   stop(): void;
 }
@@ -124,6 +148,11 @@ interface Run {
   readonly controller: AbortController;
   stream?: MediaStream;
   isLive: boolean;
+  /** Ends what listens to the current track. */
+  trackEvents?: AbortController;
+  /** When the camera was opened again, by `performance.now()`. */
+  renewals: readonly number[];
+  isRenewing: boolean;
 }
 
 const videoConstraints = (
@@ -160,10 +189,12 @@ export const createCamera = ({
   onExposure,
   onEnded,
   onSizeChange,
+  onRenewed,
+  onTurnFound,
   environment = browserEnvironment(),
 }: CameraOptions): Camera => {
   let current: Run | undefined;
-  const turns = createTurnFinder(environment);
+  const turns = createTurnFinder(environment, onTurnFound);
   /** Settles when no request for a camera is open any more. */
   let lastRequest: Promise<unknown> = Promise.resolve();
 
@@ -236,6 +267,7 @@ export const createCamera = ({
     exposureControl()?.suspend();
     current = undefined;
     run.isLive = false;
+    run.trackEvents?.abort();
     if (run.stream) {
       release(run.stream);
       video.srcObject = null;
@@ -276,32 +308,69 @@ export const createCamera = ({
     return result;
   };
 
+  const loseCamera = (): void => {
+    endRun('camera-ended');
+    onEnded?.({ code: 'camera-ended' });
+  };
+
+  /** Waits for a picture after an interruption, and opens the camera again when none comes. */
+  const expectPicture = (run: Run): void => {
+    const { signal } = run.controller;
+    const { stream } = run;
+    const end = (): void => {
+      clearTimeout(timer);
+      video.cancelVideoFrameCallback(handle);
+      signal.removeEventListener('abort', end);
+    };
+    const handle = video.requestVideoFrameCallback(end);
+    const timer = setTimeout(() => {
+      end();
+      // A muted camera is with another app. It tells when it is back.
+      if (
+        run.stream === stream &&
+        environment.isInView(video) &&
+        stream?.getVideoTracks()[0].muted === false
+      ) {
+        void renew(run, 'no-picture');
+      }
+    }, PICTURE_PATIENCE);
+    signal.addEventListener('abort', end);
+  };
+
+  const resume = async (run: Run): Promise<void> => {
+    if (run.isRenewing) {
+      return;
+    }
+    // A phone can end the camera of a hidden page without an event.
+    if (run.stream?.getVideoTracks()[0].readyState === 'ended') {
+      loseCamera();
+      return;
+    }
+    expectPicture(run);
+    try {
+      await video.play();
+    } catch {
+      // Stopped meanwhile, or hidden again. The next return to the page tries once more.
+    }
+  };
+
+  /** Follows a camera's track until it is released. */
+  const observeTrack = (run: Run, track: MediaStreamTrack): void => {
+    const events = new AbortController();
+    run.trackEvents = events;
+    const { signal } = events;
+    track.addEventListener('ended', loseCamera, { signal });
+    // iOS mutes the camera and pauses the video while the page is in the background.
+    track.addEventListener('unmute', () => void resume(run), { signal });
+  };
+
   /** Follows a live camera until its run is over. */
-  const observe = (run: Run, track: MediaStreamTrack, granted: Size): void => {
+  const observe = (run: Run, granted: Size): void => {
     const { signal } = run.controller;
     let size = granted;
-    const onTrackEnded = (): void => {
-      endRun('camera-ended');
-      onEnded?.({ code: 'camera-ended' });
-    };
-    const resume = async (): Promise<void> => {
-      // A phone can end the camera of a hidden page without an event.
-      if (track.readyState === 'ended') {
-        onTrackEnded();
-        return;
-      }
-      try {
-        await video.play();
-      } catch {
-        // Stopped meanwhile, or hidden again. The next return to the page tries once more.
-      }
-    };
-    track.addEventListener('ended', onTrackEnded, { signal });
-    // iOS mutes the camera and pauses the video while the page is in the background.
-    track.addEventListener('unmute', () => void resume(), { signal });
     environment.onPageVisible(() => {
       turns.doubt();
-      void resume();
+      void resume(run);
       exposureControl()?.restart();
     }, signal);
     environment.onScreenTurned(turns.doubt, signal);
@@ -323,6 +392,46 @@ export const createCamera = ({
     );
   };
 
+  /** Opens the same camera again without ending the run. */
+  const renew = async (run: Run, reason: RenewalReason): Promise<void> => {
+    const { mediaDevices } = environment;
+    if (!run.isLive || run.isRenewing || !mediaDevices || !run.stream) {
+      return;
+    }
+    const now = performance.now();
+    run.renewals = run.renewals.filter((time) => now - time < RENEWAL_PERIOD);
+    if (run.renewals.length >= MAX_RENEWALS) {
+      loseCamera();
+      return;
+    }
+    run.renewals = [...run.renewals, now];
+    run.isRenewing = true;
+    const { signal } = run.controller;
+    const { deviceId } = run.stream.getVideoTracks()[0].getSettings();
+    exposureControl()?.suspend();
+    run.trackEvents?.abort();
+    release(run.stream);
+    const opened = await requestStream(mediaDevices, deviceId, signal);
+    // When the run ended meanwhile, the request has released the stream.
+    if (signal.aborted) {
+      return;
+    }
+    run.isRenewing = false;
+    if (!opened.success) {
+      loseCamera();
+      return;
+    }
+    const [track] = opened.value.getVideoTracks();
+    run.stream = opened.value;
+    observeTrack(run, track);
+    turns.doubt();
+    video.srcObject = opened.value;
+    void inOrder(() => keepFocusing(track));
+    exposureControl()?.restart();
+    onRenewed?.(reason);
+    await resume(run);
+  };
+
   const start = async (
     deviceId?: string,
   ): Promise<Result<CameraInfo, StartFailureCode>> => {
@@ -331,7 +440,12 @@ export const createCamera = ({
     if (missing || !environment.mediaDevices) {
       return missing ?? fail('camera-unsupported');
     }
-    const run: Run = { controller: new AbortController(), isLive: false };
+    const run: Run = {
+      controller: new AbortController(),
+      isLive: false,
+      renewals: [],
+      isRenewing: false,
+    };
     const { signal } = run.controller;
     current = run;
     const aborted = whenAborted(signal);
@@ -385,7 +499,8 @@ export const createCamera = ({
     }
     turns.doubt();
     run.isLive = true;
-    observe(run, track, size);
+    observeTrack(run, track);
+    observe(run, size);
     void inOrder(() => keepFocusing(track));
     exposureControl()?.restart();
     return succeed({ size, deviceId: track.getSettings().deviceId });
@@ -396,6 +511,12 @@ export const createCamera = ({
     environment,
     currentRun: () => liveRun()?.controller.signal,
     turns,
+    onMissing: (milliseconds) => {
+      const run = liveRun();
+      if (run && milliseconds >= PICTURE_PATIENCE) {
+        void renew(run, 'no-picture');
+      }
+    },
   });
 
   return {
@@ -438,6 +559,12 @@ export const createCamera = ({
     settleExposure: () => exposureControl()?.settle(),
     exposureValidFrom: () => exposureControl()?.validFrom() ?? -Infinity,
     isExposureChanging: () => exposureControl()?.isChanging() ?? false,
+    reportBlack: () => {
+      const run = liveRun();
+      if (run && environment.isWebKit) {
+        void renew(run, 'black-pictures');
+      }
+    },
     stop: () => endRun('aborted'),
   };
 };

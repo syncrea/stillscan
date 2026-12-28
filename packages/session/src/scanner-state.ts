@@ -17,6 +17,7 @@ import { DEFAULT_SESSION_SETTINGS, type SessionSettings } from './settings';
 import { steadyProgress } from './steadiness';
 import {
   forgetPosition,
+  isHeldByMovement,
   INITIAL_TRACKING,
   markCaptured,
   markCaptureFailed,
@@ -86,6 +87,8 @@ export interface SessionState {
   readonly isNoisy: boolean;
   /** The brightness of the picture is changing, so nothing is captured by itself. */
   readonly isLightChanging: boolean;
+  /** The best picture so far is from while the page moved. A better one is worth a short wait. */
+  readonly isMoving: boolean;
 }
 
 export type SessionEvent =
@@ -113,6 +116,8 @@ export type SessionEvent =
   | { readonly type: 'resumed'; readonly time: number }
   /** Whether single frames have too much noise, as far as anybody knows. While that is so, a capture says `hold-longer`. */
   | { readonly type: 'noise-measured'; readonly isNoisy: boolean }
+  /** Whether the page moved in the best picture so far. While that is so, a steady page waits up to `movementLimit`. */
+  | { readonly type: 'movement-measured'; readonly isMoving: boolean }
   /** Whether the camera is on its way to another exposure. A picture taken then would be too dark or too bright. */
   | { readonly type: 'light-changing'; readonly isChanging: boolean }
   /** What is in view may be captured again, for example for a retake. */
@@ -189,6 +194,7 @@ export const createSessionState = ({
   captureCount: 0,
   isNoisy: false,
   isLightChanging: false,
+  isMoving: false,
 });
 
 /** Applies changes, but returns the same object when nothing differs, so subscribers are only told news. */
@@ -199,7 +205,7 @@ const patch = <T extends object>(target: T, changes: Partial<T>): T =>
     ? { ...target, ...changes }
     : target;
 
-/** Progress of a page that is steady while the light still changes. */
+/** Progress of a page that is steady while the light still changes or the picture still moves. */
 const ALMOST = 0.9;
 
 /** Whether the live picture is looked at. */
@@ -222,16 +228,18 @@ const refresh = (
       hint:
         status === 'capturing' && state.isNoisy
           ? 'hold-longer'
-          : isLooking(status)
-            ? tracking.hint.shown
-            : undefined,
+          : status === 'capturing' && state.isMoving
+            ? 'hold-still'
+            : isLooking(status)
+              ? tracking.hint.shown
+              : undefined,
       autoCapture: patch(autoCapture, {
         isWaitingForChange,
         progress: canCapture
           ? Math.min(
               steadyProgress(tracking.steadyRun, settings.autoCapture),
               // Full means that the picture is being taken.
-              state.isLightChanging ? ALMOST : 1,
+              state.isLightChanging || state.isMoving ? ALMOST : 1,
             )
           : 0,
       }),
@@ -344,13 +352,19 @@ const step = (
       if (!isLooking(status)) {
         return only(state);
       }
-      const tracked = trackObservation(tracking, event, settings);
+      const tracked = trackObservation(
+        tracking,
+        event,
+        settings,
+        state.isMoving,
+      );
       const next = patch(state, { tracking: tracked });
       const isDue =
         status === 'running' &&
         scanner.autoCapture.isEnabled &&
         !tracked.captured &&
         !state.isLightChanging &&
+        !(state.isMoving && isHeldByMovement(tracked, settings)) &&
         tracked.lastSeen === event.time &&
         tracked !== tracking &&
         steadyProgress(tracked.steadyRun, settings.autoCapture) === 1;
@@ -393,6 +407,8 @@ const step = (
       });
     case 'noise-measured':
       return only(patch(state, { isNoisy: event.isNoisy }));
+    case 'movement-measured':
+      return only(patch(state, { isMoving: event.isMoving }));
     case 'light-changing':
       return only(patch(state, { isLightChanging: event.isChanging }));
     case 'rearmed':

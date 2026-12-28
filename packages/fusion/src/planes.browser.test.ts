@@ -160,3 +160,106 @@ describe.runIf(isChromium).each(KINDS)(
     });
   },
 );
+
+/** The picture as a sensor holds it that has to be turned clockwise to show it upright. */
+const onItsSide = (picture: Frame, turn: 90 | 180 | 270): Frame => {
+  const { data, width, height } = pixelsOf(picture);
+  const from = new Uint32Array(data.buffer, data.byteOffset, width * height);
+  const [heldWidth, heldHeight] =
+    turn === 180 ? [width, height] : [height, width];
+  const held = new Uint32Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const [hx, hy] = {
+        90: [y, width - 1 - x],
+        180: [width - 1 - x, height - 1 - y],
+        270: [height - 1 - y, x],
+      }[turn];
+      held[hy * heldWidth + hx] = from[y * width + x];
+    }
+  }
+  return createFrame({
+    type: 'pixels',
+    pixels: {
+      format: 'rgba8',
+      width: heldWidth,
+      height: heldHeight,
+      data: new Uint8ClampedArray(held.buffer),
+    },
+  });
+};
+
+/** The same without planes, which are then read from a canvas. */
+const asDrawnFrame = (picture: Frame): VideoFrame => {
+  const { data, width, height } = pixelsOf(picture);
+  return new VideoFrame(new Uint8Array(data), {
+    format: 'RGBA',
+    codedWidth: width,
+    codedHeight: height,
+    timestamp: 0,
+  });
+};
+
+describe.runIf(isChromium)('a frame that lies on its side', () => {
+  const drift = { x: 12, y: -4 };
+  const burst = createDetailBurst({
+    imageSize: SIZE,
+    tremor: 0,
+    exposureTime: 1 / 100,
+    frameCount: 2,
+    framesPerSecond: 8,
+    drift,
+  });
+
+  const scoresOf = async (
+    make: (picture: Frame) => Frame,
+  ): Promise<readonly FrameScore[]> => {
+    const score = createScoreStage();
+    const scores: FrameScore[] = [];
+    for (const [i, { quad }] of burst.truth.entries()) {
+      const frame = make(burst.frame(i));
+      const result = await score(
+        { frame, ...(quad && { quad }) },
+        notAborted(),
+      );
+      frame.close();
+      if (!result.success) {
+        throw new Error(result.error.detail);
+      }
+      scores.push(result.value);
+    }
+    return scores;
+  };
+
+  it.each([
+    [90, 'planes'],
+    [180, 'planes'],
+    [270, 'planes'],
+    [90, 'canvas'],
+    [180, 'canvas'],
+    [270, 'canvas'],
+  ] as const)(
+    'by %i degrees moves and is as sharp as an upright one, read from its %s',
+    async (turn, way) => {
+      const [, upright] = await scoresOf((picture) => picture);
+      const [, turned] = await scoresOf((picture) => {
+        const held = onItsSide(picture, turn);
+        return createFrame(
+          {
+            type: 'video-frame',
+            videoFrame:
+              way === 'planes'
+                ? asCameraFrame(held, KINDS[2])
+                : asDrawnFrame(held),
+            turn,
+          },
+          { timestamp: picture.timestamp },
+        );
+      });
+      expect(upright.blur).toBeGreaterThan(0.002);
+      expect((turned.blur ?? NaN) / (upright.blur ?? NaN)).toBeCloseTo(1, 1);
+      expect(turned.sharpness / upright.sharpness).toBeCloseTo(1, 1);
+      expect(turned.brightness).toBeCloseTo(upright.brightness ?? NaN, 1);
+    },
+  );
+});

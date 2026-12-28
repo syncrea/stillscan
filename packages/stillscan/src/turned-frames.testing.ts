@@ -3,6 +3,15 @@
 /** How the held frames have to be turned clockwise to be upright. */
 export type HeldTurn = 0 | 90 | 180 | 270;
 
+/** What the browser hands out just now. */
+export interface Held {
+  readonly turn: HeldTurn;
+  /** Nothing but black, without an error, as after the browser lost its pictures. */
+  readonly isBlack?: boolean;
+  /** There is no picture at all, which is an exception. */
+  readonly isMissing?: boolean;
+}
+
 const canvas = document.createElement('canvas');
 
 /** NV12 in video range, as iPhones deliver it. */
@@ -41,7 +50,10 @@ const toCameraFrame = (
 };
 
 /** What the sensor holds while the video shows the picture upright. */
-const holdFrame = (video: HTMLVideoElement, turn: HeldTurn): VideoFrame => {
+const holdFrame = (
+  video: HTMLVideoElement,
+  { turn, isBlack = false }: Held,
+): VideoFrame => {
   const { videoWidth: width, videoHeight: height } = video;
   const isOnItsSide = turn === 90 || turn === 270;
   canvas.width = isOnItsSide ? height : width;
@@ -52,7 +64,9 @@ const holdFrame = (video: HTMLVideoElement, turn: HeldTurn): VideoFrame => {
   }
   context.translate(canvas.width / 2, canvas.height / 2);
   context.rotate((-turn * Math.PI) / 180);
-  context.drawImage(video, -width / 2, -height / 2);
+  if (!isBlack) {
+    context.drawImage(video, -width / 2, -height / 2);
+  }
   return toCameraFrame(
     context.getImageData(0, 0, canvas.width, canvas.height),
     video.currentTime * 1e6,
@@ -60,18 +74,28 @@ const holdFrame = (video: HTMLVideoElement, turn: HeldTurn): VideoFrame => {
 };
 
 /**
- * Turns every `new VideoFrame(video)` of the page and says nothing about it.
+ * Replaces every `new VideoFrame(video)` of the page and says nothing about it.
  * `vi.unstubAllGlobals` and `vi.restoreAllMocks` take it back.
  */
-export const holdFramesTurned = (turn: () => HeldTurn): void => {
+export const holdFrames = (held: () => Held): void => {
   const real = VideoFrame;
   vi.stubGlobal(
     'VideoFrame',
     new Proxy(real, {
-      construct: (target, args: ConstructorParameters<typeof VideoFrame>) =>
-        (args[0] as unknown) instanceof HTMLVideoElement
-          ? holdFrame(args[0] as unknown as HTMLVideoElement, turn())
-          : new target(...args),
+      construct: (target, args: ConstructorParameters<typeof VideoFrame>) => {
+        const source: unknown = args[0];
+        if (!(source instanceof HTMLVideoElement)) {
+          return new target(...args);
+        }
+        const now = held();
+        if (now.isMissing) {
+          throw new DOMException(
+            'Video element has no video frame',
+            'InvalidStateError',
+          );
+        }
+        return holdFrame(source, now);
+      },
     }),
   );
   vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.');

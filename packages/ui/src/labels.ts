@@ -61,6 +61,8 @@ export interface ScannerLabels {
     readonly title: (position: number) => string;
     readonly image: (position: number) => string;
     readonly notDetected: string;
+    /** The page moved while its picture was taken. Without it, the English text shows. */
+    readonly blurred?: string;
     readonly looks: string;
     readonly retake: string;
     readonly corners: string;
@@ -266,6 +268,7 @@ export const DEFAULT_LABELS: ScannerLabels = {
     title: (position) => `Check page ${position}`,
     image: (position) => `Page ${position}, straightened`,
     notDetected: 'No page was found, so this is the whole picture.',
+    blurred: 'This may be blurred. If small print is hard to read, retake it.',
     looks: 'Look',
     retake: 'Retake',
     corners: 'Corners',

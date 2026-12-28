@@ -10,6 +10,8 @@ export type FallbackReason =
   | 'requested'
   /** One frame has so little noise that merging would change next to nothing. The usual case in good light. */
   | 'low-noise'
+  /** Merging could cost the graphics context, and with it the picture: in Safari, and anywhere after that happened once. */
+  | 'unsafe-to-merge'
   /** Too few frames were sharp enough, or came in time. */
   | 'too-few-sharp'
   /** Too few frames could be aligned, for example because the page moved. */
@@ -93,6 +95,12 @@ export type CaptureOrigin =
       readonly stopReason: StopReason;
       /** Noise that is left, in the unit of `noiseTarget`. */
       readonly noise: number;
+      /**
+       * The page moved while the picture was taken, and nothing better came in
+       * time: small print may be smeared. A good moment to suggest a retake.
+       * Left out when nothing points to it.
+       */
+      readonly isLikelyBlurred?: boolean;
     }
   /** The picture is the best single frame. */
   | {
@@ -104,6 +112,12 @@ export type CaptureOrigin =
       readonly reason: FallbackReason;
       /** Noise of a single frame, in the unit of `noiseTarget`. Left out when it was not measured. */
       readonly noise?: number;
+      /**
+       * The page moved while the picture was taken, and nothing better came in
+       * time: small print may be smeared. A good moment to suggest a retake.
+       * Left out when nothing points to it.
+       */
+      readonly isLikelyBlurred?: boolean;
     };
 
 /** The picture a capture led to. The receiver owns the frame. */

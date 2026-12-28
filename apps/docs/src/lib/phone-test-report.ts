@@ -8,6 +8,7 @@ import type {
   ErrorCode,
   HintCode,
   PageInfo,
+  Rect,
   ScannerDiagnostic,
   Size,
 } from '@syncrea/stillscan';
@@ -99,6 +100,26 @@ export interface CameraFacts {
   readonly capabilities: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * How a frame of the running camera lies compared to what the video shows.
+ * iPhones gave frames on their side without a word about it.
+ */
+export interface FrameFacts {
+  /** Of the video element. */
+  readonly video: Size;
+  /** Turn of the screen in degrees, and its name. */
+  readonly screenAngle?: number;
+  readonly screenType?: string;
+  /** Of `new VideoFrame(video)`. Left out when the browser could not make one. */
+  readonly frame?: {
+    readonly coded: Size;
+    readonly display: Size;
+    readonly format: string | null;
+    /** Left out by browsers that do not tell. */
+    readonly rotation?: number;
+  };
+}
+
 export interface PhoneFacts {
   /** From the browser, or typed by the person. */
   readonly model?: string;
@@ -120,6 +141,11 @@ export interface SupportFacts {
   readonly webgl2: boolean;
   /** Name of the graphics chip. */
   readonly graphics?: string;
+  /** What the graphics chip can take at most, in pixels. */
+  readonly graphicsLimits?: {
+    readonly texture: number;
+    readonly renderbuffer: number;
+  };
   readonly wasm: boolean;
   readonly wasmSimd: boolean;
   readonly videoFrame: boolean;
@@ -142,6 +168,7 @@ export interface PhoneTestReport {
   readonly phone: PhoneFacts;
   readonly support: SupportFacts;
   readonly camera?: CameraFacts;
+  readonly frame?: FrameFacts;
   readonly steps: readonly StepReport[];
   /** What the scanner reported before the first step, such as loading its model. */
   readonly diagnostics: readonly LoggedDiagnostic[];
@@ -173,6 +200,16 @@ export const captureOf = (step: StepReport): CaptureDiagnostic | undefined =>
     )
     .at(-1);
 
+/** The common part of two rectangles, as a share of the smaller one. */
+const overlapOf = (a: Rect, b: Rect): number => {
+  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return (
+    (Math.max(width, 0) * Math.max(height, 0)) /
+    Math.min(a.width * a.height, b.width * b.height)
+  );
+};
+
 /** How many of the tried frames fitted over each other, and why the others did not. */
 export const describeMerging = (
   timeline: readonly CaptureStep[],
@@ -188,9 +225,15 @@ export const describeMerging = (
     (reason) =>
       `${reasons.filter((other) => other === reason).length} ${reason}`,
   );
+  const overlaps = tried.flatMap(({ parts }) =>
+    parts ? [overlapOf(...parts)] : [],
+  );
   return [
     `${tried.length - reasons.length} of ${tried.length} fitted`,
     ...counts,
+    ...(reasons.length > 0 && overlaps.length > 0
+      ? [`least overlap ${Math.round(Math.min(...overlaps) * 100)} %`]
+      : []),
   ].join(', ');
 };
 
@@ -229,7 +272,15 @@ const describeFinding = ({
 /** One line of the table about the steps. */
 export const describeStep = (step: StepReport): Row => {
   const capture = captureOf(step);
-  const { held, taken, total, light, origin, timeline = [] } = capture ?? {};
+  const {
+    held,
+    taken,
+    total,
+    light,
+    origin,
+    brightness,
+    timeline = [],
+  } = capture ?? {};
   const sharpness = timeline.flatMap(({ sharpness: value }) => value ?? []);
   const left = origin?.strategy === 'stacked' ? origin.noise : undefined;
   return {
@@ -251,6 +302,11 @@ export const describeStep = (step: StepReport): Row => {
             .map((value) => value.toFixed(4))
             .join(' → '),
     Brightness: describeBrightness(light?.brightness),
+    'From picture to page': brightness
+      ? [brightness.source, brightness.straightened, brightness.finished]
+          .map((value) => value?.toFixed(2) ?? NOTHING)
+          .join(' → ')
+      : NOTHING,
     Sharpness:
       sharpness.length > 0 ? Math.max(...sharpness).toFixed(3) : NOTHING,
     'Made of': origin
@@ -262,20 +318,49 @@ export const describeStep = (step: StepReport): Row => {
   };
 };
 
+const describeFrame = (facts: FrameFacts | undefined): string => {
+  if (!facts) {
+    return NOTHING;
+  }
+  const { video, frame, screenAngle } = facts;
+  return [
+    `video ${pixels(video)}`,
+    ...(frame
+      ? [
+          `frame ${pixels(frame.display)}`,
+          frame.format ?? 'no format',
+          frame.rotation === undefined
+            ? 'rotation not told'
+            : `rotation ${frame.rotation}°`,
+        ]
+      : ['no frame']),
+    ...(screenAngle === undefined ? [] : [`screen ${screenAngle}°`]),
+  ].join(', ');
+};
+
 /** The phone and the visit, by name. */
 export const describePhone = ({
   phone,
   support,
   camera,
+  frame,
   steps,
   diagnostics,
   site,
   duration,
 }: PhoneTestReport): Row => {
-  const loaded = [
-    ...diagnostics,
-    ...steps.flatMap((step) => step.diagnostics),
-  ].find(({ type }) => type === 'model-loaded');
+  const all = [...diagnostics, ...steps.flatMap((step) => step.diagnostics)];
+  const loaded = all.find(({ type }) => type === 'model-loaded');
+  const turns = all.flatMap((one) =>
+    one.type === 'frames-turned'
+      ? [
+          `${one.turn}° (${one.difference.toFixed(1)} against ${one.otherDifference.toFixed(1)})`,
+        ]
+      : [],
+  );
+  const restarts = all.flatMap((one) =>
+    one.type === 'camera-restarted' ? [one.reason] : [],
+  );
   const granted = steps.find((step) => step.granted)?.granted;
   const missing = [
     ...(support.isSecure ? [] : ['a secure page']),
@@ -299,6 +384,15 @@ export const describePhone = ({
         ? milliseconds(loaded.milliseconds)
         : NOTHING,
     Graphics: support.graphics ?? (support.webgl2 ? 'WebGL2' : NOTHING),
+    'Graphics lost': String(
+      all.filter(({ type }) => type === 'graphics-lost').length,
+    ),
+    'Camera restarts':
+      restarts.length > 0
+        ? `${restarts.length}: ${[...new Set(restarts)].join(', ')}`
+        : 'none',
+    Frames: describeFrame(frame),
+    'Turn found': turns.length > 0 ? turns.join(', ') : NOTHING,
     Missing: missing.length > 0 ? missing.join(', ') : 'nothing',
     Merging:
       describeMerging(

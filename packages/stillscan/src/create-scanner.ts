@@ -78,6 +78,12 @@ interface RunningCapture {
   exposure: CameraExposure;
 }
 
+/** A live picture with less brightness than this is not dark but empty. */
+const BLACK_PICTURE = 0.002;
+
+/** Milliseconds of black pictures after which the camera is opened again. */
+const BLACK_PATIENCE = 1000;
+
 /** Milliseconds after the start when the light is looked for again. Chrome on Android learns of it late. */
 const LATE_TORCH = [500, 2000] as const;
 
@@ -159,6 +165,10 @@ export const createScanner = ({
   let startCount = 0;
   /** The same for loading the model. */
   let loadCount = 0;
+  /** Since when the live pictures are black, by `clock`. */
+  let blackSince: number | undefined;
+  let hasSeenLight = false;
+  let graphicsLosses = 0;
   let lens: Lens = createLens();
   let running: RunningCapture | undefined;
   let nextReplacePageId: string | undefined;
@@ -262,6 +272,14 @@ export const createScanner = ({
         });
       }
     },
+    onTrouble: ({ type }) => {
+      if (type === 'graphics-lost') {
+        graphicsLosses++;
+        tell({ type, count: graphicsLosses });
+      } else {
+        camera?.reportBlack();
+      }
+    },
     onModelLoaded: (timings) => tell({ type: 'model-loaded', ...timings }),
     onBroken: (role, detail) => {
       reportProblem(`worker (${role})`, 'worker-failed', detail);
@@ -297,6 +315,7 @@ export const createScanner = ({
     link,
     settings,
     framesFrom: () => camera?.exposureValidFrom() ?? -Infinity,
+    exposureTime: () => camera?.exposure().exposureTime,
     session: () => session,
     onDetection: (
       observation,
@@ -317,6 +336,7 @@ export const createScanner = ({
         dispatch({ type: 'resumed', time: observation.time });
       }
       refreshCamera();
+      watchForBlack(pictureBrightness);
       const { detection, pictureSize } = observation;
       if (detection.found) {
         lens.add(detection.quad, pictureSize);
@@ -353,7 +373,29 @@ export const createScanner = ({
         dispatch({ type: 'noise-measured', isNoisy });
       }
     },
+    onMovement: (isMoving) => {
+      if (session.isMoving !== isMoving) {
+        dispatch({ type: 'movement-measured', isMoving });
+      }
+    },
   });
+
+  /**
+   * Notices when a camera that showed something shows nothing at all any more.
+   * Safari goes on with black frames after it lost its pictures.
+   */
+  function watchForBlack(brightness: number | undefined): void {
+    if (brightness === undefined || brightness >= BLACK_PICTURE) {
+      hasSeenLight ||= brightness !== undefined;
+      blackSince = undefined;
+      return;
+    }
+    blackSince ??= clock();
+    if (hasSeenLight && clock() - blackSince >= BLACK_PATIENCE) {
+      blackSince = undefined;
+      camera?.reportBlack();
+    }
+  }
 
   /**
    * Lets the exposure limit follow the light, and holds the automatic capture
@@ -684,6 +726,7 @@ export const createScanner = ({
         }),
         taken: (capture.takenAt ?? clock()) - shutter,
         total: clock() - shutter,
+        brightness: picture.brightness,
         steps: { collect: collectTime, ...picture.timings },
         timeline: [
           ...detections.filter((step) => step.start + step.duration >= first),
@@ -775,6 +818,15 @@ export const createScanner = ({
         outline.clear();
         refreshCamera({ size });
       },
+      onRenewed: (reason) => {
+        if (!running) {
+          live.reset();
+        }
+        outline.clear();
+        refreshCamera({ isTorchOn: false });
+        tell({ type: 'camera-restarted', reason });
+      },
+      onTurnFound: (found) => tell({ type: 'frames-turned', ...found }),
     });
     created.watch({ onFrame: live.onFrame, isReady: live.isReady });
     camera = created;
@@ -790,6 +842,8 @@ export const createScanner = ({
     const thisStart = startCount;
     endLive('aborted');
     lens = createLens();
+    hasSeenLight = false;
+    blackSince = undefined;
     lastCapturedId = undefined;
     link.forgetFailures();
     dispatch({ type: 'start-requested' });

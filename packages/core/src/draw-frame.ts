@@ -62,6 +62,15 @@ export const drawFrame = (
   context.restore();
 };
 
+/**
+ * Lets go of a canvas' memory at once. A large one takes 50 MB of the GPU's
+ * memory, and the garbage collector sees only the small object in front of it.
+ */
+export const releaseCanvas = (canvas: OffscreenCanvas): void => {
+  canvas.width = 1;
+  canvas.height = 1;
+};
+
 /** A canvas with a part of a borrowed picture, upright. Throws where a browser has no 2D canvas. */
 export const drawToCanvas = (
   frame: Size & { readonly content: DrawableContent },
@@ -125,7 +134,10 @@ export const copyToBitmap = async (
       (content.videoFrame as { readonly rotation?: number }).rotation ||
       !(await cropsVideoFrames()))
   ) {
-    return drawToCanvas(frame, area, size).transferToImageBitmap();
+    const canvas = drawToCanvas(frame, area, size);
+    const bitmap = canvas.transferToImageBitmap();
+    releaseCanvas(canvas);
+    return bitmap;
   }
   return createImageBitmap(
     content.type === 'bitmap' ? content.bitmap : content.videoFrame,

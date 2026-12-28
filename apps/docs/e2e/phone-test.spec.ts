@@ -99,6 +99,9 @@ test('leads through all steps and hands over one file', async ({
   expect(plain.report.phone.model).toBe('Pixel <7>');
   expect(plain.report.site.build).toMatch(/^[\w-]{8}$/);
   expect(plain.report.camera?.settings['width']).toBeGreaterThan(1000);
+  expect(plain.report.frame?.video.width).toBeGreaterThan(1000);
+  expect(plain.report.frame?.frame?.display).toEqual(plain.report.frame?.video);
+  expect(plain.report.support.graphicsLimits?.texture).toBeGreaterThan(1000);
   expect(plain.report.steps.map(({ id, outcome }) => [id, outcome])).toEqual([
     ['lying', 'done'],
     ['moving', 'done'],
@@ -106,6 +109,14 @@ test('leads through all steps and hands over one file', async ({
     ['merging', 'done'],
   ]);
   const [first, , , merging] = plain.report.steps;
+  const [taken] = first.diagnostics.filter(({ type }) => type === 'capture');
+  expect(taken).toMatchObject({
+    brightness: {
+      source: expect.any(Number),
+      straightened: expect.any(Number),
+      finished: expect.any(Number),
+    },
+  });
   expect(first.answers).toEqual({ edges: 'yes', reading: 'partly' });
   expect(first.page?.isDetected).toBe(true);
   expect(first.looks?.found).toBeGreaterThan(0);

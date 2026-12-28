@@ -87,6 +87,13 @@ export interface AutoCaptureSettings {
    */
   readonly maxGap: number;
   /**
+   * How long a page within the tolerance may wait for a picture in which it
+   * does not move, because movement smears the print. Then the sharpest one is
+   * taken all the same, so that a trembling hand gets a picture too.
+   * @defaultValue `1000`
+   */
+  readonly movementLimit: number;
+  /**
    * How different the page in view has to look from the captured one to count
    * as another page. 0 is the same, about 1 is unrelated.
    * @defaultValue `0.3`
@@ -154,8 +161,8 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
     // waited 0.46 s for the shutter with 150 ms per detection, 0.65 s with 300
     // and 0.87 s with 380 (median; before, with 800 ms and three detections,
     // 0.93, 1.25 and 1.52 s). A phone that passes by at 2 cm per second set it
-    // off in 3 % of the cases, at 1 cm per second nearly always. The capture
-    // picks a sharp frame, so that is no harm.
+    // off in 3 % of the cases, at 1 cm per second nearly always. Whether
+    // that smears the print is measured in the pictures, see `movementLimit`.
     tolerance: 0.02,
     steadyTime: 300,
     minDetections: 2,
@@ -163,6 +170,9 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
     // collected. With 1000 here, steadiness started over again and again, and
     // people held still for ten seconds and more.
     maxGap: 2000,
+    // With the 0.5 s of `CaptureSettings.timeLimit` after the shutter that is
+    // 1.5 s, as long as a capture in dim light may take.
+    movementLimit: 1000,
     // Simulated pictures of the same page reach 0.26, see `PageSignature`.
     signatureChange: 0.3,
     // 5 cm on A4: more than a hand drifts, less than moving to the next page.

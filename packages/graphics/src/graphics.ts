@@ -306,27 +306,41 @@ export const createGraphics = (
 export interface GraphicsProvider {
   /** The current context, or a new one when there is none yet or the GPU was lost. */
   readonly get: () => Result<Graphics, 'graphics-unavailable'>;
+  /** How many contexts were taken away. After the first it is wise to ask for less memory. */
+  readonly losses: () => number;
   readonly dispose: () => void;
 }
 
 /** Shares one context between stages and replaces it after a loss. Do not keep what `get` returns between calls. */
 export const createGraphicsProvider = (): GraphicsProvider => {
   let current: Graphics | undefined;
+  let losses = 0;
+  const noteLoss = (): void => {
+    if (current?.isLost()) {
+      losses++;
+      current.dispose();
+      current = undefined;
+    }
+  };
   const dispose = (): void => {
     current?.dispose();
     current = undefined;
   };
   return {
     get: () => {
-      if (current && !current.isLost()) {
+      noteLoss();
+      if (current) {
         return succeed(current);
       }
-      dispose();
       const created = createGraphics();
       if (created.success) {
         current = created.value;
       }
       return created;
+    },
+    losses: () => {
+      noteLoss();
+      return losses;
     },
     dispose,
   };

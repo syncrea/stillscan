@@ -78,8 +78,11 @@ describe.runIf(canScan)('the life of a scanner', () => {
     valueOf(await scanner.start(video));
     expect(scanner.snapshot.pageFinding.status).toBe('loading');
     expect(valueOf(await scanner.capture()).isDetected).toBe(true);
-    // Nobody has looked yet, so nothing is said about the page.
-    expect(hints.filter((hint) => hint !== undefined)).toEqual([]);
+    // Nobody has looked yet, so nothing is said about the page. Only holding
+    // still is asked for: one frame does not tell whether the hand moves.
+    expect(
+      hints.filter((hint) => hint !== undefined && hint !== 'hold-still'),
+    ).toEqual([]);
   }, 60_000);
 
   it('says that the model did not load, and tries again when asked to', async () => {

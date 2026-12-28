@@ -119,6 +119,75 @@ describe('start', () => {
   });
 });
 
+describe('pictures that stop coming', () => {
+  // Both timer functions: the real `clearTimeout` does not stop a fake timer.
+  beforeEach(() =>
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }),
+  );
+  afterEach(() => vi.useRealTimers());
+
+  /** Lets time pass and everything settle that follows from it. */
+  const pass = (milliseconds: number): Promise<unknown> =>
+    vi.advanceTimersByTimeAsync(milliseconds);
+
+  const start = async (options: Partial<CameraOptions> = {}) => {
+    const renewed: string[] = [];
+    const all = setUp({
+      onRenewed: (reason) => renewed.push(reason),
+      ...options,
+    });
+    await all.camera.start();
+    return { ...all, renewed };
+  };
+
+  it('opens the same camera again when none came after an interruption', async () => {
+    const { camera, fake, video, renewed, ended } = await start();
+    fake.streams[0].track.dispatchEvent(new Event('unmute'));
+    await pass(3000);
+    expect(renewed).toEqual(['no-picture']);
+    expect(fake.streams[0].track.readyState).toBe('ended');
+    expect(fake.requests[1].video).toMatchObject({
+      deviceId: { exact: 'rear' },
+    });
+    expect(video.srcObject).toBe(fake.streams[1]);
+    expect(camera.isRunning).toBe(true);
+    expect(ended).toEqual([]);
+  });
+
+  it('leaves it alone when a picture came, and while another app has it', async () => {
+    const { fake, video, renewed } = await start();
+    const [{ track }] = fake.streams;
+    track.dispatchEvent(new Event('unmute'));
+    const [callback] = video.callbacks.values();
+    callback(0, { mediaTime: 1 });
+    await pass(5000);
+
+    track.muted = true;
+    fake.showPage();
+    await pass(5000);
+    expect(renewed).toEqual([]);
+  });
+
+  it('gives up after three times', async () => {
+    const { camera, fake, renewed, ended } = await start();
+    fake.showPage();
+    await pass(20_000);
+    expect(renewed).toEqual(['no-picture', 'no-picture', 'no-picture']);
+    expect(ended).toEqual(['camera-ended']);
+    expect(camera.isRunning).toBe(false);
+    expect(
+      fake.streams.every(({ track }) => track.readyState === 'ended'),
+    ).toBe(true);
+  });
+
+  it('does so for black pictures only in the browser that makes them up', async () => {
+    const { camera, renewed } = await start();
+    camera.reportBlack();
+    await pass(0);
+    expect(renewed).toEqual([]);
+  });
+});
+
 describe('races', () => {
   it('stops while the permission question is open, and releases a late camera', async () => {
     const { camera, fake, video } = setUp();

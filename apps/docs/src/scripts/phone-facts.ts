@@ -1,6 +1,7 @@
 /** Asks the browser about the phone. No name, no place, no camera names. */
 import type {
   CameraFacts,
+  FrameFacts,
   PhoneFacts,
   SupportFacts,
 } from '../lib/phone-test-report';
@@ -56,7 +57,10 @@ export const readPhone = async (): Promise<PhoneFacts> => {
   };
 };
 
-const readGraphics = (): Pick<SupportFacts, 'webgl2' | 'graphics'> => {
+const readGraphics = (): Pick<
+  SupportFacts,
+  'webgl2' | 'graphics' | 'graphicsLimits'
+> => {
   const gl = document.createElement('canvas').getContext('webgl2');
   if (!gl) {
     return { webgl2: false };
@@ -65,9 +69,17 @@ const readGraphics = (): Pick<SupportFacts, 'webgl2' | 'graphics'> => {
   const graphics: unknown = names
     ? gl.getParameter(names.UNMASKED_RENDERER_WEBGL)
     : gl.getParameter(gl.RENDERER);
+  const graphicsLimits = {
+    texture: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)),
+    renderbuffer: Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)),
+  };
   // Phones allow only a few contexts, and the scanner needs them.
   gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return { webgl2: true, ...(graphics ? { graphics: String(graphics) } : {}) };
+  return {
+    webgl2: true,
+    graphicsLimits,
+    ...(graphics ? { graphics: String(graphics) } : {}),
+  };
 };
 
 /** Whether this file can be handed to another app. The browser may still refuse when it comes to it. */
@@ -118,6 +130,20 @@ const pick = (facts: object): Readonly<Record<string, unknown>> =>
     }),
   );
 
+/** The first video inside an element, also in the shadow trees of components. */
+export const findVideo = (root: ParentNode): HTMLVideoElement | undefined => {
+  for (const element of root.querySelectorAll('*')) {
+    const found =
+      element instanceof HTMLVideoElement
+        ? element
+        : element.shadowRoot && findVideo(element.shadowRoot);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
 /** What the camera behind this video element offers. */
 export const readCamera = ({
   srcObject,
@@ -132,6 +158,39 @@ export const readCamera = ({
       capabilities: pick(track.getCapabilities?.() ?? {}),
     }
   );
+};
+
+const readFrame = (video: HTMLVideoElement): FrameFacts['frame'] => {
+  let frame: VideoFrame | undefined;
+  try {
+    frame = new VideoFrame(video);
+    const { rotation } = frame as { readonly rotation?: number };
+    return {
+      coded: { width: frame.codedWidth, height: frame.codedHeight },
+      display: { width: frame.displayWidth, height: frame.displayHeight },
+      format: frame.format,
+      ...(rotation !== undefined && { rotation }),
+    };
+  } catch {
+    // No VideoFrame, or no picture yet.
+    return undefined;
+  } finally {
+    frame?.close();
+  }
+};
+
+/** How the pictures of the running camera lie. */
+export const readFrameFacts = (video: HTMLVideoElement): FrameFacts => {
+  const frame = readFrame(video);
+  const orientation = screen.orientation as ScreenOrientation | undefined;
+  return {
+    video: { width: video.videoWidth, height: video.videoHeight },
+    ...(orientation && {
+      screenAngle: orientation.angle,
+      screenType: orientation.type,
+    }),
+    ...(frame && { frame }),
+  };
 };
 
 /** JavaScript's own memory. Only Chromium tells, and pictures are not in it. */

@@ -1,13 +1,17 @@
 import type { Frame } from '@stillscan/core';
+import type { CameraEnvironment } from './environment';
 import { createFakeEnvironment, FakeVideo } from './fakes.testing';
 import type { BurstOptions } from './picture-source';
 import { createTurnFinder } from './turn-finder';
 import { createVideoSource, fitCrop } from './video-source';
 
-const setUp = () => {
+const setUp = (
+  overrides: Partial<CameraEnvironment> = {},
+  onMissing?: (milliseconds: number) => void,
+) => {
   const video = new FakeVideo();
   video.resize({ width: 400, height: 300 });
-  const fake = createFakeEnvironment();
+  const fake = createFakeEnvironment(overrides);
   const state: { run: AbortController | undefined } = {
     run: new AbortController(),
   };
@@ -16,6 +20,7 @@ const setUp = () => {
     environment: fake.environment,
     currentRun: () => state.run?.signal,
     turns: createTurnFinder(fake.environment),
+    ...(onMissing && { onMissing }),
   });
   const frames: Frame[] = [];
   const burst = (options: Partial<BurstOptions> = {}) =>
@@ -48,6 +53,52 @@ describe('watch', () => {
     await video.show();
     expect(timestamps).toEqual([40, 120]);
     expect(fake.pictures).toEqual({ made: 2, closed: 2 });
+  });
+
+  it('skips a picture that the browser does not have after all', async () => {
+    const missing: number[] = [];
+    let hasPicture = false;
+    const { video, source, fake } = setUp(
+      {
+        createVideoFrame: (element) => {
+          if (!hasPicture) {
+            throw new DOMException('no video frame', 'InvalidStateError');
+          }
+          return createFakeEnvironment().environment.createVideoFrame(element);
+        },
+      },
+      (milliseconds) => missing.push(milliseconds),
+    );
+    const frames: Frame[] = [];
+    source.watch({ onFrame: (frame) => frames.push(frame) });
+    await video.show();
+    await video.show();
+    expect(frames).toHaveLength(0);
+    expect(missing).toHaveLength(2);
+    expect(missing[0]).toBeCloseTo(0);
+    hasPicture = true;
+    await video.show();
+    expect(frames).toHaveLength(1);
+    expect(fake.pictures.made).toBe(0);
+  });
+
+  it('never goes back in time, also when the camera counts from 0 again', async () => {
+    const { video, source } = setUp();
+    const times: number[] = [];
+    source.watch({
+      onFrame: (frame) => {
+        times.push(frame.timestamp);
+        frame.close();
+      },
+    });
+    await video.show();
+    await video.show();
+    video.rewind();
+    await video.show();
+    await video.show();
+    expect(times).toHaveLength(4);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(times[3] - times[2]).toBeCloseTo(40);
   });
 
   it('waits through a stopped camera and goes on afterwards', async () => {

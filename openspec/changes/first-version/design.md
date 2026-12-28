@@ -57,6 +57,9 @@ Only picking good frames has to keep up with the camera. Everything after that i
 - **The measured noise decides** (changed on 2026-12-28 at the owner's request, who had to hold still for too long). The first frames tell how noisy one frame is. Clean enough, and the sharpest of the few at hand is the picture, at once. Noisy, and only as many are merged as the noise target needs. Only then may a capture take longer than half a second after the shutter, up to 1.5 s, and it says so with the hint `hold-longer`.
 - **A reference may be from before the phone came to rest** (2026-12-28, after the first noisy capture on a phone failed). Alignment starts from the page's corners in both frames. Two frames in a row that do not fit give up a reference with fewer than 3 frames, those two are kept, and no pair is tried twice.
 - **A merge never makes people wait.** The picture counts as taken when the frames for it are at hand. Merging the rest takes up to 1.5 s more, in which nobody holds still. When the time per merge on this device says that a stack cannot be ready, the best frame is taken at once.
+- **The picture is up to date, and waits for the page to rest** (2026-12-28, after a phone took a blurred page, see the seventh visit in `docs/device-lab.md`). The cause was memory: a page that fills 3072 x 4080 leaves room for two frames. When one clean frame is enough, nobody merges the two, so from the third look on every frame was dropped until the shutter. Now only the best one stays, and looking goes on, four times a second once the picture is good. Blur also lowered the noise and nothing looked at it. Now the movement between two frames does, see below.
+- **Movement is measured, blur is not.** No measure of a single picture held for every page. On the picture from the phone the edges along the movement were clearly weaker than those across it (0.13 against 0.68 to 0.86 for the sharp ones). But a simulated form with long rules has 0.07 when it is perfectly sharp, and at 1080p a letter gets from 0.6 to 0.8 before it falls. The width of edges stops growing at the width of a stroke. So the way the page went between two frames counts, times the exposure. 0.3 mm on A4 is the limit: small print stayed readable up to 0.25 mm and lost words from 0.35 mm on, at both picture sizes. The exposure is unknown in automatic mode, so 30 ms are assumed. In good light that is too much, and somebody who moves waits for nothing. A steady hand does not.
+- **It ends after 1.5 s.** A steady page that moves in the pictures waits up to 1 s for the shutter (`movementLimit`) and up to 0.5 s after it. Then the sharpest frame is the picture, marked with `isLikelyBlurred` if the page never rested. An app or the review screen can suggest a retake.
 - **More frames remove noise, not blur.** Four times the frames halve the noise. The target is therefore a noise level, never "sharp enough".
 - **Memory** is the running result, the queue and the reserve, within the limit of 305 MB, whatever the number of frames. That is what a page filling a 3072 x 4080 picture needs; the first limit of 225 MB was too small for it. Phones with less memory and iPhones still have to confirm it.
 
@@ -76,7 +79,22 @@ Added on 2026-12-28 at the owner's request. More frames remove noise but no blur
 - **People do not wait for it.** A capture is held while the brightness jumps, but not for more than 0.6 s while the first good exposure is being found, and 1 s for a later correction. Then it is taken in automatic mode.
 - **Without the settings nothing happens.** iPhones have none today, and that is not an error. A camera that refuses them or ignores them stays automatic for the rest of the session and says so in the diagnostics.
 
+- **It is the cure for blur, not only a help** (simulated on 2026-12-28). At 2 cm per second, 30 ms smear 0.6 mm and 10 ms 0.2 mm. The first loses up to nine words in ten at 1080p, the second hardly any. The scanner also knows the time then, and lets people move three times as fast. That speaks for 10 ms as the default once more phones have shown that they follow.
+
 Rejected: `exposureCompensation`, which makes the picture darker but leaves the time to the phone. And remembering the exposure between visits, because the light is another one.
+
+### D6c Expect to lose the graphics, and never hand over a black page
+
+Added on 2026-12-28, after three iPhones ran the phone test ([First iPhones](../../../docs/device-lab.md#first-iphones-2026-12-28)). Two of them lost the graphics context while merging, and pages came out black without an error.
+
+- **No merging in Safari's engine.** A loss destroys every picture at hand, and single frames of those phones had little noise. The capture says `unsafe-to-merge`. To be looked at again once iPhones have confirmed the rest.
+- **After a loss, less memory** until the web page is loaded again: no merging anywhere, and pages of 8 megapixels, about 290 dpi on A4.
+- **Three more tries,** at once, after 0.3 s and after 1.5 s. An iPhone 11 showed nothing for about 1.4 s, and a context made before that is lost at once.
+- **The finished page is checked, not only the frame.** On an iPhone 13 a frame measured bright and the page was black all the same. A page that comes out black is made once more, then the capture fails with `graphics-lost`.
+- **The camera is opened again** after 3 s without a picture, and in Safari when its pictures turn black, at most 3 times a minute. Elsewhere black is just dark.
+- **The turn of a frame is found by comparing it with the video,** because Safari does not tell it. When it cannot be told, as on a blank wall, the frame is copied from the video element: slower, but upright.
+
+That iOS runs out of memory is an assumption. The estimates are 195 MB for a stack and 48 MB for every 12 megapixel bitmap.
 
 ### D7 The page keeps its true proportions
 
@@ -88,7 +106,7 @@ The presets `original`, `colour`, `grey` and `black-white` are lists of steps wi
 
 ### D9 Hints are codes with a priority
 
-One hint at a time: `no-page`, `too-dark`, `too-far`, `too-tilted`, `page-cut-off`, `hold-longer`, `hold-still`, `ready`. A hint has to last a moment before it replaces another, so the text does not flicker. Auto-capture fires after the corners have been steady for 0.3 s and two detections. It can be turned off, and manual capture always works. Without a detected page, manual capture returns the whole picture, marked as such.
+One hint at a time: `no-page`, `too-dark`, `too-far`, `too-tilted`, `page-cut-off`, `hold-longer`, `hold-still`, `ready`. A hint has to last a moment before it replaces another, so the text does not flicker. Auto-capture fires after the corners have been steady for 0.3 s and two detections, and there is a picture in which the page does not move (D6). It can be turned off, and manual capture always works. Without a detected page, manual capture returns the whole picture, marked as such.
 
 A capture has two parts, and people have to know which one it is. While frames are needed the status is `capturing`; once the picture is taken it is `processing`. On the first phone the page appeared only 3 to 4 seconds after the ring was full, and nothing said that the picture was there. Nothing is detected or collected then, because that shares the worker with the page being made. The live picture freezes and says that it is taken, so nobody holds the phone still for nothing. The gap without observations counts as a pause, not as the page being away.
 

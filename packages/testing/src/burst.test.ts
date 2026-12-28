@@ -130,6 +130,27 @@ describe('createBurst', () => {
     expect(burst.render(0).data).toHaveLength(240 * 320 * 4);
   });
 
+  it('moves the page at a steady speed, and blurs it by as much', () => {
+    const burst = createBurst({
+      seed: 1,
+      imageSize,
+      page: patternPage,
+      tremor: 0,
+      drift: { x: 30, y: 40 },
+      exposureTime: 1 / 25,
+      framesPerSecond: 10,
+    });
+    const [a, b] = burst.truth;
+    const scale = burst.pixelsPerMillimetre;
+    const moved = distance(
+      { x: a.tableToFrame[2], y: a.tableToFrame[5] },
+      { x: b.tableToFrame[2], y: b.tableToFrame[5] },
+    );
+    // 50 mm per second.
+    expect(moved / a.tableToFrame[8] / scale).toBeCloseTo(5);
+    expect(b.motionBlur / scale).toBeCloseTo(2);
+  });
+
   it('blurs the frames in which the hand moved most', () => {
     const burst = createBurst({
       seed: 8,

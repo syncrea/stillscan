@@ -1,5 +1,4 @@
 import {
-  distance,
   homographyBetweenQuads,
   quadArea,
   quadFromSize,
@@ -49,17 +48,4 @@ export const pageTilt = (quad: Quad, { width, height }: Size): number => {
   const normal = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
   const cosine = Math.abs(normal[2]) / Math.hypot(...normal);
   return (Math.acos(Math.min(cosine, 1)) * 180) / Math.PI;
-};
-
-/**
- * How far the corners moved between two sightings: the largest movement of a
- * corner over the page's size (the square root of its area). Corners change
- * their names when a page turns past 45 degrees, so the best match counts.
- */
-export const cornerMovement = (from: Quad, to: Quad): number => {
-  const [a, b] = [quadToPoints(from), quadToPoints(to)];
-  const largest = [0, 1, 2, 3].map((turn) =>
-    Math.max(...a.map((p, i) => distance(p, b[(i + turn) % 4]))),
-  );
-  return Math.min(...largest) / Math.sqrt(quadArea(to));
 };
