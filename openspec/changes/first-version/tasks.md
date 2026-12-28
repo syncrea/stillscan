@@ -11,7 +11,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 1.5 Write the fictional documents and the burst simulator that tests and the benchmark share
 - [x] 1.6 Build the device lab page and serve it over HTTPS on the local network
 - [ ] 1.7 Run the device lab on the Android phone and record the numbers in `docs/`; adjust D4 to D6 if they disagree
-- [ ] 1.8 Create the private GitHub repository and get CI green there
+- [x] 1.8 Create the private GitHub repository and get CI green there
 
 ## 2. Camera
 
