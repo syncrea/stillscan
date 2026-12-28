@@ -144,6 +144,16 @@ importers:
       '@stillscan/graphics':
         specifier: workspace:*
         version: link:../graphics
+      onnxruntime-web:
+        specifier: 1.31.1
+        version: 1.31.1
+    devDependencies:
+      '@stillscan/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@stillscan/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/fusion:
     dependencies:
@@ -172,6 +182,10 @@ importers:
       '@stillscan/graphics':
         specifier: workspace:*
         version: link:../graphics
+    devDependencies:
+      '@stillscan/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/model-docaligner:
     devDependencies:

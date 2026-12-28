@@ -7,8 +7,6 @@ export default defineConfig(() => ({
     name: 'session',
     watch: false,
     globals: true,
-    // Scaffold only: remove with the package's first test.
-    passWithNoTests: true,
     environment: 'node',
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default'],

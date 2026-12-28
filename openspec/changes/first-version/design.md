@@ -36,16 +36,24 @@ Detection, scoring, alignment and WebGL2 run in a worker with an `OffscreenCanva
 
 The camera is asked for an ideal of 3840 x 2160 and the granted size is read back. A short side under 1080 fails with `resolution-too-low`, unless the app lowers `minShortSide`. Cameras are never picked by their label, because labels are translated.
 
-### D6 Stack by default, fall back to the sharpest frame
+### D6 Stack progressively until the picture is good enough, fall back to the sharpest frame
 
-A burst collects up to 15 frames, crops each to the page plus a margin, and scores them as they arrive. It keeps only the best 10, within a limit of 225 MB, and closes the others at once. If the limit is too tight, it keeps fewer frames, not smaller ones. 225 MB holds ten 4K frames cropped to 80 %; phones with less memory and iPhones still have to confirm it.
+Changed on 2026-12-28 at the owner's request. The first version of this decision collected a fixed burst of 15 frames and merged it once.
 
-1. Score sharpness and drop blurry frames. The best frame becomes the reference.
-2. Align up to 10 frames to it: start from the detected corners, track corner features with Lucas-Kanade, fit a homography with RANSAC. Drop frames with a high residual.
-3. Merge on the GPU with a weighted mean that ignores outliers.
-4. Compare the stack's edge sharpness with the reference frame's. If it is lower beyond a tolerance, or fewer than 3 frames aligned, return the reference frame.
+Only picking good frames has to keep up with the camera. Everything after that is a running stack that takes one frame at a time.
 
-The result says which strategy produced it and why. `strategy: 'sharpest'` turns stacking off.
+1. **Pick, live.** Crop each frame to the page plus a margin, score its sharpness, drop blurry frames at once. Good ones wait in a short queue. When it is full, the least sharp one goes.
+2. **Add, as fast as the device can.** Align the frame to the reference (corner features, Lucas-Kanade, RANSAC homography), merge it into the running result on the GPU, close it. Frames that do not align are dropped. A finger or a moving shadow must not leave a trace, although later frames are not known yet.
+3. **Judge.** After each frame the stack knows how much noise is left and how sharp it is compared with its best frame.
+4. **Stop** when the noise target is reached and enough frames are in, when more frames no longer help, or when the time is up.
+5. **Fall back.** If the stack is less sharp than the best frame beyond a tolerance, or fewer than 3 frames aligned, return the best frame.
+
+- **Collecting starts early.** Frames count from the moment a page is held in view, not from the shutter. An automatic or manual capture then only waits for what is still missing. If the page changes or leaves, the stack is thrown away.
+- **The reference can change.** A few of the best frames stay in reserve. When a clearly sharper frame arrives, the stack starts again from it and takes the reserve in first.
+- **More frames remove noise, not blur.** Four times the frames halve the noise. The target is therefore a noise level, never "sharp enough".
+- **Memory** is the running result, the queue and the reserve, within the limit of 225 MB, whatever the number of frames.
+
+The result says which strategy produced it, how many frames went in, why it stopped, and why it fell back if it did. `strategy: 'sharpest'` turns stacking off.
 
 ### D7 The page keeps its true proportions
 

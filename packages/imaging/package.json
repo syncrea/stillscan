@@ -27,5 +27,8 @@
     "@stillscan/core": "workspace:*",
     "@stillscan/graphics": "workspace:*"
   },
-  "description": "Straightening the page and enhancing the result."
+  "description": "Straightening the page and enhancing the result.",
+  "devDependencies": {
+    "@stillscan/testing": "workspace:*"
+  }
 }

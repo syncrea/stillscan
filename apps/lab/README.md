@@ -20,6 +20,24 @@ sharpness scoring and page detection. No picture leaves the phone.
 Anyone in the same network can open the page and send it reports while it
 runs. It serves only the built page and the model folder.
 
+## Choosing the resolution
+
+"Resolution to ask for" changes what the next run requests:
+
+- **4K, 16:9** is the default and what the SDK asks for.
+- **Largest 4:3 picture** asks for the camera's reported maximum. It shows
+  whether a phone grants it and how fast it is then.
+- **1080p only** simulates a phone that offers no more. It accepts nothing but
+  1920 x 1080 (1080 x 1920 upright) and prefers a mode of the camera itself.
+  Look at `scaling` at the top of the report: with `crop-and-scale` the browser
+  made a larger picture smaller, which is cleaner than a real 1080p camera, so
+  such a run flatters the result. If the phone refuses, the camera step fails
+  and says so.
+
+Every measurement uses the size that was really granted. What was asked for and
+what was granted stand at the top of the report and in the file name, for
+example `...-android-asked-1080p-got-1080x1920.txt`.
+
 ## The detection model
 
 The model is not in the repository. Put any `.onnx` file into

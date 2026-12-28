@@ -17,7 +17,7 @@
   "bugs": {
     "url": "https://github.com/syncrea/stillscan/issues"
   },
-  "license": "MIT",
+  "license": "MIT AND Apache-2.0",
   "type": "module",
   "sideEffects": false,
   "module": "./dist/index.js",
@@ -28,13 +28,18 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./lcnet100-256-fp16.onnx": {
+      "@syncrea/source": "./src/lcnet100-256-fp16.onnx",
+      "default": "./dist/lcnet100-256-fp16.onnx"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "!dist/**/*.map",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "LICENSE-DocAligner"
   ],
   "publishConfig": {
     "access": "public"

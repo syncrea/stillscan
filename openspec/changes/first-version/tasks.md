@@ -15,16 +15,16 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 2. Camera
 
-- [ ] 2.1 Permission, constraints, granted size, minimum and error codes
-- [ ] 2.2 List and switch cameras; handle a camera that ends by itself
-- [ ] 2.3 Live frame source with clear ownership
+- [x] 2.1 Permission, constraints, granted size, minimum and error codes
+- [x] 2.2 List and switch cameras; handle a camera that ends by itself
+- [x] 2.3 Live frame source with clear ownership
 
 ## 3. Detection and model package
 
-- [ ] 3.1 Run a model definition with ONNX Runtime Web in the worker
-- [ ] 3.2 Decode corner heatmaps with sub-pixel precision and a confidence
-- [ ] 3.3 Package DocAligner LCNet100 with its licence and a note on its data
-- [ ] 3.4 Smooth the corners over time for the overlay
+- [x] 3.1 Run a model definition with ONNX Runtime Web in the worker
+- [x] 3.2 Decode corner heatmaps with sub-pixel precision and a confidence
+- [x] 3.3 Package DocAligner LCNet100 with its licence and a note on its data
+- [x] 3.4 Smooth the corners over time for the overlay
 
 ## 4. Burst
 
@@ -33,18 +33,20 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [ ] 4.3 Feature tracking and RANSAC homography in TypeScript
 - [ ] 4.4 Robust merge in WebGL2
 - [ ] 4.5 Fallback to the sharpest frame, with the reason
+- [ ] 4.6 Turn the burst into a progressive stack: live picking, one frame at a time, stop at a noise target, new reference when a sharper frame arrives
+- [ ] 4.7 Compare the progressive stack with the fixed burst on the same simulated frames
 
 ## 5. Page image
 
-- [ ] 5.1 Straightening in WebGL2 with the true proportions
-- [ ] 5.2 Enhancement steps and presets
-- [ ] 5.3 Export with format, quality and maximum size
+- [x] 5.1 Straightening in WebGL2 with the true proportions
+- [x] 5.2 Enhancement steps and presets
+- [x] 5.3 Export with format, quality and maximum size
 
 ## 6. Session
 
-- [ ] 6.1 Hint rules with priorities and minimum duration
-- [ ] 6.2 Steadiness and auto-capture
-- [ ] 6.3 Pages: order, replace, remove, release
+- [x] 6.1 Hint rules with priorities and minimum duration
+- [x] 6.2 Steadiness and auto-capture
+- [x] 6.3 Pages: order, replace, remove, release
 
 ## 7. Our own model (runs alongside, does not block the release)
 
