@@ -7,10 +7,10 @@ export default defineConfig(() => ({
     name: 'ui',
     watch: false,
     globals: true,
-    // Scaffold only: remove with the package's first test.
-    passWithNoTests: true,
     environment: 'node',
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    // These run in real browsers, see vitest.browser.config.mts.
+    exclude: ['**/*.browser.test.ts'],
     reporters: ['default'],
     coverage: {
       reportsDirectory: './test-output/vitest/coverage',

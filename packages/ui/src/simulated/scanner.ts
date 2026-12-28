@@ -1,0 +1,545 @@
+import type {
+  EnhancementPreset,
+  ErrorCode,
+  ExportOptions,
+  HintCode,
+  PageInfo,
+  Point,
+  Quad,
+  Result,
+  Scanner,
+  ScannerCamera,
+  ScannerError,
+  ScannerSnapshot,
+  Size,
+} from '@syncrea/stillscan';
+import {
+  contextOf,
+  createCanvas,
+  drawDesk,
+  drawSheet,
+  SHEET_COUNT,
+  SHEET_SIZE,
+  straighten,
+} from './documents';
+
+/** What the simulated camera sees. */
+export interface SimulatedView {
+  /** Corners as shares of the picture, 0 to 1. Without them no page is in view. */
+  readonly quad?: Quad;
+  readonly hint?: HintCode;
+  /** 0 to 1. */
+  readonly autoCaptureProgress?: number;
+  /** 0 to 1. */
+  readonly pictureProgress?: number;
+  readonly isWaitingForChange?: boolean;
+}
+
+export type SimulatedCall =
+  | 'start'
+  | 'capture'
+  | 'importImage'
+  | 'setCorners'
+  | 'setEnhancement'
+  | 'exportPage'
+  | 'exportSource';
+
+export interface SimulatedScannerOptions {
+  /** Plays a person who points the phone at one page after the other. On by default. */
+  readonly isPlaying?: boolean;
+  /** How long opening the camera, a capture and an import take, in milliseconds. */
+  readonly delay?: number;
+  readonly hasTorch?: boolean;
+  readonly cameras?: readonly ScannerCamera[];
+}
+
+/** A scanner without a camera, for demos and tests. All documents are fictional. */
+export interface SimulatedScanner extends Scanner {
+  /** Shows exactly this and ends the play. */
+  show(view: SimulatedView): void;
+  /** The next call of this kind fails with this error. */
+  failNext(call: SimulatedCall, error: ErrorCode | ScannerError): void;
+  /** Ends the camera from outside, as a phone call does. */
+  endCamera(): void;
+}
+
+interface StoredPage {
+  readonly source: HTMLCanvasElement;
+}
+
+const DETECTION_INTERVAL = 160;
+const FRAME_INTERVAL = 66;
+
+const DEFAULT_CAMERAS: readonly ScannerCamera[] = [
+  { deviceId: 'back', label: 'Back camera' },
+  { deviceId: 'wide', label: 'Back wide camera' },
+];
+
+const quadOf = (...n: readonly number[]): Quad => ({
+  topLeft: { x: n[0], y: n[1] },
+  topRight: { x: n[2], y: n[3] },
+  bottomRight: { x: n[4], y: n[5] },
+  bottomLeft: { x: n[6], y: n[7] },
+});
+
+/** Views as in the mockup: a page far away, and one that fills the picture. */
+const FAR = quadOf(0.4, 0.34, 0.71, 0.32, 0.77, 0.55, 0.37, 0.565);
+const NEAR = quadOf(0.15, 0.19, 0.83, 0.17, 0.9, 0.72, 0.09, 0.74);
+/** The same for a picture that is wider than high. */
+const FAR_WIDE = quadOf(0.42, 0.3, 0.57, 0.29, 0.59, 0.66, 0.41, 0.67);
+const NEAR_WIDE = quadOf(0.33, 0.1, 0.67, 0.09, 0.7, 0.9, 0.3, 0.91);
+
+const mapQuad = (quad: Quad, map: (point: Point) => Point): Quad => ({
+  topLeft: map(quad.topLeft),
+  topRight: map(quad.topRight),
+  bottomRight: map(quad.bottomRight),
+  bottomLeft: map(quad.bottomLeft),
+});
+
+const blend = (a: Quad, b: Quad, share: number): Quad => {
+  const mix = (from: Point, to: Point): Point => ({
+    x: from.x + (to.x - from.x) * share,
+    y: from.y + (to.y - from.y) * share,
+  });
+  return {
+    topLeft: mix(a.topLeft, b.topLeft),
+    topRight: mix(a.topRight, b.topRight),
+    bottomRight: mix(a.bottomRight, b.bottomRight),
+    bottomLeft: mix(a.bottomLeft, b.bottomLeft),
+  };
+};
+
+const ramp = (time: number, from: number, to: number): number =>
+  Math.min(1, Math.max(0, (time - from) / (to - from)));
+
+/** The play for one page: nothing there, too far, closer, then held. */
+const viewAt = (time: number, isWide: boolean): SimulatedView => {
+  if (time < 1300) {
+    return { hint: 'no-page' };
+  }
+  const [far, near] = isWide ? [FAR_WIDE, NEAR_WIDE] : [FAR, NEAR];
+  const closer = ramp(time, 3300, 4500);
+  const eased = closer * closer * (3 - 2 * closer);
+  // A hand is never quite still, and moves less when it concentrates.
+  const tremor = 0.012 - 0.008 * ramp(time, 4500, 5200);
+  const sway = {
+    x: tremor * Math.sin(time / 310),
+    y: tremor * 0.7 * Math.cos(time / 230),
+  };
+  return {
+    quad: mapQuad(blend(far, near, eased), ({ x, y }) => ({
+      x: x + sway.x,
+      y: y + sway.y,
+    })),
+    hint: closer < 0.7 ? 'too-far' : time < 7200 ? 'hold-still' : 'ready',
+    autoCaptureProgress: ramp(time, 5000, 7200),
+    pictureProgress: ramp(time, 4700, 7400),
+  };
+};
+
+const wait = (time: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, time));
+
+const succeed = <T>(value: T): Result<T> => ({ success: true, value });
+
+const fail = (code: ErrorCode): Result<never> => ({
+  success: false,
+  error: { code } as ScannerError,
+});
+
+/**
+ * Creates a scanner that behaves like the SDK's but needs no camera, no model
+ * and no worker. It really straightens its pages, so moved corners and looks
+ * show an effect.
+ */
+export const createSimulatedScanner = ({
+  isPlaying: shouldPlay = true,
+  delay = 500,
+  hasTorch = true,
+  cameras = DEFAULT_CAMERAS,
+}: SimulatedScannerOptions = {}): SimulatedScanner => {
+  const listeners = new Set<(snapshot: ScannerSnapshot) => void>();
+  const stored = new Map<string, StoredPage>();
+  const failures = new Map<SimulatedCall, ScannerError>();
+  let snapshot: ScannerSnapshot = {
+    status: 'idle',
+    autoCapture: { isEnabled: true, progress: 0, isWaitingForChange: false },
+    pages: [],
+    pictureProgress: 0,
+  };
+  let isPlaying = shouldPlay;
+  let view: SimulatedView = {};
+  let picture = createCanvas({ width: 1080, height: 1920 });
+  let sheetIndex = 0;
+  let sheetImage: HTMLCanvasElement | undefined;
+  let pageCount = 0;
+  let playStart = 0;
+  let camera = 0;
+  let timers: readonly ReturnType<typeof setInterval>[] = [];
+
+  const update = (changes: Partial<ScannerSnapshot>): void => {
+    snapshot = { ...snapshot, ...changes };
+    listeners.forEach((listener) => listener(snapshot));
+  };
+
+  const takeFailure = (
+    call: SimulatedCall,
+  ): Extract<Result<never>, { success: false }> | undefined => {
+    const error = failures.get(call);
+    failures.delete(call);
+    return error && { success: false, error };
+  };
+
+  const pictureQuad = (): Quad | undefined =>
+    view.quad &&
+    mapQuad(view.quad, ({ x, y }) => ({
+      x: x * picture.width,
+      y: y * picture.height,
+    }));
+
+  const drawView = (): void => {
+    const quad = pictureQuad();
+    sheetImage ??= drawSheet(sheetIndex);
+    drawDesk(picture, quad && { image: sheetImage, quad });
+  };
+
+  /** Passes on what the camera sees, as a detection does. */
+  const observe = (): void => {
+    const { isEnabled } = snapshot.autoCapture;
+    const isRunning = snapshot.status === 'running';
+    const quad = pictureQuad();
+    const isWaitingForChange = view.isWaitingForChange ?? false;
+    update({
+      hint: view.hint,
+      outline: quad && {
+        quad,
+        pictureSize: { width: picture.width, height: picture.height },
+      },
+      pictureProgress: view.pictureProgress ?? 0,
+      autoCapture: {
+        isEnabled,
+        isWaitingForChange,
+        progress:
+          isRunning && isEnabled && !isWaitingForChange
+            ? (view.autoCaptureProgress ?? 0)
+            : 0,
+      },
+    });
+    if (isPlaying && isRunning && snapshot.autoCapture.progress === 1) {
+      void capture();
+    }
+  };
+
+  const stopTimers = (): void => {
+    timers.forEach((timer) => clearInterval(timer));
+    timers = [];
+  };
+
+  const play = (): void => {
+    stopTimers();
+    if (!isPlaying) {
+      drawView();
+      observe();
+      return;
+    }
+    playStart = performance.now();
+    const isWide = picture.width > picture.height;
+    const look = (): void => {
+      view = viewAt(performance.now() - playStart, isWide);
+    };
+    look();
+    drawView();
+    observe();
+    timers = [
+      setInterval(() => {
+        look();
+        drawView();
+      }, FRAME_INTERVAL),
+      setInterval(observe, DETECTION_INTERVAL),
+    ];
+  };
+
+  const describe = (
+    source: HTMLCanvasElement,
+    quad: Quad,
+    preset: EnhancementPreset,
+    rest: Pick<PageInfo, 'source' | 'isDetected'>,
+  ): PageInfo => {
+    pageCount += 1;
+    const id = `page-${pageCount}`;
+    stored.set(id, { source });
+    const size = rest.isDetected
+      ? SHEET_SIZE
+      : { width: source.width, height: source.height };
+    return {
+      ...rest,
+      id,
+      quad,
+      size,
+      sourceSize: { width: source.width, height: source.height },
+      proportions: {
+        aspectRatio: size.width / size.height,
+        format: rest.isDetected ? 'a-series' : 'custom',
+      },
+      enhancement: { preset },
+    };
+  };
+
+  const addPage = (page: PageInfo, replacePageId?: string): PageInfo => {
+    const { pages } = snapshot;
+    const isReplaced = pages.some(({ id }) => id === replacePageId);
+    if (replacePageId && isReplaced) {
+      stored.delete(replacePageId);
+    }
+    update({
+      pages: isReplaced
+        ? pages.map((other) => (other.id === replacePageId ? page : other))
+        : [...pages, page],
+    });
+    return page;
+  };
+
+  const wholePicture = ({ width, height }: Size): Quad => ({
+    topLeft: { x: 0, y: 0 },
+    topRight: { x: width, y: 0 },
+    bottomRight: { x: width, y: height },
+    bottomLeft: { x: 0, y: height },
+  });
+
+  const capture: Scanner['capture'] = async ({ replacePageId } = {}) => {
+    if (snapshot.status !== 'running') {
+      return fail('not-running');
+    }
+    const run = camera;
+    update({ status: 'capturing', lastError: undefined });
+    await wait(delay);
+    if (run !== camera) {
+      return fail('aborted');
+    }
+    const failure = takeFailure('capture');
+    if (failure) {
+      update({
+        status: 'running',
+        lastError: failure.error.code,
+      });
+      return failure;
+    }
+    drawView();
+    const source = createCanvas(picture);
+    contextOf(source).drawImage(picture, 0, 0);
+    const quad = pictureQuad();
+    const page = addPage(
+      describe(source, quad ?? wholePicture(source), 'colour', {
+        source: {
+          type: 'camera',
+          capture: { strategy: 'stacked', frameCount: 10 },
+        },
+        isDetected: quad !== undefined,
+      }),
+      replacePageId,
+    );
+    update({ status: 'running' });
+    if (isPlaying) {
+      sheetIndex = (sheetIndex + 1) % SHEET_COUNT;
+      sheetImage = undefined;
+      play();
+    }
+    return succeed(page);
+  };
+
+  const change = (
+    call: SimulatedCall,
+    pageId: string,
+    changes: Partial<PageInfo>,
+  ): Result<PageInfo> => {
+    const failure = takeFailure(call);
+    const page = snapshot.pages.find(({ id }) => id === pageId);
+    if (failure || !page) {
+      return failure ?? fail('unknown-page');
+    }
+    const changed = { ...page, ...changes };
+    update({
+      pages: snapshot.pages.map((other) =>
+        other.id === pageId ? changed : other,
+      ),
+    });
+    return succeed(changed);
+  };
+
+  const toBlob = async (
+    canvas: HTMLCanvasElement,
+    {
+      format = 'jpeg',
+      quality = 0.9,
+      maxLongSide,
+    }: Partial<ExportOptions> = {},
+  ): Promise<Result<Blob>> => {
+    const scale = Math.min(
+      1,
+      (maxLongSide ?? Infinity) / Math.max(canvas.width, canvas.height),
+    );
+    const scaled = createCanvas({
+      width: canvas.width * scale,
+      height: canvas.height * scale,
+    });
+    contextOf(scaled).drawImage(canvas, 0, 0, scaled.width, scaled.height);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      scaled.toBlob(resolve, `image/${format}`, quality),
+    );
+    return blob ? succeed(blob) : fail('export-failed');
+  };
+
+  const removePages = (ids: readonly string[]): void => {
+    ids.forEach((id) => stored.delete(id));
+    update({ pages: snapshot.pages.filter(({ id }) => !ids.includes(id)) });
+  };
+
+  const stop = (error?: ErrorCode): void => {
+    camera += 1;
+    stopTimers();
+    if (snapshot.status !== 'idle') {
+      update({
+        status: 'idle',
+        hint: undefined,
+        outline: undefined,
+        pictureProgress: 0,
+        ...(error && { lastError: error }),
+        autoCapture: {
+          ...snapshot.autoCapture,
+          progress: 0,
+          isWaitingForChange: false,
+        },
+      });
+    }
+  };
+
+  return {
+    get snapshot() {
+      return snapshot;
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    start: async (video) => {
+      camera += 1;
+      const run = camera;
+      stopTimers();
+      update({ status: 'starting', outline: undefined, lastError: undefined });
+      await wait(delay);
+      if (run !== camera) {
+        return fail('aborted');
+      }
+      const failure = takeFailure('start');
+      if (failure) {
+        stop(failure.error.code);
+        return failure;
+      }
+      const isWide = video.clientWidth > video.clientHeight;
+      picture = createCanvas(
+        isWide ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 },
+      );
+      update({ status: 'running' });
+      play();
+      if (typeof picture.captureStream === 'function') {
+        video.srcObject = picture.captureStream();
+        // Refused while the page is hidden, and Safari only answers once a
+        // picture arrives, so nobody waits for it.
+        video.play().catch(() => undefined);
+        drawView();
+      } else {
+        video.poster = picture.toDataURL('image/jpeg');
+      }
+      return succeed({
+        size: { width: picture.width * 2, height: picture.height * 2 },
+      });
+    },
+    stop: () => stop(),
+    listCameras: async () => (camera > 0 ? cameras : []),
+    hasTorch,
+    setTorch: async (isOn) => succeed(isOn),
+    capture,
+    setAutoCapture: (isEnabled) =>
+      update({
+        autoCapture: { ...snapshot.autoCapture, isEnabled, progress: 0 },
+      }),
+    importImage: async (image, { replacePageId } = {}) => {
+      await wait(delay);
+      const failure = takeFailure('importImage');
+      if (failure) {
+        return failure;
+      }
+      try {
+        const bitmap = await createImageBitmap(image);
+        const source = createCanvas(bitmap);
+        contextOf(source).drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return succeed(
+          addPage(
+            describe(source, wholePicture(source), 'original', {
+              source: { type: 'import' },
+              isDetected: false,
+            }),
+            replacePageId,
+          ),
+        );
+      } catch {
+        return fail('image-unreadable');
+      }
+    },
+    setCorners: async (pageId, quad) =>
+      change('setCorners', pageId, { quad, isDetected: true }),
+    setEnhancement: async (pageId, enhancement) =>
+      change('setEnhancement', pageId, { enhancement }),
+    movePage: (pageId, toIndex) => {
+      const page = snapshot.pages.find(({ id }) => id === pageId);
+      if (page) {
+        const others = snapshot.pages.filter((other) => other !== page);
+        update({
+          pages: [...others.slice(0, toIndex), page, ...others.slice(toIndex)],
+        });
+      }
+    },
+    removePage: (pageId) => removePages([pageId]),
+    clearPages: () => removePages(snapshot.pages.map(({ id }) => id)),
+    exportPage: async (pageId, options) => {
+      const failure = takeFailure('exportPage');
+      const page = snapshot.pages.find(({ id }) => id === pageId);
+      const source = stored.get(pageId)?.source;
+      if (failure || !page || !source) {
+        return failure ?? fail('unknown-page');
+      }
+      const { enhancement, quad, size } = page;
+      const look = 'preset' in enhancement ? enhancement.preset : 'original';
+      return toBlob(straighten(source, quad, size, look), options);
+    },
+    exportSource: async (pageId, options) => {
+      const failure = takeFailure('exportSource');
+      const source = stored.get(pageId)?.source;
+      return failure || !source
+        ? (failure ?? fail('unknown-page'))
+        : toBlob(source, options);
+    },
+    dispose: () => {
+      stop();
+      stored.clear();
+      listeners.clear();
+    },
+    show: (next) => {
+      isPlaying = false;
+      stopTimers();
+      view = next;
+      if (snapshot.status !== 'idle') {
+        drawView();
+        observe();
+      }
+    },
+    failNext: (call, error) => {
+      failures.set(
+        call,
+        typeof error === 'string' ? ({ code: error } as ScannerError) : error,
+      );
+    },
+    endCamera: () => stop('camera-ended'),
+  };
+};
