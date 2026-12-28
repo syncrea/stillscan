@@ -83,6 +83,19 @@ Added on 2026-12-28 at the owner's request. More frames remove noise but no blur
 
 Rejected: `exposureCompensation`, which makes the picture darker but leaves the time to the phone. And remembering the exposure between visits, because the light is another one.
 
+### D6c Expect to lose the graphics, and never hand over a black page
+
+Added on 2026-12-28, after three iPhones ran the phone test ([First iPhones](../../../docs/device-lab.md#first-iphones-2026-12-28)). Two of them lost the graphics context while merging, and pages came out black without an error.
+
+- **No merging in Safari's engine.** A loss destroys every picture at hand, and single frames of those phones had little noise. The capture says `unsafe-to-merge`. To be looked at again once iPhones have confirmed the rest.
+- **After a loss, less memory** until the web page is loaded again: no merging anywhere, and pages of 8 megapixels, about 290 dpi on A4.
+- **Three more tries,** at once, after 0.3 s and after 1.5 s. An iPhone 11 showed nothing for about 1.4 s, and a context made before that is lost at once.
+- **The finished page is checked, not only the frame.** On an iPhone 13 a frame measured bright and the page was black all the same. A page that comes out black is made once more, then the capture fails with `graphics-lost`.
+- **The camera is opened again** after 3 s without a picture, and in Safari when its pictures turn black, at most 3 times a minute. Elsewhere black is just dark.
+- **The turn of a frame is found by comparing it with the video,** because Safari does not tell it. When it cannot be told, as on a blank wall, the frame is copied from the video element: slower, but upright.
+
+That iOS runs out of memory is an assumption. The estimates are 195 MB for a stack and 48 MB for every 12 megapixel bitmap.
+
 ### D7 The page keeps its true proportions
 
 The aspect ratio is computed from the four corners and the camera geometry, not from their bounding box. A ratio close to A4, A5 or Letter snaps to it. Otherwise the computed ratio stays. The uncropped source is kept with each page until it is released, so corners can be corrected later without a new photo.

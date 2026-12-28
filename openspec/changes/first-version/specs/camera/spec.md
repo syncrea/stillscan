@@ -102,6 +102,45 @@ The SDK SHALL keep the exposure time of live frames at or below a limit the app 
 - **THEN** the camera is given back its automatic exposure
 - **AND** the light is measured anew when the page is shown again, the torch is switched, or the phone is turned
 
+### Requirement: Hand out upright frames
+
+Every frame SHALL lie as the video element shows it, also in browsers that hand out the sensor's picture without its rotation and do not tell.
+
+#### Scenario: Frames on their side
+
+- **WHEN** a browser's frames are turned against the video and nothing says so
+- **THEN** outline, page and the stages of an app get the upright picture
+
+#### Scenario: Turn that cannot be told
+
+- **WHEN** the picture is too even to compare, such as a blank wall
+- **THEN** the frame is copied from the video element instead
+
+#### Scenario: Phone turned while running
+
+- **WHEN** the phone is turned, with or without an event
+- **THEN** the turn is found out again
+
+### Requirement: Recover from missing and black pictures
+
+The SDK SHALL open the camera again by itself when no picture comes for 3 seconds after an interruption, or when a browser that loses its pictures delivers black ones. It SHALL do so at most 3 times a minute.
+
+#### Scenario: No picture after an interruption
+
+- **WHEN** the person comes back to the page and no picture arrives for 3 seconds
+- **THEN** the same camera is opened again and the scanner goes on
+- **AND** the app receives a diagnostic with the reason
+
+#### Scenario: Another app has the camera
+
+- **WHEN** the camera is muted because another app uses it
+- **THEN** it is left alone
+
+#### Scenario: Opening again does not help
+
+- **WHEN** the camera was opened again 3 times within a minute and pictures are still missing
+- **THEN** the app receives the code `camera-ended`
+
 ### Requirement: Release the camera
 
 The SDK SHALL stop the camera when the app stops the scanner, and report when the camera ends by itself.

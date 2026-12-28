@@ -117,6 +117,21 @@ The SDK SHALL return the sharpest frame when stacking fails or when its result l
 - **WHEN** the app sets the strategy to `sharpest`
 - **THEN** no alignment or stacking takes place
 
+### Requirement: Merge only where it is safe
+
+The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the graphics context was lost, until the web page is loaded again.
+
+#### Scenario: Noisy light on an iPhone
+
+- **WHEN** single frames are noisy and the browser is Safari
+- **THEN** the result is the sharpest frame with the reason `unsafe-to-merge`
+
+#### Scenario: Graphics lost while merging
+
+- **WHEN** the phone takes the graphics context away during a capture
+- **THEN** the capture still ends with a page from a single frame
+- **AND** the app receives the diagnostic `graphics-lost`
+
 ### Requirement: Limit memory
 
 Stacking SHALL stay within a memory limit, 305 MB by default, whatever the number of frames.

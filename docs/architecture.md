@@ -106,7 +106,7 @@ flowchart LR
 - **Ready before the first page.** While the model loads, the maker runs its shaders and its code once on a made-up page.
 - **Loading is a state of its own.** `pageFinding` in the snapshot goes from `not-loaded` through `loading` to `ready` or `failed`. The finder counts the bytes of both files against their known, uncompressed sizes, because a compressed response only gives the compressed one. A picture taken meanwhile waits up to 15 seconds for the finder. A download fails when nothing arrives for 20 seconds, and `preload()` tries again.
 - **One clock.** Each worker gets the page's time when it starts. `performance.timeOrigin` cannot be used for that: a phone's sleep shifts it.
-- **No work without use.** Nothing is detected during a capture. Once the frames at hand make a good picture, only one frame a second is still looked at, in case it is much sharper.
+- **No work without use.** Nothing is detected during a capture. Once the frames at hand make a good picture, only four frames a second are still looked at, to keep it up to date until the shutter.
 - **Slow steps skip frames.** Work on live frames runs one at a time and takes the newest frame. Frames in between are closed. No queue builds up.
 - **The worker file is inlined as text** and started from a `blob:` address, so it needs no help from a bundler. For apps whose content security policy forbids that, `workerUrl` names a hosted file.
 - **Addresses are resolved on the page.** Inside a `blob:` worker, relative addresses do not work.
@@ -154,6 +154,7 @@ sequenceDiagram
 ```
 
 1. **Camera.** `createCamera` asks for 4096 x 3072 and reads back what was granted. `requestVideoFrameCallback` announces each frame; it is the one way that Safari and Chrome share.
+   Safari on iPhones hands out frames as the sensor has them, on their side, and does not say so. The camera finds out how they lie by comparing a tiny copy with what the video shows ([`turn-finder.ts`](../packages/camera/src/turn-finder.ts)), and the frame carries the turn. Whoever reads pixels goes through `drawFrame`, `copyToBitmap` or a `PlaneReader`, which turn them upright.
    With `maxExposureTime` the camera also keeps the exposure short, see [the exposure limit](#the-exposure-limit).
 2. **Detect.** The frame is shrunk to the model's input. Four heatmaps come out, one per corner, and are decoded to positions finer than a pixel of the heatmap.
 3. **Decide.** The session takes in each observation with its time. It picks one hint, tracks how steady the page is and returns _effects_ such as `capture`. It never reads a clock and never touches a frame, so tests can play hours of scanning in milliseconds.
@@ -260,7 +261,11 @@ stateDiagram-v2
 
 - **Expected failures are values.** Everything that can fail returns a `Result` with an [`ErrorCode`](../packages/core/src/result.ts). An exception means a bug.
 - **No sentences.** `detail` is for a developer's log. Words for people exist only in `ui`.
-- **Losing the GPU is normal.** A phone may take the graphics context away at any time. `createGraphicsProvider` then makes a new one, and the collector starts its stack again from the frames it still has.
+- **Losing the GPU is normal.** A phone may take the graphics context away at any time, mostly for want of memory. `createGraphicsProvider` then makes a new one. Work that failed is tried again at once, after 0.3 s and after 1.5 s.
+- **After a loss the scanner asks for less.** Until the web page is loaded again it merges no frames and makes pages of 8 megapixels at most ([`graphics-losses.ts`](../packages/stillscan/src/graphics-losses.ts)). A phone that took the GPU away once does it again for the same amount.
+- **Safari's engine never merges** (`mergesSafely` in [`worker-link.ts`](../packages/stillscan/src/worker-link.ts)). A loss there takes every picture at hand with it. The capture then says `unsafe-to-merge`.
+- **Lost pictures do not announce themselves.** Safari goes on with black frames and reports no error. So a frame that is black or impossibly noisy is dropped, and every finished page is compared with how bright it was in the picture ([`plausible.ts`](../packages/stillscan/src/worker/plausible.ts)). A page that comes out black is made once more, and then the capture fails with `graphics-lost`.
+- **A camera without pictures is opened again.** That happens when none came for 3 s, or in Safari when they turned black, and at most 3 times a minute. After that the camera counts as ended.
 
 ## Where to extend
 
@@ -279,4 +284,4 @@ A missing label or text for a new code is a type error, so the compiler leads yo
 
 ## What is proven
 
-Numbers from a real device are in [device-lab.md](device-lab.md): one Android phone so far, no iPhone. Tests run in Node, Chromium and WebKit with simulated frames. The simulator has no curved paper, glare or rolling shutter, so good results there are necessary, not sufficient.
+Numbers from a real device are in [device-lab.md](device-lab.md): one Android phone measured in depth, and the phone test on three iPhones. What was changed because of the iPhones has not been tried on one yet. Tests run in Node, Chromium and WebKit with simulated frames. The simulator has no curved paper, glare or rolling shutter, so good results there are necessary, not sufficient.

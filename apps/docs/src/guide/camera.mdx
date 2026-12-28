@@ -66,7 +66,7 @@ Chrome on Android learns only a moment after the start whether there is a torch.
 
 ## When the camera stops
 
-A phone can take the camera away, for example for a call. The scanner then stops with `camera-ended` in `lastError`. The pages stay, and you can start again.
+A phone can take the camera away, for example for a call. The scanner then stops with `camera-ended` in `lastError`. The same happens when it had to open the camera again three times within a minute. The pages stay, and you can start again.
 
 `stop()` releases the camera and keeps the pages. Call it when the camera is not needed for a while: it saves the battery, and the camera light goes off.
 
@@ -75,4 +75,7 @@ A phone can take the camera away, for example for a call. The scanner then stops
 What the scanner already does with iOS in mind:
 
 - It sets `playsinline` and `muted` on your video element. Without them, iOS does not play a camera inside the page.
-- It resumes the picture when the person comes back to the page, because iOS pauses the camera in the background.
+- It resumes the picture when the person comes back to the page, because iOS pauses the camera in the background. If no picture comes within 3 seconds, it opens the camera again.
+- It turns the frames upright. The video element shows the camera the right way round, but the frames that a page reads from it can lie on their side.
+- It opens the camera again when the pictures turn black. That happens when iOS takes the browser's graphics memory away.
+- It takes the sharpest frame and does not merge several, because merging needs the memory that iOS takes away.

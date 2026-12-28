@@ -22,6 +22,9 @@ Nothing is sent anywhere. What happens with the messages is up to your app. They
 | `exposure-given-up`                | The camera refused the exposure settings, or the picture did not follow them. It stays automatic.                                                                                                                       |
 | `import`, `corners`, `enhancement` | A page was made of a photo, or made again.                                                                                                                                                                              |
 | `export`                           | A page was written to a file.                                                                                                                                                                                           |
+| `frames-turned`                    | The scanner found out how the browser's frames lie. Safari on iPhones hands them out on their side. Says how they are turned and how clear that was.                                                                    |
+| `camera-restarted`                 | The camera was opened again by itself, because no picture came or the pictures were black.                                                                                                                              |
+| `graphics-lost`                    | The phone took the graphics context away. The scanner goes on with less memory: it merges no more frames and makes smaller pages until the web page is loaded again.                                                    |
 | `memory`                           | How many bytes the pages take, after those not in use were packed.                                                                                                                                                      |
 | `problem`                          | Something failed, whether or not the scanner found a way around it.                                                                                                                                                     |
 
@@ -30,6 +33,10 @@ A capture that took long explains itself in `timeline`: every step of the two wo
 `light` has the noise and the brightness of the frames. The `score` steps in the `timeline` have both for every single frame, and with `blur` how far the page moved while it was exposed.
 
 Phones remove noise before a browser sees the picture. A dark picture can therefore measure clean and still be smeared. A low `brightness` is the best sign of that.
+
+An `align` step has the two `parts` of the picture that were laid over each other, and the reason if they did not fit.
+
+`brightness` follows the page from the picture (`source`) through the `straightened` page to the `finished` one. If it drops to 0 on the way, the browser lost the picture.
 
 All times are in milliseconds. The [reference](/api/#ScannerDiagnostic) lists every field.
 

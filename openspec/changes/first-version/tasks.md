@@ -102,6 +102,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [ ] 11.16 Send the address of the phone test to people with other phones, iPhones first, and write what comes back into `docs/device-lab.md`
 - [x] 11.17 Keep looking at frames until the shutter, wait for the page to rest, mark pages that never did (seventh visit)
 - [ ] 11.18 Try 11.17 on a phone: a moving hand at 3072 x 4080, and how long a steady hand waits
+- [x] 11.19 Survive lost graphics contexts and black frames, turn the frames of iPhones upright (D6c)
+- [x] 11.20 Phone test: a clear warning about private pages, and a report with the turn, the frames, the parts that were merged and the brightness on the way
+- [ ] 11.21 Repeat the phone test on the iPhone 17, 13 and 11: upright pages, no black ones, no lost graphics
 - [ ] 11.14 Scan in really dim light on a phone and check that frames are merged
 
 ## Later, after the first version

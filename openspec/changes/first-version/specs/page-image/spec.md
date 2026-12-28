@@ -34,6 +34,21 @@ The SDK SHALL offer the presets original, colour, grey and black-white with adju
 - **WHEN** the app asks for another preset on a captured page
 - **THEN** a new image is produced from the straightened page, not from the previous preset
 
+### Requirement: Never hand over a lost picture
+
+The SDK SHALL compare a finished page with the brightness it had in the picture. A page that comes out black although it was not SHALL be made once more, and otherwise be reported as `graphics-lost`.
+
+#### Scenario: Picture lost on the way
+
+- **WHEN** the page was bright in the picture and is black after straightening
+- **THEN** no page is added
+- **AND** the capture fails with `graphics-lost` and the brightness of each picture in its detail
+
+#### Scenario: Really dark page
+
+- **WHEN** the page was as good as black in the picture already
+- **THEN** it is handed over as it is
+
 ### Requirement: Export an image
 
 The SDK SHALL export a page as JPEG, PNG or WebP with a chosen quality and maximum size.

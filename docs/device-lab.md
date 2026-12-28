@@ -261,3 +261,21 @@ A Pixel 10 Pro XL at 3072 x 4080, version 0.1.0 with our own model, on the page 
 - **All 4 of 4 frames fitted in the merging test,** and the noise went from 0.0036 to 0.0019.
 
 What was changed is in D6 of the design, and what it does in simulations in [the benchmark](benchmark.md#a-moving-hand). **It has not been tried on a phone yet.**
+
+## First iPhones, 2026-12-28
+
+Version 0.1.0 through the page `/phone-test/`, one visit each. **0.1.0 is not usable on an iPhone.**
+
+| Phone     | System, browser    | Size of the picture | One look for the page | Outline and shutter                | Black pages               | Merging step                                         |
+| --------- | ------------------ | ------------------- | --------------------- | ---------------------------------- | ------------------------- | ---------------------------------------------------- |
+| iPhone 17 | iOS 27.2, Chrome   | 3024 x 4032         | 35 ms                 | outline off, never fired by itself | none                      | 2 of 15 frames fitted, no loss                       |
+| iPhone 13 | Safari 27.2        | 3024 x 4032         | 95 ms                 | outline off, never fired by itself | 1 of 4: the merging step  | graphics context lost                                |
+| iPhone 11 | Brave, engine 27.2 | 3024 x 4032         | 80 ms                 | outline off, never fired by itself | 3 of 4: all but the first | graphics context lost, in the step in dim light, too |
+
+- **The pictures lay on their side.** `new VideoFrame(video)` drops the rotation in WebKit, and nothing says so. That is why the outline was off and the shutter never fired.
+- **A part cut out of a frame was the whole picture, squeezed.** That is a second fault in WebKit. Alignment and merging therefore saw different parts, which explains the 13 frames that did not fit on the iPhone 17. The page also moved by about 578 pixels, which would be enough as well. Both faults show in WebKit on Linux, too.
+- **A bright frame can become a black page.** On the iPhone 13 a brightness of 0.45 and a noise of 0.0055 were measured, and the page was completely black.
+- **After a gap of about 1.4 s every frame of the iPhone 11 had exactly brightness 0 and noise 0.** Before that, its first frames had an impossible noise of 0.5 and 1.6. The reason for those is not known.
+- **Most likely iOS ends the process that holds the graphics, for want of memory.** That is an assumption.
+
+What was changed is in D6c of the design. **It has not been tried on an iPhone yet.**

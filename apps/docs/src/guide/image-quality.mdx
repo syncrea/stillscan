@@ -38,14 +38,15 @@ Every page says how its picture was made:
 
 <Sample file="capture" region="origin" />
 
-| Reason            | Why it is a single frame                          |
-| ----------------- | ------------------------------------------------- |
-| `low-noise`       | It is clean enough on its own, the usual case.    |
-| `requested`       | You turned stacking off.                          |
-| `too-few-sharp`   | Too few frames were sharp enough or came in time. |
-| `too-few-aligned` | The page moved too much.                          |
-| `less-sharp`      | The stack was less sharp than the best frame.     |
-| `stacking-failed` | Aligning or merging failed.                       |
+| Reason            | Why it is a single frame                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `low-noise`       | It is clean enough on its own, the usual case.                                                                           |
+| `requested`       | You turned stacking off.                                                                                                 |
+| `unsafe-to-merge` | Merging could cost the browser its graphics memory: always in Safari and on iPhones, elsewhere after that happened once. |
+| `too-few-sharp`   | Too few frames were sharp enough or came in time.                                                                        |
+| `too-few-aligned` | The page moved too much.                                                                                                 |
+| `less-sharp`      | The stack was less sharp than the best frame.                                                                            |
+| `stacking-failed` | Aligning or merging failed.                                                                                              |
 
 None of these is an error. The page is usable in every case.
 
