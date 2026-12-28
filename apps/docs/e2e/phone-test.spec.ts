@@ -99,6 +99,9 @@ test('leads through all steps and hands over one file', async ({
   expect(plain.report.phone.model).toBe('Pixel <7>');
   expect(plain.report.site.build).toMatch(/^[\w-]{8}$/);
   expect(plain.report.camera?.settings['width']).toBeGreaterThan(1000);
+  expect(plain.report.frame?.video.width).toBeGreaterThan(1000);
+  expect(plain.report.frame?.frame?.display).toEqual(plain.report.frame?.video);
+  expect(plain.report.support.graphicsLimits?.texture).toBeGreaterThan(1000);
   expect(plain.report.steps.map(({ id, outcome }) => [id, outcome])).toEqual([
     ['lying', 'done'],
     ['moving', 'done'],

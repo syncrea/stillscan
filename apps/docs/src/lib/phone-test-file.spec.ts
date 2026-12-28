@@ -178,6 +178,41 @@ it('says in one line what a step found out', () => {
   ]);
 });
 
+it('says how the frames lie, and what was lost and opened again', () => {
+  expect(describePhone(report)).toMatchObject({
+    Frames: '–',
+    'Graphics lost': '0',
+    'Camera restarts': 'none',
+  });
+  const [first, ...others] = report.steps;
+  const size = { width: 4032, height: 3024 };
+  expect(
+    describePhone({
+      ...report,
+      frame: {
+        video: { width: 3024, height: 4032 },
+        screenAngle: 0,
+        frame: { coded: size, display: size, format: 'NV12' },
+      },
+      steps: [
+        {
+          ...first,
+          diagnostics: [
+            { type: 'graphics-lost', count: 1 },
+            { type: 'camera-restarted', reason: 'black-pictures' },
+          ],
+        },
+        ...others,
+      ],
+    }),
+  ).toMatchObject({
+    Frames:
+      'video 3024 × 4032, frame 4032 × 3024, NV12, rotation not told, screen 0°',
+    'Graphics lost': '1',
+    'Camera restarts': '1: black-pictures',
+  });
+});
+
 describe('recordStep', () => {
   it('begins anew with every attempt, but keeps the errors', () => {
     let time = 0;

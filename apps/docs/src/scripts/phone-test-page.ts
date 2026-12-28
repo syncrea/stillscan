@@ -33,6 +33,7 @@ import { find } from './find';
 import {
   canShare,
   readCamera,
+  readFrameFacts,
   readHeap,
   readPhone,
   readSupport,
@@ -439,7 +440,7 @@ export const initPhoneTest = (scriptUrl: string): void => {
     }
     const camera = readCamera(video);
     if (camera) {
-      update({ camera });
+      update({ camera, frame: readFrameFacts(video) });
     }
     const taken = await takeMerged(source, () => {
       if (current === attempt) {
@@ -586,6 +587,7 @@ export const initPhoneTest = (scriptUrl: string): void => {
       },
       support,
       ...(state.camera && { camera: state.camera }),
+      ...(state.frame && { frame: state.frame }),
       steps: state.steps,
       diagnostics: state.diagnostics,
       ...(remarks && { remarks }),

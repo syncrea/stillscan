@@ -99,6 +99,26 @@ export interface CameraFacts {
   readonly capabilities: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * How a frame of the running camera lies compared to what the video shows.
+ * iPhones gave frames on their side without a word about it.
+ */
+export interface FrameFacts {
+  /** Of the video element. */
+  readonly video: Size;
+  /** Turn of the screen in degrees, and its name. */
+  readonly screenAngle?: number;
+  readonly screenType?: string;
+  /** Of `new VideoFrame(video)`. Left out when the browser could not make one. */
+  readonly frame?: {
+    readonly coded: Size;
+    readonly display: Size;
+    readonly format: string | null;
+    /** Left out by browsers that do not tell. */
+    readonly rotation?: number;
+  };
+}
+
 export interface PhoneFacts {
   /** From the browser, or typed by the person. */
   readonly model?: string;
@@ -120,6 +140,11 @@ export interface SupportFacts {
   readonly webgl2: boolean;
   /** Name of the graphics chip. */
   readonly graphics?: string;
+  /** What the graphics chip can take at most, in pixels. */
+  readonly graphicsLimits?: {
+    readonly texture: number;
+    readonly renderbuffer: number;
+  };
   readonly wasm: boolean;
   readonly wasmSimd: boolean;
   readonly videoFrame: boolean;
@@ -142,6 +167,7 @@ export interface PhoneTestReport {
   readonly phone: PhoneFacts;
   readonly support: SupportFacts;
   readonly camera?: CameraFacts;
+  readonly frame?: FrameFacts;
   readonly steps: readonly StepReport[];
   /** What the scanner reported before the first step, such as loading its model. */
   readonly diagnostics: readonly LoggedDiagnostic[];
@@ -262,20 +288,42 @@ export const describeStep = (step: StepReport): Row => {
   };
 };
 
+const describeFrame = (facts: FrameFacts | undefined): string => {
+  if (!facts) {
+    return NOTHING;
+  }
+  const { video, frame, screenAngle } = facts;
+  return [
+    `video ${pixels(video)}`,
+    ...(frame
+      ? [
+          `frame ${pixels(frame.display)}`,
+          frame.format ?? 'no format',
+          frame.rotation === undefined
+            ? 'rotation not told'
+            : `rotation ${frame.rotation}°`,
+        ]
+      : ['no frame']),
+    ...(screenAngle === undefined ? [] : [`screen ${screenAngle}°`]),
+  ].join(', ');
+};
+
 /** The phone and the visit, by name. */
 export const describePhone = ({
   phone,
   support,
   camera,
+  frame,
   steps,
   diagnostics,
   site,
   duration,
 }: PhoneTestReport): Row => {
-  const loaded = [
-    ...diagnostics,
-    ...steps.flatMap((step) => step.diagnostics),
-  ].find(({ type }) => type === 'model-loaded');
+  const all = [...diagnostics, ...steps.flatMap((step) => step.diagnostics)];
+  const loaded = all.find(({ type }) => type === 'model-loaded');
+  const restarts = all.flatMap((one) =>
+    one.type === 'camera-restarted' ? [one.reason] : [],
+  );
   const granted = steps.find((step) => step.granted)?.granted;
   const missing = [
     ...(support.isSecure ? [] : ['a secure page']),
@@ -299,6 +347,14 @@ export const describePhone = ({
         ? milliseconds(loaded.milliseconds)
         : NOTHING,
     Graphics: support.graphics ?? (support.webgl2 ? 'WebGL2' : NOTHING),
+    'Graphics lost': String(
+      all.filter(({ type }) => type === 'graphics-lost').length,
+    ),
+    'Camera restarts':
+      restarts.length > 0
+        ? `${restarts.length}: ${[...new Set(restarts)].join(', ')}`
+        : 'none',
+    Frames: describeFrame(frame),
     Missing: missing.length > 0 ? missing.join(', ') : 'nothing',
     Merging:
       describeMerging(
