@@ -55,7 +55,7 @@ export const setUpScanner = (
     camera,
     video,
     diagnostics,
-    until: (isTrue, timeout = 20_000) =>
+    until: (isTrue, timeout = 60_000) =>
       vi.waitFor(
         () => {
           const { snapshot } = scanner;

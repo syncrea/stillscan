@@ -50,10 +50,10 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 7. Our own model (runs alongside, does not block the release)
 
-- [ ] 7.1 Python project with `uv`, data manifest with sources and licences
-- [ ] 7.2 Renderer for fictional documents on CC0 surfaces
-- [ ] 7.3 Pilot training and a report: does training from scratch work?
-- [ ] 7.4 Photo guide for the owner: what to photograph, how many, how to label
+- [x] 7.1 Python project with `uv`, data manifest with sources and licences
+- [x] 7.2 Renderer for fictional documents on CC0 surfaces
+- [x] 7.3 Pilot training and a report: does training from scratch work?
+- [x] 7.4 Photo guide for the owner: what to photograph, how many, how to label
 - [ ] 7.5 Full training and comparison with DocAligner on the photo test set
 
 ## 8. Public SDK (after 2 to 6)
