@@ -29,8 +29,19 @@ import { STACK_FRAMES } from './stack';
 /** Frames less sharp than this share of the best one would only blur the stack. */
 const MIN_RELATIVE_SHARPNESS = 0.85;
 
-/** A stack may lose this much edge sharpness against the best frame, because it gains more from less noise. */
+/** The least edge sharpness of a stack, as a share of the best frame's. Below it the blur costs more than the noise. */
 const MIN_STACK_SHARPNESS = 0.85;
+
+/**
+ * The same for noisy frames, where a stack has much more to win. Words read
+ * from simulated pages in dim light and with a shaky hand, single frame
+ * against stack: 11 to 82 % at a share of 0.61, 7 to 82 % at 0.84, but 21 to
+ * 13 % at 0.40.
+ */
+const MIN_NOISY_STACK_SHARPNESS = 0.55;
+
+/** From this noise of a single frame on, as in `noiseTarget`, it counts as noisy. In good light it is about 0.006. */
+const NOISY_FRAME = 0.01;
 
 /** From this sharpness on, relative to the reference, a frame is worth starting again from it. */
 const NEW_REFERENCE_SHARPNESS = 1.1;
@@ -537,7 +548,11 @@ export const createCollector = ({
         best.frame,
         best.quad ?? quadFromSize(best.frame),
       );
-      if (sharpness >= wanted.sharpness * MIN_STACK_SHARPNESS) {
+      // Noise falls with the square root of the frames, so this is one frame's.
+      const isNoisy =
+        reading.noise * Math.sqrt(reading.frameCount) > NOISY_FRAME;
+      const least = isNoisy ? MIN_NOISY_STACK_SHARPNESS : MIN_STACK_SHARPNESS;
+      if (sharpness >= wanted.sharpness * least) {
         return picture;
       }
       picture.close();

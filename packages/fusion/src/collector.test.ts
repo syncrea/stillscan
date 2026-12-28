@@ -280,7 +280,7 @@ describe('createCollector', () => {
       ['too-few-aligned', noAlignment, [10, 9.7]],
       [
         'less-sharp',
-        failing({ read: async () => succeed(stripes(-1, 100)) }),
+        failing({ read: async () => succeed(stripes(-1, 80)) }),
         [10, 9, 9.5],
       ],
       [
@@ -307,6 +307,37 @@ describe('createCollector', () => {
       expect(scene.open()).toEqual([10]);
       expect(scene.problems).toHaveLength(reason === 'stacking-failed' ? 1 : 0);
     }
+  });
+
+  it('accepts more blur when it takes away a lot of noise', async () => {
+    // Between the two limits: half as sharp would be too little, this is not.
+    const strategyAt = async (frameNoise: number): Promise<string> => {
+      let frameCount = 1;
+      const scene = createScene(
+        {},
+        {
+          fuse: async () =>
+            succeed(
+              createFakeStack([], {
+                read: async () => succeed(stripes(-1, 110)),
+                add: async () => {
+                  frameCount++;
+                  return succeed({
+                    frameCount,
+                    noise: frameNoise / Math.sqrt(frameCount),
+                    sharpness: 1,
+                    isSettled: true,
+                  });
+                },
+              }),
+            ),
+        },
+      );
+      await offerAll(scene, 10, 10, 10, 10);
+      return (await finish(scene)).origin.strategy;
+    };
+    expect(await strategyAt(0.05)).toBe('stacked');
+    expect(await strategyAt(0.004)).toBe('sharpest');
   });
 
   it('builds the stack again after losing the GPU', async () => {
