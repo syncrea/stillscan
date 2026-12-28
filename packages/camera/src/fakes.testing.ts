@@ -52,6 +52,11 @@ export class FakeVideo extends EventTarget {
     await settle();
   }
 
+  /** Counts from 0 again, as after a new start. */
+  rewind(): void {
+    this.#time = 0;
+  }
+
   asElement(): HTMLVideoElement {
     return this as unknown as HTMLVideoElement;
   }
@@ -59,6 +64,7 @@ export class FakeVideo extends EventTarget {
 
 export class FakeTrack extends EventTarget {
   readyState: 'live' | 'ended' = 'live';
+  muted = false;
   readonly applied: unknown[] = [];
   settings: object = { deviceId: 'rear' };
   capabilities: object = {};
@@ -172,7 +178,8 @@ export const createFakeEnvironment = (
         hidden.add(callback);
         signal.addEventListener('abort', () => hidden.delete(callback));
       },
-      hidesTurns: false,
+      isWebKit: false,
+      isInView: () => true,
       lookAtBoth: () => undefined,
       drawPicture: (video) =>
         picture({

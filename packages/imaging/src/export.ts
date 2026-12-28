@@ -1,6 +1,7 @@
 import {
   drawFrame,
   fail,
+  releaseCanvas,
   succeed,
   type ExportOptions,
   type Frame,
@@ -87,6 +88,7 @@ const encode = async (
 ): Promise<Result<Blob, 'export-failed'>> => {
   const type = MIME_TYPES[format];
   const blob = await canvas.convertToBlob({ type, quality });
+  releaseCanvas(canvas);
   // A browser that cannot write a type silently writes PNG instead.
   return blob.type === type
     ? succeed(blob)

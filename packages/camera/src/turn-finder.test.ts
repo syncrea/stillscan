@@ -65,8 +65,8 @@ describe('the turn finder', () => {
   let shown = UPRIGHT;
   let held = { width: 400, height: 300 };
   const lookAtBoth = vi.fn(() => looks);
-  const setUp = (hidesTurns = true) => {
-    const finder = createTurnFinder({ hidesTurns, lookAtBoth });
+  const setUp = (isWebKit = true) => {
+    const finder = createTurnFinder({ isWebKit, lookAtBoth });
     return {
       finder,
       find: () =>

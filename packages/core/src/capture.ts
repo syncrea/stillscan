@@ -10,6 +10,8 @@ export type FallbackReason =
   | 'requested'
   /** One frame has so little noise that merging would change next to nothing. The usual case in good light. */
   | 'low-noise'
+  /** Merging could cost the graphics context, and with it the picture: in Safari, and anywhere after that happened once. */
+  | 'unsafe-to-merge'
   /** Too few frames were sharp enough, or came in time. */
   | 'too-few-sharp'
   /** Too few frames could be aligned, for example because the page moved. */

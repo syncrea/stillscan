@@ -3,7 +3,7 @@ import { canScan, setUpScanner, valueOf, type Bench } from './bench.testing';
 import { likeness } from './likeness.testing';
 import { loadModel } from './model.testing';
 import { createScene, type Scene } from './simulated-camera.testing';
-import { holdFramesTurned, type HeldTurn } from './turned-frames.testing';
+import { holdFrames, type HeldTurn } from './turned-frames.testing';
 
 /** How far the outline may be off: it lags behind a hand that moves a little. */
 const MIN_OVERLAP = 0.95;
@@ -55,7 +55,7 @@ describe.runIf(canScan)('a browser that hides how its frames lie', () => {
   it.each<HeldTurn>([0, 90, 180, 270])(
     'scans by itself and upright with frames that need %i degrees',
     async (turn) => {
-      holdFramesTurned(() => turn);
+      holdFrames(() => ({ turn }));
       bench = setUpScanner(model, upright);
       const { scanner, video, until } = bench;
       expect(valueOf(await scanner.start(video)).size).toEqual(upright.size);
@@ -71,7 +71,7 @@ describe.runIf(canScan)('a browser that hides how its frames lie', () => {
 
   it('goes on when the phone is turned', async () => {
     let turn: HeldTurn = 90;
-    holdFramesTurned(() => turn);
+    holdFrames(() => ({ turn }));
     bench = setUpScanner(model, upright);
     const { scanner, camera, video, until } = bench;
     valueOf(await scanner.start(video));
@@ -91,7 +91,7 @@ describe.runIf(canScan)('a browser that hides how its frames lie', () => {
   }, 120_000);
 
   it('gives the stages of an app upright frames', async () => {
-    holdFramesTurned(() => 90);
+    holdFrames(() => ({ turn: 90 }));
     const seen: string[] = [];
     bench = setUpScanner(model, upright, {
       stages: {

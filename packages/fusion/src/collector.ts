@@ -10,6 +10,7 @@ import {
   type CaptureSettings,
   type FallbackReason,
   type Frame,
+  type FrameScore,
   type FrameStack,
   type Homography,
   type Quad,
@@ -140,6 +141,11 @@ export interface CollectorOptions {
   /** Called after each step that changed something. */
   readonly onState?: (state: CollectorState) => void;
   readonly onProblem?: (problem: CaptureProblem) => void;
+  /**
+   * Whether a frame with this score can be a picture at all. One that cannot,
+   * such as a black one, is dropped as if it had never come.
+   */
+  readonly isPlausible?: (score: FrameScore) => boolean;
 }
 
 /** Collects frames of one page and turns them into one picture. For the next page, make a new one. */
@@ -224,6 +230,7 @@ export const createCollector = ({
   settings: overrides,
   onState,
   onProblem,
+  isPlausible = () => true,
 }: CollectorOptions): Collector => {
   const settings = { ...DEFAULT_CAPTURE_SETTINGS, ...overrides };
   const isStacking = settings.strategy === 'stacked';
@@ -511,6 +518,11 @@ export const createCollector = ({
     );
     if (isOver()) {
       frame.close();
+      return;
+    }
+    if (score && !isPlausible(score)) {
+      frame.close();
+      report('score', `impossible picture: ${JSON.stringify(score)}`);
       return;
     }
     if (score?.noise !== undefined) {

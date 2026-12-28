@@ -30,6 +30,8 @@ export interface VideoSourceOptions {
   readonly currentRun: () => AbortSignal | undefined;
   /** Makes frames upright. */
   readonly turns: TurnFinder;
+  /** The browser announced a picture and then had none, now for so many milliseconds. */
+  readonly onMissing?: (milliseconds: number) => void;
 }
 
 /** The size of what a video element shows, or `undefined` before the first picture. */
@@ -61,25 +63,64 @@ export const createVideoSource = ({
   environment,
   currentRun,
   turns,
+  onMissing,
 }: VideoSourceOptions): PictureSource => {
   const currentSize = (): Size | undefined =>
     currentRun() ? videoSize(video) : undefined;
   let isWatched = false;
 
+  let missingSince: number | undefined;
+  /** The latest picture: its time as told, as handed out, and when that was. */
+  let latest: Readonly<Record<'told' | 'time' | 'at', number>> | undefined;
+
+  /**
+   * The time of a picture in milliseconds. It never goes back: a camera that
+   * was opened again, by us or by the browser, counts from 0 once more, and
+   * whoever waits for a time to pass would wait for ever.
+   */
+  const timeOf = (mediaTime: number): number => {
+    const told = mediaTime * 1000;
+    const at = performance.now();
+    const time = !latest
+      ? told
+      : latest.time +
+        (told < latest.told ? at - latest.at : told - latest.told);
+    latest = { told, time, at };
+    return time;
+  };
+
   /** The current picture, upright. */
   const takeFrame = (timestamp: number): Frame | undefined => {
-    const videoFrame = environment.createVideoFrame(video);
-    const turn = turns.find(video, videoFrame);
-    if (turn !== undefined) {
-      return createFrame(
-        { type: 'video-frame', videoFrame, ...(turn !== 0 && { turn }) },
-        { timestamp },
-      );
+    let videoFrame: VideoFrame | undefined;
+    try {
+      videoFrame = environment.createVideoFrame(video);
+      const turn = turns.find(video, videoFrame);
+      if (turn !== undefined) {
+        return createFrame(
+          { type: 'video-frame', videoFrame, ...(turn !== 0 && { turn }) },
+          { timestamp },
+        );
+      }
+      // Rather slow than lying on its side.
+      videoFrame.close();
+      const bitmap = environment.drawPicture(video);
+      return bitmap && createFrame({ type: 'bitmap', bitmap }, { timestamp });
+    } catch {
+      // Safari has no picture for a moment, for example when another app took the camera.
+      videoFrame?.close();
+      return undefined;
     }
-    // Rather slow than lying on its side.
-    videoFrame.close();
-    const bitmap = environment.drawPicture(video);
-    return bitmap && createFrame({ type: 'bitmap', bitmap }, { timestamp });
+  };
+
+  const nextFrame = (mediaTime: number): Frame | undefined => {
+    const frame = takeFrame(timeOf(mediaTime));
+    if (frame) {
+      missingSince = undefined;
+    } else {
+      missingSince ??= performance.now();
+      onMissing?.(performance.now() - missingSince);
+    }
+    return frame;
   };
 
   const watch = ({ onFrame, isReady = () => true }: WatchOptions) => {
@@ -94,7 +135,7 @@ export const createVideoSource = ({
         // First, so that an exception below cannot end the live picture.
         next();
         if (currentSize() && isReady()) {
-          const frame = takeFrame(mediaTime * 1000);
+          const frame = nextFrame(mediaTime);
           if (frame) {
             onFrame(frame);
           }
