@@ -7,10 +7,10 @@ export const EXPOSURE_NAMES: Readonly<Record<ExposureChoice, string>> = {
   '5': '5 ms',
 };
 
-const DEFAULT_CHOICE: ExposureChoice = '10';
+const DEFAULT_CHOICE: ExposureChoice = 'off';
 
 export const toExposureChoice = (value: string | null): ExposureChoice =>
-  value === 'off' || value === '5' ? value : DEFAULT_CHOICE;
+  value === '10' || value === '5' ? value : DEFAULT_CHOICE;
 
 /** For the scanner's `camera` options. */
 export const exposureOptions = (

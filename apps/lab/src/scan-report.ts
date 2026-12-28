@@ -68,6 +68,17 @@ export const describeExposure = ({
     ? 'automatic, unknown'
     : `${exposureTime.toFixed(1)} ms at ISO ${Math.round(iso)}`;
 
+/** A page brighter than this loses thin and light print. Automatic mode stays below. */
+const TOO_BRIGHT = 0.85;
+
+/** Time, ISO and brightness of a picture in one line. */
+export const describeLight = (light: Diagnostic<'capture'>['light']): string =>
+  [
+    describeExposure(light),
+    `brightness ${light.brightness?.toFixed(2) ?? 'not measured'}`,
+    ...((light.brightness ?? 0) > TOO_BRIGHT ? ['too bright'] : []),
+  ].join(', ');
+
 /** Changes that are listed. More would be a sign of pumping, which their number shows. */
 const MAX_CHANGES = 40;
 
@@ -136,6 +147,16 @@ export const formatScanReport = ({
             ),
             pageFound: `${detections.filter(({ found }) => found).length} of ${detections.length}`,
           }),
+        ]
+      : []),
+    ...(all('capture').length > 0
+      ? [
+          entry(
+            'Light of the pages',
+            all('capture').map(
+              ({ light }, i) => `Capture ${i + 1}: ${describeLight(light)}`,
+            ),
+          ),
         ]
       : []),
     ...all('capture').map(

@@ -1,4 +1,4 @@
-import { formatScanReport } from './scan-report';
+import { describeLight, formatScanReport } from './scan-report';
 
 describe('formatScanReport', () => {
   it('works before anything happened', () => {
@@ -97,6 +97,9 @@ describe('formatScanReport', () => {
     expect(text).toContain('stillToPictureTaken: 1192 ms');
     expect(text).toContain('exposureLimit: 10 ms');
     expect(text).toContain('exposure: 10.0 ms at ISO 912');
+    expect(text).toContain(
+      '- Capture 1: 10.0 ms at ISO 912, brightness 0.31\n',
+    );
     expect(text).toContain('pictureFollowsExposure: yes');
     expect(text).toContain(
       '20.0 ms at ISO 1500, because the light was 33 % of the wanted light',
@@ -111,4 +114,18 @@ describe('formatScanReport', () => {
     expect(text).toContain('- align: too dark');
     expect(text).toContain('- Camera: camera-ended');
   });
+});
+
+it('says which page is too bright', () => {
+  expect(
+    describeLight({
+      brightness: 0.86,
+      exposureMode: 'manual',
+      exposureTime: 30,
+      iso: 1450,
+    }),
+  ).toBe('30.0 ms at ISO 1450, brightness 0.86, too bright');
+  expect(describeLight({ brightness: 0.85, exposureMode: 'automatic' })).toBe(
+    'automatic, unknown, brightness 0.85',
+  );
 });
