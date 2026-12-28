@@ -23,6 +23,34 @@
         position: fixed;
         inset: 0;
       }
+      #switch {
+        display: none;
+        grid-template-columns: auto 1fr;
+        align-items: center;
+        gap: 0.25rem 0.75rem;
+        box-sizing: border-box;
+        padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
+      }
+      .has-switch {
+        display: flex;
+        flex-direction: column;
+        min-height: 100dvh;
+      }
+      .has-switch #switch {
+        display: grid;
+      }
+      .has-switch stillscan-scanner {
+        position: relative;
+        flex: 1;
+      }
+      select {
+        min-height: 2.75rem;
+        padding: 0 0.5rem;
+        font: inherit;
+      }
+      #model-note {
+        grid-column: 1 / -1;
+      }
       [hidden] {
         display: none !important;
       }
@@ -120,6 +148,14 @@
     </style>
   </head>
   <body>
+    <div id="switch">
+      <label for="model">Finds the page</label>
+      <select id="model">
+        <option value="docaligner">DocAligner (default)</option>
+        <option value="own">Our own model</option>
+      </select>
+      <p id="model-note" role="status"></p>
+    </div>
     <stillscan-scanner></stillscan-scanner>
     <main hidden>
       <h1 id="title" tabindex="-1"></h1>

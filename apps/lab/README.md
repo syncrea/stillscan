@@ -61,6 +61,21 @@ app would:
 - `/scan.html` is a bare page that shows every hint, code and timing while it
   scans, and lets you choose the resolution.
 
+## Choosing the model
+
+Both pages have a switch between DocAligner, the default, and our own model from
+`training/`. On `/scanner.html` it is above the scanner before the camera starts,
+and above the results. Changing it reloads the page, so download pages you want
+to keep first. The choice stays in the address (`?model=own`), and every saved
+report names the model.
+
+The file of our own model is not in the repository. Copy
+`training/runs/pilot/full/page-detector-256-fp16.onnx` (made by the full training
+run, see `training/README.md`) to `apps/lab/models/page-detector-256-fp16.onnx`.
+Without it the page says so and uses DocAligner. A running server finds the file
+without a restart. It is downloaded on every visit, while DocAligner comes from
+the browser's cache, so do not compare their loading times.
+
 ## Choosing the resolution
 
 "Resolution to ask for" changes what the next run requests:

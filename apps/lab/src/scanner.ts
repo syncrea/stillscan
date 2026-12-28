@@ -8,6 +8,7 @@ import {
 import { docaligner } from '@syncrea/stillscan-model-docaligner';
 import '@syncrea/stillscan-ui';
 import type { ScannedPage } from '@syncrea/stillscan-ui';
+import { MODEL_NAMES, ownModel, setUpModelChoice } from './model-choice';
 import {
   copyText,
   describeDevice,
@@ -31,6 +32,11 @@ const list = element('pages');
 const saved = element('saved');
 const output = element<HTMLTextAreaElement>('output');
 
+const choice = await setUpModelChoice(
+  element<HTMLSelectElement>('model'),
+  element('model-note'),
+);
+
 type Detection = Extract<ScannerDiagnostic, { readonly type: 'detection' }>;
 
 /** Apart, because there are thousands and only the latest matter. */
@@ -38,6 +44,7 @@ let detections: readonly Detection[] = [];
 let others: readonly ScannerDiagnostic[] = [];
 let log: Omit<ScanLog, 'diagnostics'> = {
   device: describeDevice(),
+  model: MODEL_NAMES[choice],
   requested: '4x3',
   errors: [],
 };
@@ -62,9 +69,10 @@ const addError = (text: string): void => {
 const save = async (): Promise<void> => {
   output.value = reportText();
   saved.textContent = 'Saving ...';
-  const { granted, requested } = log;
+  const { granted, requested, model } = log;
   saved.textContent = await sendReport({
     page: 'scanner',
+    model,
     resolution: requested,
     granted: granted && `${granted.width}x${granted.height}`,
     text: output.value,
@@ -76,7 +84,7 @@ const save = async (): Promise<void> => {
 // --- what happens while scanning ---------------------------------------------
 
 const scanner = createScanner({
-  model: docaligner(),
+  model: choice === 'own' ? ownModel() : docaligner(),
   onDiagnostic: (diagnostic) => {
     if (diagnostic.type === 'detection') {
       detections = [...detections, diagnostic].slice(-MAX_DETECTIONS);
@@ -114,6 +122,17 @@ const follow = ({ status, camera, outline, pages }: ScannerSnapshot): void => {
   }
 };
 scanner.subscribe(follow);
+
+/** The switch covers nothing while people scan, and cannot throw their pages away. */
+const showSwitch = (): void => {
+  const { status, pages } = scanner.snapshot;
+  document.body.classList.toggle(
+    'has-switch',
+    !main.hidden || (status === 'idle' && pages.length === 0),
+  );
+};
+scanner.subscribe(showSwitch);
+showSwitch();
 
 // --- what is left afterwards -------------------------------------------------
 
@@ -172,6 +191,7 @@ const leaveScanner = (text: string): void => {
   output.value = reportText();
   view.hidden = true;
   main.hidden = false;
+  showSwitch();
   scrollTo(0, 0);
   title.focus();
 };
@@ -217,6 +237,7 @@ element('again').addEventListener('click', () => {
   forgetPages();
   main.hidden = true;
   view.hidden = false;
+  showSwitch();
   void view.start();
 });
 element('save').addEventListener('click', () => void save());

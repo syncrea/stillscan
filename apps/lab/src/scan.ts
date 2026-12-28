@@ -10,6 +10,7 @@ import {
   type Size,
 } from '@syncrea/stillscan';
 import { docaligner } from '@syncrea/stillscan-model-docaligner';
+import { MODEL_NAMES, ownModel, setUpModelChoice } from './model-choice';
 import {
   copyText,
   describeDevice,
@@ -52,7 +53,17 @@ let scanner: Scanner | undefined;
 let resolution: Resolution = '4x3';
 let isAuto = true;
 let shownPageId: string | undefined;
-let log: ScanLog = { device: describeDevice(), diagnostics: [], errors: [] };
+
+const choice = await setUpModelChoice(
+  element<HTMLSelectElement>('model'),
+  element('model-note'),
+);
+let log: ScanLog = {
+  device: describeDevice(),
+  model: MODEL_NAMES[choice],
+  diagnostics: [],
+  errors: [],
+};
 
 const showReport = (): void => {
   output.value = formatScanReport({ ...log, heapMegabytes: heapMegabytes() });
@@ -103,6 +114,7 @@ const save = async (): Promise<void> => {
   const granted = log.granted && `${log.granted.width}x${log.granted.height}`;
   saved.textContent = await sendReport({
     page: 'scan',
+    model: log.model,
     resolution,
     granted,
     text: output.value,
@@ -246,10 +258,10 @@ const makeScanner = (): Scanner => {
   shownPageId = undefined;
   shownFailure = undefined;
   shownSize = undefined;
-  const { device, errors } = log;
-  log = { device, errors, diagnostics: [], requested: resolution };
+  const { device, model, errors } = log;
+  log = { device, model, errors, diagnostics: [], requested: resolution };
   const made = createScanner({
-    model: docaligner(),
+    model: choice === 'own' ? ownModel() : docaligner(),
     camera: { idealSize: IDEAL_SIZES[resolution] },
     isAutoCaptureEnabled: isAuto,
     onDiagnostic: addDiagnostic,

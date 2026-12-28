@@ -9,6 +9,8 @@ import { RESOLUTION_NAMES, type Resolution } from './resolution';
 /** Everything that is known about a run of the scan page. */
 export interface ScanLog {
   readonly device: unknown;
+  /** Name of the model that looks for pages. */
+  readonly model?: string;
   readonly requested?: Resolution;
   readonly granted?: Size;
   /** Milliseconds from the tap on Start to the running picture. */
@@ -55,6 +57,7 @@ export const describeDownload = ({
 /** The numbers of a run as text. */
 export const formatScanReport = ({
   device,
+  model,
   requested,
   granted,
   firstPicture,
@@ -83,6 +86,7 @@ export const formatScanReport = ({
   });
   const entries: readonly ReportEntry[] = [
     entry('Scan', {
+      ...(model && { model }),
       requested: requested ? RESOLUTION_NAMES[requested] : 'nothing yet',
       granted: granted ? `${granted.width} x ${granted.height}` : 'nothing',
       firstPictureAfter: milliseconds(firstPicture),
