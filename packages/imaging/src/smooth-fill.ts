@@ -99,15 +99,19 @@ export const blur = (
   ): Float32Array => {
     const result = new Float32Array(source.length);
     for (let line = 0; line < lines; line++) {
-      const at = (i: number): number =>
-        source[line * lineStep + Math.min(Math.max(i, 0), length - 1) * step];
+      const start = line * lineStep;
+      const last = length - 1;
       let sum = 0;
       for (let k = -radius; k <= radius; k++) {
-        sum += at(k);
+        sum += source[start + Math.min(Math.max(k, 0), last) * step];
       }
       for (let i = 0; i < length; i++) {
-        result[line * lineStep + i * step] = sum / (2 * radius + 1);
-        sum += at(i + radius + 1) - at(i - radius);
+        result[start + i * step] = sum / (2 * radius + 1);
+        const next = i + radius + 1;
+        const previous = i - radius;
+        sum +=
+          source[start + (next > last ? last : next) * step] -
+          source[start + (previous < 0 ? 0 : previous) * step];
       }
     }
     return result;
