@@ -1,0 +1,124 @@
+/**
+ * Where a problem starts and where it ends. The gap between the two keeps a
+ * value near the limit from switching back and forth. If `enter` is the lower
+ * number, small values are the problem; otherwise large ones are.
+ */
+export interface Threshold {
+  readonly enter: number;
+  readonly leave: number;
+}
+
+/** When a page counts as gone. Times in milliseconds. */
+export interface PresenceSettings {
+  /** Detections in a row that have to miss the page, so that one failure never counts. */
+  readonly minMisses: number;
+  /** The page is lost after this long without a sighting: `no-page`, and steadiness starts over. */
+  readonly lostAfter: number;
+  /** The page has left after this long: the next one may be captured automatically. */
+  readonly leftAfter: number;
+}
+
+/** When which hint shows. Times in milliseconds. */
+export interface HintSettings {
+  /** `too-dark`: mean brightness of the page, 0 to 1, sRGB-encoded. */
+  readonly brightness: Threshold;
+  /** `too-far`: the page's share of the picture's area. */
+  readonly pageArea: Threshold;
+  /** `too-tilted`: angle between the camera's axis and straight above, in degrees. */
+  readonly tilt: Threshold;
+  /** `page-cut-off`: distance of the closest corner to the picture's edge, as a share of the short side. */
+  readonly edgeDistance: Threshold;
+  /** Another hint has to be true for this long before it shows. */
+  readonly settleTime: number;
+  /** A hint stays at least this long. */
+  readonly minDuration: number;
+}
+
+/** When a capture starts by itself. Times in milliseconds. */
+export interface AutoCaptureSettings {
+  /** How far a corner may move within `steadyTime`, as a share of the page's size (the square root of its area). */
+  readonly tolerance: number;
+  /** How long the page has to be steady. */
+  readonly steadyTime: number;
+  /** Detections the steady time has to contain, so that a slow phone does not decide on two. */
+  readonly minDetections: number;
+  /** After a longer pause between two detections, steadiness starts over: nobody saw what happened in between. */
+  readonly maxGap: number;
+  /** From this `signatureDistance` on, two pictures show different pages. */
+  readonly signatureChange: number;
+  /** Without signatures: from this corner movement on, a captured page counts as changed. A share of the page's size. */
+  readonly cornerChange: number;
+}
+
+export interface SessionSettings {
+  readonly presence: PresenceSettings;
+  readonly hints: HintSettings;
+  readonly autoCapture: AutoCaptureSettings;
+}
+
+/** Changes to the defaults, per group. */
+export interface SessionSettingsOverrides {
+  readonly presence?: Partial<PresenceSettings>;
+  readonly hints?: Partial<HintSettings>;
+  readonly autoCapture?: Partial<AutoCaptureSettings>;
+}
+
+/**
+ * The defaults. They come from geometry, from the detection rate of the
+ * measured phone (about 6 per second) and from simulated pictures. None of
+ * them has been tried with people yet.
+ */
+export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
+  presence: {
+    minMisses: 2,
+    // Two to three detections on the measured phone.
+    lostAfter: 400,
+    // Longer than a detector's lapse, shorter than changing a page by hand.
+    leftAfter: 1000,
+  },
+  hints: {
+    // The simulator's page reaches 0.88 in good light, 0.30 with a tenth and
+    // 0.20 with a twentieth of it. Here noise starts to eat thin strokes.
+    brightness: { enter: 0.25, leave: 0.3 },
+    // In an upright 4K picture an A4 page at 0.2 has about 130 dpi, the least
+    // for small print. A page lying sideways cannot fill more than 0.4, so a
+    // higher limit would nag about it.
+    pageArea: { enter: 0.2, leave: 0.23 },
+    // Up to here an unknown lens distorts the proportions less than the 4 %
+    // within which they snap to A4 or Letter. The far edge also loses focus.
+    tilt: { enter: 30, leave: 25 },
+    // About one cell of a corner heatmap with 128 cells per side: closer than
+    // that, a corner cannot be told from one outside the picture.
+    edgeDistance: { enter: 0.01, leave: 0.02 },
+    // Two detections have to agree.
+    settleTime: 300,
+    // Enough to read two or three words.
+    minDuration: 800,
+  },
+  autoCapture: {
+    // 7 mm on A4. With the simulator's normal tremor (0.1 degrees) and corners
+    // 0.4 % off, a capture always came at the first chance, with twice the
+    // tremor nearly always, with five times as much almost never.
+    tolerance: 0.03,
+    // Five detections on the measured phone. Shorter fires while the phone still passes by,
+    // longer tires the arm.
+    steadyTime: 800,
+    minDetections: 3,
+    maxGap: 1000,
+    // Simulated pictures of the same page reach 0.26, see `PageSignature`.
+    signatureChange: 0.3,
+    // 5 cm on A4: more than a hand drifts, less than moving to the next page.
+    cornerChange: 0.2,
+  },
+};
+
+/** The defaults with an app's changes. */
+export const createSessionSettings = ({
+  presence,
+  hints,
+  autoCapture,
+}: SessionSettingsOverrides = {}): SessionSettings => ({
+  presence: { ...DEFAULT_SESSION_SETTINGS.presence, ...presence },
+  hints: { ...DEFAULT_SESSION_SETTINGS.hints, ...hints },
+  autoCapture: { ...DEFAULT_SESSION_SETTINGS.autoCapture, ...autoCapture },
+});
