@@ -138,3 +138,24 @@ Two surprises:
 - **The clocks of page and workers were 74 s apart** in the second visit, most likely because the phone had slept in between. In dim light the capture would have ended without its longer hold. The page now tells each worker its time.
 
 **ISO and exposure time cannot be used.** The browser reported ISO 100 and 8.3 ms for every capture. Nothing is decided by them.
+
+## Third visit: the fast capture, 2026-12-28
+
+The same phone at 3072 x 4080, eight automatic captures in two visits, the second one in dimmer light.
+
+| What                             | Result                                     |
+| -------------------------------- | ------------------------------------------ |
+| Model ready                      | 0.8 s, 6 MB over the network               |
+| First outline after the start    | 0.5 and 0.7 s                              |
+| Page lies still to picture taken | 0.4 to 1.1 s, median 0.6 s                 |
+| Shutter to picture taken         | 7 to 33 ms                                 |
+| Shutter to page ready            | 1.0 to 1.8 s, median 1.4 s                 |
+| Of that, the look of the page    | 0.6 to 1.2 s                               |
+| Brightness of a frame, `copyTo`  | 29 ms, against 308 ms through a canvas     |
+| Small picture for the detection  | 39 ms from the planes, 272 ms by canvas    |
+| Noise of one frame               | 0.0025 to 0.0049, also in the dimmer light |
+| Exposure time                    | 1.5 ms, and 33 ms in the dimmer light      |
+
+- All eight used a single frame. **Merging noisy frames has never run on a phone.**
+- In dimmer light this phone exposes longer instead of getting noisier. The risk there is motion blur, which merging does not remove; choosing the sharpest frame helps.
+- The exposure time is read when the camera starts and does not change during a visit, and ISO is always 100.
