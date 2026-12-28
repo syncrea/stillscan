@@ -2,7 +2,10 @@ import {
   createFrame,
   frameArea,
   type CaptureResult,
-  type CaptureStrategy,
+  succeed,
+  type CaptureOrigin,
+  type CaptureSettings,
+  type StageContext,
   type Frame,
   type Point,
 } from '@stillscan/core';
@@ -12,23 +15,26 @@ import {
 } from '@stillscan/graphics';
 import type { Burst, BurstOptions } from '@stillscan/testing';
 import { createAlignStage } from './align';
-import { captureBurst } from './capture';
+import { breathe } from './breathe';
+import { createCollector } from './collector';
 import { cropFrame, quadInArea } from './crop';
 import { notAborted, pixelsOf } from './frames.testing';
-import { createFuseStage } from './fuse';
+
 import { measureQuality, type Quality } from './quality.testing';
 import { createDetailBurst } from './scene.testing';
 import { createScoreStage } from './score';
+import { createFuseStage } from './stack';
 
 /*
- * The evidence for stacking: single, sharpest and stacked frames of simulated
- * bursts against the clean page, printed as a table.
+ * The evidence for stacking: the sharpest frame and the stack against the
+ * clean page, on simulated frames, printed as a table.
  *
  * Runs in Chromium only, because rendering the bursts takes most of the time
  * and the merge itself is tested in both browsers.
  */
 
-const FRAMES = 10;
+/** Frames that come in, a third of a second to half a second of the camera's. */
+const FRAMES = 12;
 const SIZE = { width: 720, height: 960 };
 
 interface Scene {
@@ -64,7 +70,7 @@ const SCENES: readonly Scene[] = [
   { name: 'dim light', options: DIM },
   { name: 'dim light, strong tremor', options: { ...DIM, tremor: 0.3 } },
   {
-    name: 'finger in 3 of 10 frames',
+    name: 'finger in the first 3 frames',
     options: {},
     spoil: (frame, i) => {
       if (i < 3) {
@@ -84,10 +90,13 @@ const SCENES: readonly Scene[] = [
 ];
 
 interface Outcome {
-  readonly single: Quality;
   readonly sharpest: Quality;
-  readonly returned: Quality;
-  readonly origin: CaptureResult['origin'];
+  /** With the default noise target. */
+  readonly reached: Quality;
+  readonly reachedOrigin: CaptureOrigin;
+  /** With all frames. */
+  readonly full: Quality;
+  readonly fullOrigin: CaptureOrigin;
 }
 
 let graphics: GraphicsProvider;
@@ -123,32 +132,57 @@ const runScene = async ({
     spoil?.(frame, i);
     return frame;
   });
-  const { quad } = still.truth[0];
-  if (!quad) {
-    throw new Error('no page');
-  }
+  const quads = rendered.map((_, i) => burstAt(i, false).truth[i].quad);
   const capture = async (
-    strategy: CaptureStrategy,
-    count = FRAMES,
+    settings: Partial<CaptureSettings>,
   ): Promise<CaptureResult> => {
-    const result = await captureBurst(
-      {
-        // The capture takes frames over, so it gets new ones around the same pixels.
-        frames: rendered
-          .slice(0, count)
-          .map((frame) =>
-            createFrame(frame.content, { timestamp: frame.timestamp }),
-          ),
-        quad,
-        settings: { strategy },
-        stages: {
-          score: createScoreStage(),
-          align: createAlignStage(),
-          fuse: createFuseStage(graphics),
+    let isDone = false;
+    let pending = 0;
+    // Counts what is going on, to hand over a frame only when the last one is through.
+    const watched =
+      <TInput, TOutput>(
+        run: (input: TInput, context: StageContext) => TOutput,
+      ) =>
+      async (
+        input: TInput,
+        context: StageContext,
+      ): Promise<Awaited<TOutput>> => {
+        pending++;
+        try {
+          return await run(input, context);
+        } finally {
+          pending--;
+        }
+      };
+    const collector = createCollector({
+      settings,
+      stages: {
+        score: watched(createScoreStage()),
+        align: watched(createAlignStage()),
+        fuse: async (input, context) => {
+          const opened = await watched(createFuseStage(graphics))(
+            input,
+            context,
+          );
+          return opened.success
+            ? succeed({ ...opened.value, add: watched(opened.value.add) })
+            : opened;
         },
       },
-      notAborted(),
-    );
+      onState: ({ progress }) => {
+        isDone = progress === 1;
+      },
+    });
+    for (let i = 0; i < FRAMES && !isDone; i++) {
+      // The collector takes frames over, so it gets a new one around the same pixels.
+      const { content, timestamp } = rendered[i];
+      collector.offer(createFrame(content, { timestamp }), quads[i]);
+      for (let quiet = 0; quiet < 6; quiet++) {
+        await breathe();
+        quiet = pending > 0 ? -1 : quiet;
+      }
+    }
+    const result = await collector.finish(notAborted(), 0);
     if (!result.success) {
       throw new Error(result.error.code);
     }
@@ -160,24 +194,30 @@ const runScene = async ({
     );
     const truth = burstAt(index, true);
     const area = frameArea(frame);
+    const { quad } = truth.truth[index];
+    if (!quad) {
+      throw new Error('no page');
+    }
     return measureQuality(
       frame,
       await cropFrame(truth.frame(index), area),
-      quadInArea(truth.truth[index].quad ?? quad, area),
+      quadInArea(quad, area),
     );
   };
-  const stacked = await capture('stacked');
+  const reached = await capture({});
+  const full = await capture({ noiseTarget: 0 });
   return {
-    single: await judge(await capture('sharpest', 1)),
-    sharpest: await judge(await capture('sharpest')),
-    returned: await judge(stacked),
-    origin: stacked.origin,
+    sharpest: await judge(await capture({ strategy: 'sharpest' })),
+    reached: await judge(reached),
+    reachedOrigin: reached.origin,
+    full: await judge(full),
+    fullOrigin: full.origin,
   };
 };
 
-const describeOrigin = (origin: CaptureResult['origin']): string =>
+const describeOrigin = (origin: CaptureOrigin): string =>
   origin.strategy === 'stacked'
-    ? `stack of ${origin.frameCount}`
+    ? `${origin.frameCount}, ${origin.stopReason}`
     : `sharpest (${origin.reason})`;
 
 const cells = ({ noise, sharpness, error }: Quality): string =>
@@ -200,14 +240,17 @@ describe.runIf(isChromium)('quality of a capture', { timeout: 300_000 }, () => {
     for (const scene of SCENES) {
       outcomes.set(scene.name, await runScene(scene));
     }
-    const title = 'noise sharp  error';
     console.log(
       [
-        `${''.padEnd(28)}| ${'first frame'.padEnd(19)} | ${'sharpest'.padEnd(19)} | ${'capture'.padEnd(19)} |`,
-        `${'percent of the clean page'.padEnd(28)}|  ${title} |  ${title} |  ${title} |`,
+        `Percent of the clean page: noise, sharpness, error | frames`,
         ...SCENES.map(({ name }) => {
-          const { single, sharpest, returned, origin } = outcomeOf(name);
-          return `${name.padEnd(28)}| ${cells(single)} | ${cells(sharpest)} | ${cells(returned)} | ${describeOrigin(origin)}`;
+          const outcome = outcomeOf(name);
+          return [
+            name.padEnd(28),
+            `sharpest ${cells(outcome.sharpest)}`,
+            `target ${cells(outcome.reached)} (${describeOrigin(outcome.reachedOrigin)})`,
+            `all ${cells(outcome.full)} (${describeOrigin(outcome.fullOrigin)})`,
+          ].join(' | ');
         }),
       ].join('\n'),
     );
@@ -219,24 +262,35 @@ describe.runIf(isChromium)('quality of a capture', { timeout: 300_000 }, () => {
       'good light',
       'dim light',
       'dim light, strong tremor',
-      'finger in 3 of 10 frames',
+      'finger in the first 3 frames',
     ].forEach((name) => {
-      const { sharpest, returned, origin } = outcomeOf(name);
-      expect(origin.strategy).toBe('stacked');
-      expect(returned.noise).toBeLessThan(sharpest.noise * 0.6);
-      expect(returned.error).toBeLessThan(sharpest.error);
+      const { sharpest, reached, reachedOrigin } = outcomeOf(name);
+      expect(reachedOrigin.strategy).toBe('stacked');
+      expect(reached.noise).toBeLessThan(sharpest.noise * 0.6);
+      expect(reached.error).toBeLessThan(sharpest.error);
     });
   });
 
+  it('stops early in good light and goes on in dim light', () => {
+    const good = outcomeOf('good light').reachedOrigin;
+    const dim = outcomeOf('dim light').reachedOrigin;
+    expect(good).toMatchObject({ stopReason: 'target-reached' });
+    expect(good.frameCount).toBeLessThan(6);
+    expect(dim).toMatchObject({ stopReason: 'time-up' });
+    expect(dim.frameCount).toBeGreaterThan(8);
+  });
+
   it('never loses much sharpness against the sharpest frame', () => {
-    outcomes.forEach(({ sharpest, returned }) =>
-      expect(returned.sharpness).toBeGreaterThan(sharpest.sharpness * 0.8),
+    outcomes.forEach(({ sharpest, reached, full }) =>
+      [reached, full].forEach(({ sharpness }) =>
+        expect(sharpness).toBeGreaterThan(sharpest.sharpness * 0.8),
+      ),
     );
   });
 
   it('is the sharpest frame when no frame is steady', () => {
-    const { sharpest, returned, origin } = outcomeOf('page never at rest');
-    expect(origin.strategy).toBe('sharpest');
-    expect(returned).toEqual(sharpest);
+    const { sharpest, full, fullOrigin } = outcomeOf('page never at rest');
+    expect(fullOrigin.strategy).toBe('sharpest');
+    expect(full).toEqual(sharpest);
   });
 });

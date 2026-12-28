@@ -30,5 +30,5 @@
   "devDependencies": {
     "@stillscan/testing": "workspace:*"
   },
-  "description": "Burst processing: sharpness scoring, alignment and stacking."
+  "description": "Turns frames of a page into one clean picture: sharpness scoring, alignment and a running stack."
 }

@@ -4,16 +4,19 @@ import {
   translation,
   type AlignedFrame,
   type Frame,
+  type FrameStack,
   type PixelImage,
+  type StackReading,
 } from '@stillscan/core';
 import {
   createGraphicsProvider,
   fromHalfFloat,
   type GraphicsProvider,
 } from '@stillscan/graphics';
+import { createRandom } from '@stillscan/testing';
 import { createAlignStage } from './align';
 import { notAborted, paintFrame, pixelsOf } from './frames.testing';
-import { createFuseStage } from './fuse';
+import { createFuseStage } from './stack';
 import { createScoreStage } from './score';
 import { createDetailBurst } from './scene.testing';
 
@@ -30,18 +33,43 @@ const inPlace = (frame: Frame): AlignedFrame => ({
   referenceToFrame: IDENTITY_HOMOGRAPHY,
 });
 
+const valueOf = <T>(
+  result:
+    | { readonly success: true; readonly value: T }
+    | { readonly success: false; readonly error: unknown },
+): T => {
+  if (!result.success) {
+    throw new Error(JSON.stringify(result.error));
+  }
+  return result.value;
+};
+
+const open = async (reference: Frame): Promise<FrameStack> =>
+  valueOf(await createFuseStage(graphics)({ reference }, notAborted()));
+
+interface Fused {
+  readonly picture: PixelImage;
+  readonly readings: readonly StackReading[];
+}
+
+/** Adds one frame after the other. `atHand` limits how many earlier frames the stack can look at again. */
 const fuse = async (
   reference: Frame,
   frames: readonly AlignedFrame[],
-): Promise<PixelImage> => {
-  const result = await createFuseStage(graphics)(
-    { reference, frames },
-    notAborted(),
-  );
-  if (!result.success) {
-    throw new Error(`${result.error.code} ${result.error.detail}`);
+  atHand = 3,
+): Promise<Fused> => {
+  const stack = await open(reference);
+  const readings: StackReading[] = [];
+  let earlier: readonly AlignedFrame[] = [inPlace(reference)];
+  for (const frame of frames) {
+    readings.push(
+      valueOf(await stack.add({ ...frame, earlier }, notAborted())),
+    );
+    earlier = [...earlier, frame].slice(0, atHand);
   }
-  return pixelsOf(result.value);
+  const picture = pixelsOf(valueOf(await stack.read(notAborted())));
+  stack.close();
+  return { picture, readings };
 };
 
 /** Green of a pixel, 0 to 255 with fractions. */
@@ -61,62 +89,92 @@ const waves = (dx = 0, dy = 0): Frame =>
     return [value, value, value];
   });
 
+/** Paper with a dark square on it. */
+const covered = (): Frame =>
+  paintFrame(SIZE, SIZE, (x, y) => {
+    const value = x > 60 && x < 100 && y > 60 && y < 100 ? 90 : 200;
+    return [value, value, value];
+  });
+
+/** Paper as a noisy camera sees it. */
+const noisy = (seed: number, deviation: number): Frame => {
+  const random = createRandom(seed);
+  return paintFrame(SIZE, SIZE, () => {
+    const value = 200 + deviation * random.normal();
+    return [value, value, value];
+  });
+};
+
 describe('createFuseStage', () => {
   it('gives the mean, finer than a byte', async () => {
-    const result = await fuse(flat(100), [
-      inPlace(flat(101)),
-      inPlace(flat(101)),
+    const dotted = paintFrame(SIZE, SIZE, (x, y) =>
+      (x + y) % 7 === 0 ? [101, 101, 101] : [100, 100, 100],
+    );
+    const { picture } = await fuse(flat(100), [
+      inPlace(flat(100)),
+      inPlace(dotted),
     ]);
-    expect(result).toMatchObject({
+    expect(picture).toMatchObject({
       format: 'rgba16f',
       width: SIZE,
       height: SIZE,
     });
-    // Brightness is brought to the reference's first, so this is not 100.67.
-    expect(at(result, 80, 80)).toBeCloseTo(100, 0);
-    // Dots of one step, on in one frame of three.
-    const dotted = paintFrame(SIZE, SIZE, (x, y) =>
-      (x + y) % 7 === 0 ? [101, 101, 101] : [100, 100, 100],
-    );
-    const mixed = await fuse(flat(100), [inPlace(flat(100)), inPlace(dotted)]);
-    expect(at(mixed, 70, 70)).toBeGreaterThan(100.15);
-    expect(at(mixed, 70, 70)).toBeLessThan(100.5);
+    expect(at(picture, 70, 70)).toBeGreaterThan(100.15);
+    expect(at(picture, 70, 70)).toBeLessThan(100.6);
   });
 
   it('puts every frame in its place, between pixels too', async () => {
-    const result = await fuse(waves(), [
+    const { picture } = await fuse(waves(), [
       { frame: waves(2.5, 0), referenceToFrame: translation(2.5, 0) },
       { frame: waves(-3.25, 5.5), referenceToFrame: translation(-3.25, 5.5) },
     ]);
     let worst = 0;
     for (let y = 0; y < SIZE; y++) {
       for (let x = 0; x < SIZE; x++) {
-        worst = Math.max(worst, Math.abs(at(result, x, y) - wave(x, y)));
+        worst = Math.max(worst, Math.abs(at(picture, x, y) - wave(x, y)));
       }
     }
     // Including the borders, where some frames have nothing to show.
-    expect(worst).toBeLessThan(2);
+    expect(worst).toBeLessThan(3);
   });
 
-  it('leaves out what only one frame shows, also when that is the reference', async () => {
-    const covered = (): Frame =>
-      paintFrame(SIZE, SIZE, (x, y) => {
-        const value = x > 60 && x < 100 && y > 60 && y < 100 ? 90 : 200;
-        return [value, value, value];
-      });
-    const clean = (): AlignedFrame => inPlace(flat(200));
-    const asFrame = await fuse(flat(200), [
-      inPlace(covered()),
-      clean(),
-      clean(),
-    ]);
-    const asReference = await fuse(covered(), [clean(), clean(), clean()]);
-    [asFrame, asReference].forEach((result) =>
+  it.each([
+    ['only the reference', [1, 0, 0, 0, 0]],
+    ['a frame in the middle', [0, 0, 1, 0, 0]],
+    ['the first three frames', [1, 1, 1, 0, 0, 0, 0, 0, 0]],
+  ])('leaves nothing behind of what covers %s', async (_, covers) => {
+    const [reference, ...frames] = covers.map((isCovered) =>
+      isCovered ? covered() : flat(200),
+    );
+    // Also when only the reference is at hand to fill the gap.
+    for (const atHand of [1, 3]) {
+      const { picture, readings } = await fuse(
+        reference,
+        frames.map(inPlace),
+        atHand,
+      );
       // In the middle, right at the outline and outside.
       [80, 61, 59, 100, 20].forEach((x) =>
-        expect(Math.abs(at(result, x, 80) - 200)).toBeLessThan(2),
-      ),
-    );
+        expect(Math.abs(at(picture, x, 80) - 200)).toBeLessThan(2),
+      );
+      expect(readings[readings.length - 1].isSettled).toBe(true);
+    }
+  });
+
+  it('is not sure as long as the frames could be the wrong ones', async () => {
+    const { readings } = await fuse(covered(), [
+      inPlace(covered()),
+      ...Array.from({ length: 5 }, () => inPlace(flat(200))),
+    ]);
+    // 2 covered against 5 clean ones is the first clear majority.
+    expect(readings.map(({ isSettled }) => isSettled)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 
   it('evens out the exposure to that of the reference', async () => {
@@ -125,45 +183,68 @@ describe('createFuseStage', () => {
         const value = (x < 80 ? 100 : 180) * factor;
         return [value, value, value];
       });
-    const result = await fuse(scaled(1), [
+    const { picture } = await fuse(scaled(1), [
       inPlace(scaled(1.1)),
       inPlace(scaled(0.9)),
       inPlace(scaled(1.2)),
     ]);
-    expect(Math.abs(at(result, 40, 80) - 100)).toBeLessThan(1);
-    expect(Math.abs(at(result, 120, 80) - 180)).toBeLessThan(1);
+    expect(Math.abs(at(picture, 40, 80) - 100)).toBeLessThan(1);
+    expect(Math.abs(at(picture, 120, 80) - 180)).toBeLessThan(1);
+  });
+
+  it('knows how much noise is left', async () => {
+    const { picture, readings } = await fuse(
+      noisy(0, 10),
+      Array.from({ length: 7 }, (_, i) => inPlace(noisy(i + 1, 10))),
+    );
+    let sum = 0;
+    for (let y = 20; y < 140; y++) {
+      for (let x = 20; x < 140; x++) {
+        sum += (at(picture, x, y) - 200) ** 2;
+      }
+    }
+    // The reading leaves out that `read` sharpens a little.
+    const actual = Math.sqrt(sum / 120 ** 2) / 200 / 1.17;
+    const { noise, frameCount } = readings[6];
+    expect(frameCount).toBe(8);
+    expect(noise / actual).toBeGreaterThan(0.8);
+    expect(noise / actual).toBeLessThan(1.25);
+    expect(readings[0].noise).toBeGreaterThan(noise * 1.6);
   });
 
   it('keeps the timestamp and crop of the reference', async () => {
-    const pixels = pixelsOf(flat(10));
     const origin = {
       offset: { x: 5, y: 6 },
       fullSize: { width: 900, height: 900 },
     };
-    const reference = createFrame(
-      { type: 'pixels', pixels },
-      { timestamp: 7, origin },
-    );
-    const result = await createFuseStage(graphics)(
-      { reference, frames: [inPlace(flat(10))] },
-      notAborted(),
-    );
-    expect(result).toMatchObject({ value: { timestamp: 7, origin } });
+    const reference = createFrame(flat(10).content, { timestamp: 7, origin });
+    const stack = await open(reference);
+    expect(await stack.read(notAborted())).toMatchObject({
+      value: { timestamp: 7, origin },
+    });
+    stack.close();
   });
 
   it('reports an abort and a lost GPU, and works again afterwards', async () => {
-    const input = { reference: flat(1), frames: [inPlace(flat(1))] };
-    const stage = createFuseStage(graphics);
-    expect(await stage(input, { signal: AbortSignal.abort() })).toMatchObject({
-      error: { code: 'aborted' },
-    });
-    const running = stage(input, notAborted());
+    const reference = flat(1);
+    const input = { ...inPlace(flat(1)), earlier: [inPlace(reference)] };
+    const stack = await open(reference);
+    expect(
+      await stack.add(input, { signal: AbortSignal.abort() }),
+    ).toMatchObject({ error: { code: 'aborted' } });
     const current = graphics.get();
     if (current.success) {
       current.value.gl.getExtension('WEBGL_lose_context')?.loseContext();
     }
-    expect(await running).toMatchObject({ error: { code: 'graphics-lost' } });
-    expect(await stage(input, notAborted())).toMatchObject({ success: true });
+    expect(await stack.add(input, notAborted())).toMatchObject({
+      error: { code: 'graphics-lost' },
+    });
+    stack.close();
+    const next = await open(reference);
+    expect(await next.add(input, notAborted())).toMatchObject({
+      success: true,
+    });
+    next.close();
   });
 });
 

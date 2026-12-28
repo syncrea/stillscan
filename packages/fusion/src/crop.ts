@@ -14,10 +14,10 @@ import {
 } from '@stillscan/core';
 import { boundsInside } from './sharpness';
 
-/** Room around the page for the hand's movement during the burst, as a share of the page's longer side. */
+/** Room around the page for the hand's movement between frames, as a share of the page's longer side. */
 const MARGIN = 0.05;
 
-/** The part of a picture that a burst keeps: the page and some room around it. */
+/** The part of a picture that is kept: the page and some room around it. */
 export const pageArea = (quad: Quad, size: Size): Rect => {
   const { x, y, width, height } = boundsInside(quad, size);
   const margin = Math.ceil(Math.max(width, height) * MARGIN);

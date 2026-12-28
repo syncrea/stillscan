@@ -66,7 +66,7 @@ export const boundsInside = (quad: Quad, { width, height }: Size): Rect => {
 };
 
 /** Tells for a point whether it lies in a clockwise convex quad. */
-const insideTest = (quad: Quad): ((x: number, y: number) => boolean) => {
+export const insideTest = (quad: Quad): ((x: number, y: number) => boolean) => {
   const points = quadToPoints(quad);
   const edges = points.map((a: Point, i) => {
     const b = points[(i + 1) % 4];
@@ -171,11 +171,11 @@ const transpose = ({ width, height, data }: Luma): Luma => {
 };
 
 /**
- * The quick measure, for ranking frames of one burst while they arrive.
+ * The quick measure, for ranking frames of one page while they arrive.
  *
  * It looks at some rows and some columns at full resolution. Shrinking the
  * picture instead would hide exactly the blur of one or two pixels that tells
- * the frames of a burst apart.
+ * the frames of a hand-held camera apart.
  */
 export const measureSampledSharpness = (
   read: LumaReader,
@@ -214,14 +214,19 @@ export const measureSampledSharpness = (
   ]);
 };
 
-/** Distance between the two places an edge is looked at, in pixels. */
-const LAG = 2;
+/** Pixels the careful measure looks at. More only takes longer. */
+const COMPARED_PIXELS = 1_400_000;
+/** Blocks by which the pattern moves per row. */
+const SHIFT = 2;
+
+/** Distance between the two places an edge is looked at, in pixels. Further apart, small print would no longer look like an edge. */
+const LAG = 1;
 
 /**
  * The careful measure, for comparing a stack with a single frame, where the
  * one has far less noise than the other.
  *
- * It multiplies the step across an edge with the same step two pixels further
+ * It multiplies the step across an edge with the same step one pixel further
  * along that edge. A real edge is there in both places, so the product is
  * positive. Noise has a random sign, so it cancels out.
  */
@@ -242,8 +247,11 @@ export const measureEdgeSharpness = (
   const energies: number[] = [];
   const brightness: number[] = [];
   const reach = BLOCK + LAG;
+  // Every n-th block, shifted from row to row so that no column is left out.
+  const skip = Math.ceil((width * height) / COMPARED_PIXELS);
   for (let top = 0; top + reach < height; top += BLOCK) {
-    for (let left = 0; left + reach < width; left += BLOCK) {
+    const shift = ((top / BLOCK) * SHIFT) % skip;
+    for (let left = shift * BLOCK; left + reach < width; left += skip * BLOCK) {
       const [x, y] = [area.x + left, area.y + top];
       if (
         !isInside(x, y) ||

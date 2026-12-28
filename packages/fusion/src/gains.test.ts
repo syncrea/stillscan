@@ -1,26 +1,30 @@
-import { estimateGains } from './gains';
+import { estimateGain } from './gains';
 
-describe('estimateGains', () => {
-  it('brings frames to the reference, despite one that is partly covered', () => {
-    const spots = 100;
-    const levels = [0.8, 0.88, 0.72, 0.8];
-    const samples = levels.flatMap((level, frame) =>
-      Array.from({ length: spots }, (_, spot) => {
-        const isCovered = frame === 3 && spot < 40;
-        const value = (isCovered ? 0.2 : 1) * level * (0.5 + spot / 200);
-        return [value, value, value, 1];
-      }).flat(),
+const spotsOf = (
+  count: number,
+  valueAt: (spot: number) => number,
+  alpha = 1,
+): readonly number[] =>
+  Array.from({ length: count }, (_, spot) => {
+    const value = valueAt(spot);
+    return [value, value, value, alpha];
+  }).flat();
+
+describe('estimateGain', () => {
+  it('brings a frame to the brightness of the picture, although a finger covers a part', () => {
+    const paper = (spot: number): number => 0.4 + spot / 250;
+    const gain = estimateGain(
+      spotsOf(100, paper),
+      spotsOf(100, (spot) => (spot < 40 ? 0.2 : paper(spot) * 0.9)),
     );
-    const gains = estimateGains(samples, spots);
-    levels.forEach((level, i) =>
-      gains[i].forEach((gain) => expect(gain).toBeCloseTo(0.8 / level, 5)),
-    );
+    gain.forEach((factor) => expect(factor).toBeCloseTo(1 / 0.9, 5));
   });
 
-  it('leaves a frame alone that shows almost nothing of the page', () => {
-    const samples = [1, 0].flatMap((alpha) =>
-      Array.from({ length: 10 }, () => [0.5, 0.5, 0.5, alpha]).flat(),
+  it('leaves a frame alone that shows nothing of the page', () => {
+    const gain = estimateGain(
+      spotsOf(10, () => 0.5),
+      spotsOf(10, () => 0.2, 0),
     );
-    expect(estimateGains(samples, 10)[1]).toEqual([1, 1, 1]);
+    expect(gain).toEqual([1, 1, 1]);
   });
 });

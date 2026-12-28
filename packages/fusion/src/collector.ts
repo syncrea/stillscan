@@ -1,336 +1,643 @@
 import {
   DEFAULT_CAPTURE_SETTINGS,
   fail,
+  IDENTITY_HOMOGRAPHY,
+  quadFromSize,
   succeed,
-  type Alignment,
+  type AlignedFrame,
+  type CaptureOrigin,
   type CaptureResult,
   type CaptureSettings,
   type FallbackReason,
   type Frame,
+  type FrameStack,
+  type Homography,
   type Quad,
   type Rect,
   type Result,
+  type StackReading,
   type StageContext,
   type Stages,
+  type StopReason,
 } from '@stillscan/core';
-import {
-  createBurstBuffer,
-  type BurstBuffer,
-  type ScoredFrame,
-} from './burst-buffer';
+import { breathe } from './breathe';
 import { cropFrame, pageArea, quadInArea } from './crop';
-import { createLumaReader, type LumaReader } from './luma';
+import { createLumaReader } from './luma';
 import { measureEdgeSharpness } from './sharpness';
+import { STACK_FRAMES } from './stack';
 
 /** Frames less sharp than this share of the best one would only blur the stack. */
-export const MIN_RELATIVE_SHARPNESS = 0.85;
+const MIN_RELATIVE_SHARPNESS = 0.85;
 
 /** A stack may lose this much edge sharpness against the best frame, because it gains more from less noise. */
-export const MIN_STACK_SHARPNESS = 0.85;
+const MIN_STACK_SHARPNESS = 0.85;
+
+/** From this sharpness on, relative to the reference, a frame is worth starting again from it. */
+const NEW_REFERENCE_SHARPNESS = 1.1;
+
+/** Each new reference throws work away. A hand that slowly comes to rest must not go on like that forever. */
+const MAX_RESTARTS = 3;
+
+/** Frames in a row that do not fit a reference with next to nothing on it. By then the reference is the odd one. */
+const MAX_STRAYS = 3;
+
+/**
+ * From this number on, one more frame removes less than 2 % of the noise.
+ * Doubling the time would not be worth a third less noise either.
+ */
+const ENOUGH_FRAMES = 25;
+
+/** Frames to look at before the sharpest one is picked, about a quarter of a second. */
+const FRAMES_TO_PICK_FROM = 8;
+
+/** Most frames at hand that are in the stack already. More would only cost memory. */
+const MAX_RESERVE = 4;
+/** Most frames in memory next to the running picture. */
+const MAX_FRAMES = 9;
 
 /** Something that went wrong without spoiling the capture. For a developer's log. */
 export interface CaptureProblem {
-  readonly step: 'source' | 'crop' | 'score' | 'align' | 'fuse' | 'compare';
+  readonly step: 'crop' | 'score' | 'align' | 'fuse' | 'compare';
   readonly detail: string;
 }
 
-export interface CaptureInput {
+/** How far the picture is. */
+export interface CollectorState extends StackReading {
   /**
-   * The burst. The capture takes over and closes every frame. It asks for the
-   * next frame only when it is done with the last, so a live source should
-   * answer with the newest picture instead of queueing old ones. The burst
-   * ends after `maxFrames` or when the source ends.
+   * 0 to 1 towards the picture asked for. At 1, `finish` returns at once.
+   * It never falls while frames are only added, but may when a much sharper
+   * frame makes the stack start again.
    */
-  readonly frames: Iterable<Frame> | AsyncIterable<Frame>;
-  /** The page, in pixels of the first frame. Without it the whole picture is used. */
-  readonly quad?: Quad;
-  readonly settings?: Partial<CaptureSettings>;
+  readonly progress: number;
+}
+
+export interface CollectorOptions {
   readonly stages: Pick<Stages, 'score' | 'align' | 'fuse'>;
+  readonly settings?: Partial<CaptureSettings>;
+  /** Called after each step that changed something. */
+  readonly onState?: (state: CollectorState) => void;
   readonly onProblem?: (problem: CaptureProblem) => void;
 }
 
-type Report = (step: CaptureProblem['step'], error: unknown) => void;
-
-/**
- * Runs a stage. A replaced stage may break its contract and throw; that must
- * not cost the picture, so it becomes a reported problem like any failure.
- */
-const attempt = async <T>(
-  step: CaptureProblem['step'],
-  run: () => Promise<Result<T>>,
-  report: Report,
-): Promise<T | undefined> => {
-  try {
-    const result = await run();
-    if (result.success) {
-      return result.value;
-    }
-    const { code, detail } = result.error;
-    report(step, detail ? `${code}: ${detail}` : code);
-  } catch (error) {
-    report(step, error);
-  }
-  return undefined;
-};
-
-/** Gets the next frame, or nothing when the burst ends or is aborted. A frame that arrives after an abort is closed. */
-const nextFrame = async (
-  iterator: Iterator<Frame> | AsyncIterator<Frame>,
-  signal: AbortSignal,
-): Promise<Frame | undefined> => {
-  const next = Promise.resolve(iterator.next()).then((result) =>
-    result.done ? undefined : result.value,
-  );
-  let onAbort: (() => void) | undefined;
-  const aborted = new Promise<undefined>((resolve) => {
-    onAbort = () => resolve(undefined);
-    signal.addEventListener('abort', onAbort, { once: true });
-    // The source itself may have aborted while it was asked.
-    if (signal.aborted) {
-      resolve(undefined);
-    }
-  });
-  try {
-    const frame = await Promise.race([next, aborted]);
-    if (signal.aborted) {
-      const closeLate = async (): Promise<void> => {
-        try {
-          (await next)?.close();
-        } catch {
-          // Nobody waits for this frame any more, so its failure tells nobody anything.
-        }
-      };
-      void closeLate();
-      return undefined;
-    }
-    return frame;
-  } finally {
-    if (onAbort) {
-      signal.removeEventListener('abort', onAbort);
-    }
-  }
-};
-
-interface Collected {
-  /** The page in the kept frames' pixels. */
-  readonly quad?: Quad;
+/** Collects frames of one page and turns them into one picture. For the next page, make a new one. */
+export interface Collector {
+  /**
+   * Offers a frame and hands it over: it is closed when it is not needed.
+   * Returns at once. While an earlier frame is still being looked at, the new
+   * one is dropped, so offer whatever the camera delivers.
+   *
+   * @param quad - The page in the frame's pixels. Without it the whole
+   *   picture is used.
+   */
+  readonly offer: (frame: Frame, quad?: Quad) => void;
+  /**
+   * Asks for the picture. Resolves at once when it is good enough already;
+   * otherwise keep offering frames until it does. Call it once; it ends the
+   * collector.
+   *
+   * It fails with `capture-failed` only when there was no usable frame, and
+   * with `aborted` after `discard` or when the signal says so.
+   *
+   * @param timeLimit - Replaces the setting. With 0 it takes what is there.
+   */
+  readonly finish: (
+    context: StageContext,
+    timeLimit?: number,
+  ) => Promise<Result<CaptureResult, 'capture-failed' | 'aborted'>>;
+  /** Throws everything away, for example because the page left. */
+  readonly discard: () => void;
 }
 
-const collect = async (
-  { frames, quad, stages }: CaptureInput,
-  { maxFrames }: CaptureSettings,
-  buffer: BurstBuffer,
-  context: StageContext,
-  report: Report,
-): Promise<Collected> => {
-  const iterator =
-    Symbol.asyncIterator in frames
-      ? frames[Symbol.asyncIterator]()
-      : frames[Symbol.iterator]();
-  const { signal } = context;
-  let area: Rect | undefined;
-  let size: string | undefined;
-  let pageQuad: Quad | undefined;
-  try {
-    for (let count = 0; count < maxFrames && !signal.aborted; count++) {
-      const frame = await nextFrame(iterator, signal);
-      if (!frame) {
-        break;
-      }
-      const frameSize = `${frame.width} x ${frame.height}`;
-      size ??= frameSize;
-      if (frameSize !== size) {
-        // The phone was turned. Such a frame cannot be compared with the others.
-        frame.close();
-        report('source', `${frameSize} after ${size}`);
-        continue;
-      }
-      area ??= quad
-        ? pageArea(quad, frame)
-        : { x: 0, y: 0, width: frame.width, height: frame.height };
-      pageQuad ??= quad && quadInArea(quad, area);
-      let kept: Frame;
-      try {
-        kept = await cropFrame(frame, area);
-      } catch (error) {
-        report('crop', error);
-        continue;
-      }
-      const score = await attempt(
-        'score',
-        () =>
-          stages.score(
-            { frame: kept, ...(pageQuad && { quad: pageQuad }) },
-            context,
-          ),
-        report,
-      );
-      buffer.add(kept, score);
-    }
-  } catch (error) {
-    // The camera ended. What arrived before is still a burst.
-    report('source', error);
-  } finally {
-    try {
-      // Not awaited: a source that hangs must not hold up the picture.
-      void Promise.resolve(iterator.return?.()).catch((error: unknown) =>
-        report('source', error),
-      );
-    } catch (error) {
-      report('source', error);
-    }
-  }
-  return pageQuad ? { quad: pageQuad } : {};
+interface Entry {
+  readonly frame: Frame;
+  /** The page in the frame's pixels. */
+  readonly quad?: Quad;
+  /** 0 when scoring failed. */
+  readonly sharpness: number;
+}
+
+/** An entry that is part of the stack. */
+interface StackedEntry extends Entry, AlignedFrame {}
+
+const EMPTY_READING: StackReading = {
+  frameCount: 0,
+  noise: 1,
+  sharpness: 1,
+  isSettled: false,
 };
 
-/** What came of trying to stack: a new frame, or why there is none. */
-type StackOutcome =
-  | { readonly frame: Frame; readonly frameCount: number }
-  | { readonly reason: FallbackReason };
+const sharpestOf = <T extends Entry>(entries: readonly T[]): T | undefined =>
+  entries.reduce<T | undefined>(
+    (best, entry) => (!best || entry.sharpness > best.sharpness ? entry : best),
+    undefined,
+  );
 
-/** Whether the stack kept the edges of the best frame. */
-const isSharpEnough = (
-  read: LumaReader,
-  stack: Frame,
-  reference: Frame,
-  quad: Quad | undefined,
-): boolean =>
-  measureEdgeSharpness(read, stack, quad).sharpness >=
-  MIN_STACK_SHARPNESS * measureEdgeSharpness(read, reference, quad).sharpness;
+const leastSharpOf = <T extends Entry>(entries: readonly T[]): T | undefined =>
+  entries.reduce<T | undefined>(
+    (worst, entry) =>
+      !worst || entry.sharpness < worst.sharpness ? entry : worst,
+    undefined,
+  );
 
-/** Borrows the frames. */
-const stackFrames = async (
-  [best, ...others]: readonly ScoredFrame[],
-  quad: Quad | undefined,
-  { minStacked }: CaptureSettings,
-  { align, fuse }: CaptureInput['stages'],
-  context: StageContext,
-  report: Report,
-): Promise<StackOutcome> => {
-  const { score } = best;
-  if (!score) {
-    return { reason: 'stacking-failed' };
-  }
-  const reference = best.frame;
-  const sharp = others
-    .filter(
-      (other) =>
-        (other.score?.sharpness ?? -1) >=
-        MIN_RELATIVE_SHARPNESS * score.sharpness,
-    )
-    .map(({ frame }) => frame);
+/** How many frames fit next to the running picture, counting the one that is being looked at. */
+const framesThatFit = (memoryLimit: number, area: Rect): number =>
+  Math.min(
+    Math.max(
+      Math.floor(memoryLimit / (area.width * area.height * 4) - STACK_FRAMES),
+      2,
+    ),
+    MAX_FRAMES,
+  );
+
+/** Makes a collector. The stages can be shared by all collectors of an app. */
+export const createCollector = ({
+  stages,
+  settings: overrides,
+  onState,
+  onProblem,
+}: CollectorOptions): Collector => {
+  const settings = { ...DEFAULT_CAPTURE_SETTINGS, ...overrides };
+  const isStacking = settings.strategy === 'stacked';
   // A stack of one is no stack, whatever the settings say.
-  const minOthers = Math.max(minStacked - 1, 1);
-  if (sharp.length < minOthers) {
-    return { reason: 'too-few-sharp' };
-  }
-  const alignments: readonly Alignment[] | undefined = await attempt(
-    'align',
-    () => align({ reference, frames: sharp, ...(quad && { quad }) }, context),
-    report,
-  );
-  if (!alignments) {
-    return { reason: 'stacking-failed' };
-  }
-  const aligned = sharp.flatMap((frame, i) => {
-    const alignment = alignments[i];
-    return alignment?.aligned
-      ? [{ frame, referenceToFrame: alignment.referenceToFrame }]
-      : [];
-  });
-  if (aligned.length < minOthers) {
-    return { reason: 'too-few-aligned' };
-  }
-  const stack = await attempt(
-    'fuse',
-    () => fuse({ reference, frames: aligned }, context),
-    report,
-  );
-  if (!stack) {
-    return { reason: 'stacking-failed' };
-  }
-  try {
-    if (isSharpEnough(createLumaReader(), stack, reference, quad)) {
-      return { frame: stack, frameCount: aligned.length + 1 };
-    }
-    stack.close();
-    return { reason: 'less-sharp' };
-  } catch (error) {
-    stack.close();
-    report('compare', error);
-    return { reason: 'stacking-failed' };
-  }
-};
+  const minStacked = Math.max(settings.minStacked, 2);
+  const controller = new AbortController();
+  const { signal } = controller;
+  const context: StageContext = { signal };
 
-/**
- * Turns a burst into one picture: collects the sharpest frames, aligns and
- * merges them, and returns the merged picture only when it is worth it.
- * Otherwise the result is the sharpest frame, with the reason.
- *
- * Whatever goes wrong with a stage or the source, one usable frame is enough
- * for a success. It fails with `capture-failed` when there is none, and with
- * `aborted` when the signal says so. All frames but the returned one are
- * closed. The result is cropped to the page and some room around it; its
- * `origin` says where that is in the full picture.
- */
-export const captureBurst = async (
-  input: CaptureInput,
-  context: StageContext,
-): Promise<Result<CaptureResult, 'capture-failed' | 'aborted'>> => {
-  const settings = { ...DEFAULT_CAPTURE_SETTINGS, ...input.settings };
-  const { signal } = context;
-  const report: Report = (step, error) => {
+  /** Good frames that are not in the stack yet. */
+  let waiting: readonly Entry[] = [];
+  /** Frames in the stack that are still at hand. The first one is the reference. */
+  let reserve: readonly StackedEntry[] = [];
+  let stack: FrameStack | undefined;
+  let reading = EMPTY_READING;
+  let maxFrames = MAX_FRAMES;
+  /** Whether a frame is on its way from the queue into the stack. */
+  let isAdding = false;
+  let bestSharpness = 0;
+  let seenCount = 0;
+  let strays = 0;
+  let hasStrays = false;
+  let restarts = 0;
+  let isBroken = false;
+  let progress = 0;
+  let phase: 'collecting' | 'finishing' | 'over' = 'collecting';
+  let intake: Promise<void> | undefined;
+  let work: Promise<void> | undefined;
+  let wake: (() => void) | undefined;
+
+  const report = (step: CaptureProblem['step'], error: unknown): void => {
     // An abort makes everything fail. That is not a problem worth logging.
     if (!signal.aborted) {
-      input.onProblem?.({ step, detail: String(error) });
+      onProblem?.({ step, detail: String(error) });
     }
   };
-  const buffer = createBurstBuffer(settings);
-  const { quad } = await collect(input, settings, buffer, context, report);
-  const kept = buffer.take();
-  let returned: Frame | undefined;
-  try {
-    if (signal.aborted) {
-      return fail('aborted');
+
+  /**
+   * Runs a stage. A replaced stage may break its contract and throw; that must
+   * not cost the picture, so it becomes a reported problem like any failure.
+   */
+  const attempt = async <T>(
+    step: CaptureProblem['step'],
+    run: () => Promise<Result<T>>,
+  ): Promise<T | undefined> => {
+    try {
+      const result = await run();
+      if (result.success) {
+        return result.value;
+      }
+      const { code, detail } = result.error;
+      report(step, detail ? `${code}: ${detail}` : code);
+    } catch (error) {
+      report(step, error);
     }
-    if (kept.length === 0) {
-      return fail('capture-failed', 'the burst has no usable frame');
+    return undefined;
+  };
+
+  const reference = (): StackedEntry | undefined => reserve[0];
+
+  /** Why nothing more is needed, if so. */
+  const doneBecause = (): StopReason | undefined => {
+    if (!isStacking) {
+      return seenCount >= FRAMES_TO_PICK_FROM && waiting.length > 0
+        ? 'target-reached'
+        : undefined;
     }
-    const outcome: StackOutcome =
-      settings.strategy === 'sharpest'
-        ? { reason: 'requested' }
-        : await stackFrames(
-            kept,
-            quad,
-            settings,
-            input.stages,
-            context,
-            report,
-          );
+    if (isBroken) {
+      return waiting.length + reserve.length > 0
+        ? 'stacking-failed'
+        : undefined;
+    }
+    if (reading.frameCount < minStacked) {
+      return undefined;
+    }
+    if (reading.isSettled && reading.noise <= settings.noiseTarget) {
+      return 'target-reached';
+    }
+    return reading.frameCount >= ENOUGH_FRAMES ? 'no-gain' : undefined;
+  };
+
+  const publish = (): void => {
+    if (phase === 'over') {
+      return;
+    }
+    const { frameCount, noise } = reading;
+    const reached = isStacking
+      ? Math.min(
+          frameCount / minStacked,
+          Math.max(
+            // Noise falls with the square root of the number of frames.
+            (settings.noiseTarget / Math.max(noise, 1e-6)) ** 2,
+            frameCount / ENOUGH_FRAMES,
+          ),
+        )
+      : seenCount / FRAMES_TO_PICK_FROM;
+    progress = doneBecause()
+      ? 1
+      : Math.min(Math.max(reached, progress < 1 ? progress : 0), 0.99);
+    onState?.({ ...reading, progress });
+    wake?.();
+  };
+
+  const isWorthRestarting = ({ sharpness }: Entry): boolean =>
+    restarts < MAX_RESTARTS &&
+    sharpness > (reference()?.sharpness ?? Infinity) * NEW_REFERENCE_SHARPNESS;
+
+  /** Frames in memory, without the one that is being looked at. */
+  const countAtHand = (): number =>
+    waiting.length + reserve.length + (isAdding ? 1 : 0);
+
+  /** The reference and one more always have a place. Then one is left for looking at the next. */
+  const maxAtHand = (): number => (isStacking ? Math.max(maxFrames - 1, 2) : 1);
+
+  const dropFromWaiting = (entry: Entry): void => {
+    waiting = waiting.filter((other) => other !== entry);
+    entry.frame.close();
+  };
+
+  /** Closes what is not worth its memory. */
+  const tidy = (): void => {
+    waiting
+      .filter(
+        ({ sharpness }) => sharpness < bestSharpness * MIN_RELATIVE_SHARPNESS,
+      )
+      .forEach(dropFromWaiting);
+    while (waiting.length > 0 && countAtHand() > maxAtHand()) {
+      const worst = leastSharpOf(waiting);
+      if (!worst) {
+        return;
+      }
+      dropFromWaiting(worst);
+    }
+  };
+
+  const enqueue = (entry: Entry): void => {
+    // A finished picture can only be improved by a much sharper frame.
+    if (doneBecause() && isStacking && !isWorthRestarting(entry)) {
+      entry.frame.close();
+      return;
+    }
+    bestSharpness = Math.max(bestSharpness, entry.sharpness);
+    waiting = [...waiting, entry];
+    tidy();
+    startWork();
+  };
+
+  const examine = async (frame: Frame, quad?: Quad): Promise<void> => {
+    let entry: Omit<Entry, 'sharpness'>;
+    try {
+      const area = quad
+        ? pageArea(quad, frame)
+        : { x: 0, y: 0, width: frame.width, height: frame.height };
+      maxFrames = framesThatFit(settings.memoryLimit, area);
+      entry = {
+        frame: await cropFrame(frame, area),
+        ...(quad && { quad: quadInArea(quad, area) }),
+      };
+    } catch (error) {
+      report('crop', error);
+      return;
+    }
+    const score = signal.aborted
+      ? undefined
+      : await attempt('score', () => stages.score(entry, context));
+    if (phase === 'over') {
+      entry.frame.close();
+      return;
+    }
+    seenCount++;
+    enqueue({ ...entry, sharpness: score?.sharpness ?? 0 });
+    if (!isStacking) {
+      publish();
+    }
+  };
+
+  /** Makes room in the reserve: the reference stays, then the sharpest. */
+  const trimReserve = (): void => {
+    const max = Math.min(
+      Math.max(Math.floor(maxAtHand() * 0.6), 1),
+      MAX_RESERVE,
+    );
+    while (reserve.length > max) {
+      const worst = leastSharpOf(reserve.slice(1));
+      reserve = reserve.filter((entry) => entry !== worst);
+      worst?.frame.close();
+    }
+  };
+
+  const openStack = async (first: Entry): Promise<void> => {
+    stack?.close();
+    // What was in the stack goes in again, on the grid of the new reference.
+    waiting = [...waiting, ...reserve];
+    reserve = [{ ...first, referenceToFrame: IDENTITY_HOMOGRAPHY }];
+    strays = 0;
+    reading = { ...EMPTY_READING, frameCount: 1 };
+    const { frame, quad } = first;
+    stack = await attempt('fuse', () =>
+      stages.fuse({ reference: frame, ...(quad && { quad }) }, context),
+    );
+    if (!stack) {
+      isBroken = true;
+    }
+    tidy();
+  };
+
+  const restartFrom = async (entry: Entry): Promise<void> => {
+    restarts++;
+    await openStack(entry);
+  };
+
+  const align = async (entry: Entry): Promise<Homography | undefined> => {
+    const { frame, quad } = reserve[0];
+    const alignments = await attempt('align', () =>
+      stages.align(
+        { reference: frame, frames: [entry.frame], ...(quad && { quad }) },
+        context,
+      ),
+    );
+    const alignment = alignments?.[0];
+    return alignment?.aligned ? alignment.referenceToFrame : undefined;
+  };
+
+  const addToStack = async (entry: Entry): Promise<void> => {
+    const referenceToFrame = await align(entry);
     if (signal.aborted) {
-      if ('frame' in outcome) {
-        outcome.frame.close();
+      entry.frame.close();
+      return;
+    }
+    if (!referenceToFrame) {
+      strays++;
+      hasStrays = true;
+      if (
+        strays >= MAX_STRAYS &&
+        reading.frameCount < minStacked &&
+        restarts < MAX_RESTARTS
+      ) {
+        await restartFrom(entry);
+      } else {
+        entry.frame.close();
+      }
+      return;
+    }
+    strays = 0;
+    const added: StackedEntry = { ...entry, referenceToFrame };
+    const next = await attempt(
+      'fuse',
+      async () =>
+        stack?.add(
+          { frame: entry.frame, referenceToFrame, earlier: reserve },
+          context,
+        ) ?? fail('capture-failed', 'no stack'),
+    );
+    reserve = [...reserve, added];
+    if (next) {
+      reading = next;
+      trimReserve();
+    } else if (restarts < MAX_RESTARTS && !signal.aborted) {
+      // Losing the GPU is normal on a phone. The frames are still there.
+      const [first, ...others] = reserve;
+      reserve = others;
+      await restartFrom(first);
+    } else {
+      isBroken = true;
+    }
+  };
+
+  /** Takes the next frame out of the queue: the sharpest, because the best references and the best frames come first. */
+  const takeNext = (): Entry | undefined => {
+    const next = sharpestOf(waiting);
+    if (!next || (doneBecause() && !isWorthRestarting(next))) {
+      return undefined;
+    }
+    waiting = waiting.filter((entry) => entry !== next);
+    return next;
+  };
+
+  const workThroughQueue = async (): Promise<void> => {
+    for (;;) {
+      // Page detection shares this thread. Let it, and new frames, go first.
+      await breathe();
+      const next =
+        phase === 'over' || isBroken || isTimeUp() ? undefined : takeNext();
+      if (!next) {
+        return;
+      }
+      if (!reference()) {
+        await openStack(next);
+      } else if (isWorthRestarting(next)) {
+        await restartFrom(next);
+      } else {
+        isAdding = true;
+        await addToStack(next);
+        isAdding = false;
+      }
+      publish();
+    }
+  };
+
+  let deadline = Infinity;
+  const isTimeUp = (): boolean => performance.now() >= deadline;
+
+  function startWork(): void {
+    if (!work && isStacking) {
+      const run = async (): Promise<void> => {
+        try {
+          await workThroughQueue();
+        } finally {
+          work = undefined;
+          wake?.();
+        }
+      };
+      work = run();
+    }
+  }
+
+  const closeAll = (except?: Frame): void => {
+    phase = 'over';
+    [...waiting, ...reserve].forEach(({ frame }) => {
+      if (frame !== except) {
+        frame.close();
+      }
+    });
+    waiting = [];
+    reserve = [];
+    stack?.close();
+    stack = undefined;
+  };
+
+  const discard = (): void => {
+    if (phase === 'over') {
+      return;
+    }
+    controller.abort();
+    // A running step still uses its frames and the stack.
+    if (!work) {
+      closeAll();
+    } else {
+      phase = 'over';
+      void work.finally(() => closeAll());
+    }
+    wake?.();
+  };
+
+  /** The stack's picture, or why it is not worth using. */
+  const readStack = async (
+    best: Entry,
+  ): Promise<Frame | { readonly reason: FallbackReason }> => {
+    if (isBroken || !stack) {
+      return { reason: isBroken ? 'stacking-failed' : 'too-few-sharp' };
+    }
+    if (reading.frameCount < minStacked) {
+      return { reason: hasStrays ? 'too-few-aligned' : 'too-few-sharp' };
+    }
+    const { read, close } = stack;
+    const picture = await attempt('fuse', () => read(context));
+    close();
+    if (!picture) {
+      return { reason: 'stacking-failed' };
+    }
+    try {
+      const readLuma = createLumaReader();
+      const { sharpness } = measureEdgeSharpness(
+        readLuma,
+        picture,
+        reserve[0].quad ?? quadFromSize(picture),
+      );
+      await breathe();
+      const wanted = measureEdgeSharpness(
+        readLuma,
+        best.frame,
+        best.quad ?? quadFromSize(best.frame),
+      );
+      if (sharpness >= wanted.sharpness * MIN_STACK_SHARPNESS) {
+        return picture;
+      }
+      picture.close();
+      return { reason: 'less-sharp' };
+    } catch (error) {
+      picture.close();
+      report('compare', error);
+      return { reason: 'stacking-failed' };
+    }
+  };
+
+  const conclude = async (
+    stopReason: StopReason,
+  ): Promise<Result<CaptureResult, 'capture-failed' | 'aborted'>> => {
+    // A waiting frame is hardly sharper than the reference, or it would have replaced it.
+    const best = sharpestOf(
+      reading.frameCount >= minStacked ? reserve : [...reserve, ...waiting],
+    );
+    if (!best) {
+      return fail('capture-failed', 'there was no usable frame');
+    }
+    // Nothing is added any more, so the memory is better used for the result.
+    waiting.filter((entry) => entry !== best).forEach(dropFromWaiting);
+    const outcome = isStacking
+      ? await readStack(best)
+      : { reason: 'requested' as const };
+    if (signal.aborted) {
+      if (!('reason' in outcome)) {
+        outcome.close();
       }
       return fail('aborted');
     }
-    if ('frame' in outcome) {
-      const { frame, frameCount } = outcome;
-      return succeed({ frame, origin: { strategy: 'stacked', frameCount } });
+    if (!('reason' in outcome)) {
+      const { frameCount, noise } = reading;
+      const origin: CaptureOrigin = {
+        strategy: 'stacked',
+        frameCount,
+        stopReason,
+        noise,
+      };
+      return succeed({ frame: outcome, origin });
     }
-    returned = kept[0].frame;
+    closeAll(best.frame);
     return succeed({
-      frame: returned,
+      frame: best.frame,
       origin: {
         strategy: 'sharpest',
         frameCount: 1,
+        stopReason,
         reason: outcome.reason,
       },
     });
-  } finally {
-    kept.forEach(({ frame }) => {
-      if (frame !== returned) {
-        frame.close();
+  };
+
+  const finish: Collector['finish'] = async (
+    { signal: outer },
+    timeLimit = settings.timeLimit,
+  ) => {
+    if (phase === 'finishing') {
+      throw new Error('stillscan: a collector can only be finished once');
+    }
+    if (phase === 'over' || outer.aborted) {
+      discard();
+      return fail('aborted');
+    }
+    phase = 'finishing';
+    deadline = performance.now() + timeLimit;
+    outer.addEventListener('abort', discard, { once: true });
+    const timer = setTimeout(() => wake?.(), timeLimit);
+    try {
+      while (!signal.aborted && !doneBecause() && !isTimeUp()) {
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
       }
-    });
-  }
+      const stopReason = doneBecause() ?? 'time-up';
+      // Let the running step end; the next ones do not start any more.
+      deadline = -Infinity;
+      await intake;
+      await work;
+      if (signal.aborted) {
+        return fail('aborted');
+      }
+      return await conclude(stopReason);
+    } finally {
+      clearTimeout(timer);
+      outer.removeEventListener('abort', discard);
+      closeAll();
+    }
+  };
+
+  return {
+    offer: (frame, quad) => {
+      // With very large frames there is only room for one besides the reference.
+      const hasRoom = countAtHand() < maxFrames;
+      if (phase === 'over' || intake || !hasRoom || isTimeUp()) {
+        frame.close();
+        return;
+      }
+      const run = async (): Promise<void> => {
+        try {
+          await examine(frame, quad);
+        } finally {
+          intake = undefined;
+        }
+      };
+      intake = run();
+    },
+    finish,
+    discard,
+  };
 };

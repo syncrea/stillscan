@@ -217,9 +217,27 @@ const alignFrame = (reference: Reference, frame: Pyramid): Alignment => {
  */
 export const createAlignStage = (): AlignStage => {
   const read = createLumaReader();
+  // A running stack asks again and again with the same reference. This keeps
+  // what was worked out about it, as long as the frame itself lives.
+  const known = new WeakMap<
+    Frame,
+    { readonly quad?: Quad; readonly prepared: Reference }
+  >();
+  const prepare = (frame: Frame, quad: Quad | undefined): Reference => {
+    const earlier = known.get(frame);
+    if (earlier && earlier.quad === quad) {
+      return earlier.prepared;
+    }
+    const prepared = prepareReference(read, frame, quad);
+    known.set(frame, { prepared, ...(quad && { quad }) });
+    return prepared;
+  };
   return async ({ reference, frames, quad }, { signal }) => {
+    if (signal.aborted) {
+      return fail('aborted');
+    }
     try {
-      const prepared = prepareReference(read, reference, quad);
+      const prepared = prepare(reference, quad);
       const alignments: Alignment[] = [];
       for (const frame of frames) {
         await breathe();
