@@ -44,8 +44,8 @@ In dim light a camera exposes each frame for longer. A hand that moves in that t
 - **It is off by default.** The camera then decides by itself.
 - **The browser has to let a page set the exposure:** a manual `exposureMode`, `exposureTime` and `iso` among the camera's capabilities. Safari does not offer these today. Where one of them is missing, the option changes nothing and reports no error.
 - **10 ms is a good start.** Lamps on 50 Hz mains flicker 100 times a second, and multiples of 10 ms cannot show stripes of that. A shorter time blurs less, needs a higher ISO and so has more noise.
-- **The picture stays as bright as before.** The scanner looks at the brightness of the live picture and sets the ISO to match. When the light changes, it follows in a few steps. In very dim light the ISO is not enough, and the scanner exposes for 20 or 30 ms after all.
-- **It needs the page detection,** which measures the brightness. Until the model is loaded, the camera stays automatic.
+- **The page stays about as bright as before.** The scanner looks at the brightness of the page in the live picture and sets the ISO to match. When the light on the page changes, it follows in a few steps. Rather than expose for longer, it accepts a slightly darker page. In very dim light that is not enough, and the scanner exposes for 20 or 30 ms after all.
+- **It needs the page detection,** which measures the brightness. Until the model is loaded and the first page is in view, the camera stays automatic.
 - **The first page can take longer.** If the phone lies still over the page from the very first moment, the capture waits for the new exposure for a moment. If that takes too long, the picture is taken with the automatic one.
 
 If the camera refuses the settings or the picture does not follow them, it stays automatic for as long as the scanner lives. The [diagnostics](/guide/diagnostics/) tell you so.

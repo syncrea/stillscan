@@ -48,6 +48,20 @@ const FULL_ISO = 1800;
 const effectOf = (iso: number): number =>
   iso <= FULL_ISO ? iso : FULL_ISO * (iso / FULL_ISO) ** 0.28;
 
+/**
+ * From here on the phone squeezes the highlights: 1.6 times the light of
+ * automatic mode still counted in full, 2.4 times came out as 0.95 and 3.4
+ * times as 0.97 when stored. Fitted to the pages of the fifth visit in docs/device-lab.md.
+ */
+const SHOULDER = 0.65;
+const ABOVE_SHOULDER = 0.3;
+
+const squeeze = (light: number): number =>
+  light <= SHOULDER
+    ? light
+    : SHOULDER +
+      ABOVE_SHOULDER * (1 - Math.exp((SHOULDER - light) / ABOVE_SHOULDER));
+
 const encode = (light: number): number =>
   light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055;
 
@@ -96,7 +110,7 @@ export const createExposureModel = ({
         ? // The tone curve bends it: a quarter of the time gave 20 % of the light.
           ((current.time * effectOf(current.iso)) / product) ** 1.14
         : 1;
-      return Math.min(encode(AUTOMATIC_LIGHT * surface * share), 1);
+      return encode(squeeze(AUTOMATIC_LIGHT * surface * share));
     },
     state: () => {
       settle();

@@ -91,15 +91,18 @@ app would:
 
 ## Choosing the longest exposure
 
-`/scanner.html` limits the exposure time to 10 ms, so that a moving hand blurs
-less. "Longest exposure of a frame" is at the top before the camera starts, next
-to the model, and offers 10 ms, 5 ms and off. Changing it reloads the page. The
-choice stays in the address (`?exposure=5`, `?exposure=off`; 10 ms needs none).
+`/scanner.html` can limit the exposure time, so that a moving hand blurs less.
+"Longest exposure of a frame" is at the top before the camera starts, next to the
+model, and offers off, 10 ms and 5 ms. Changing it reloads the page. The choice
+stays in the address (`?exposure=10`, `?exposure=5`; off needs none). It is off by
+default until a phone has shown that the limit burns out no page any more.
 
 While you scan, a small line at the top says which model and limit are active and
 what the camera is set to right now. In the report:
 
 - `exposureLimit` at the top is what was chosen.
+- `Light of the pages` has one line per capture: time, ISO and brightness. "Too
+  bright" means above 0.85: thin and light print is lost there.
 - `exposure` of every capture is what the scanner set, or "automatic, unknown". In
   dim light it can be longer than the limit.
 - `pictureFollowsExposure` is "yes" once the picture was seen to follow. After the

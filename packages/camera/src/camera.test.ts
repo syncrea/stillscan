@@ -285,7 +285,11 @@ describe('exposure', () => {
     await parts.camera.start();
     const measure = async (): Promise<void> => {
       for (let i = 0; i < 2; i++) {
-        parts.camera.measureLight({ at: performance.now(), picture: 0.6 });
+        parts.camera.measureLight({
+          at: performance.now(),
+          picture: 0.6,
+          page: 0.67,
+        });
         await settle();
       }
     };
@@ -303,7 +307,11 @@ describe('exposure', () => {
     // What browsers tell in automatic mode is out of date.
     track.settings = { iso: 100, exposureTime: 83 };
     for (let i = 0; i < 3; i++) {
-      camera.measureLight({ at: performance.now(), picture: 0.6 });
+      camera.measureLight({
+        at: performance.now(),
+        picture: 0.6,
+        page: 0.67,
+      });
     }
     expect(camera.exposure()).toEqual({ mode: 'automatic' });
     expect(camera.isExposureChanging()).toBe(false);

@@ -65,11 +65,14 @@ The result says which strategy produced it, how many frames went in, why it stop
 
 Added on 2026-12-28 at the owner's request. More frames remove noise but no blur (D6), so the time of a single exposure is worth limiting. The measurements are in `docs/device-lab.md`.
 
-- **The app sets a longest time,** `camera.maxExposureTime`. Off by default for now; the open checks are in `tasks.md`. The lab's scanner page has it on, at 10 ms.
-- **Automatic mode sets the target.** The camera starts as always. The brightness it settles at is what the manual exposure has to reach, measured in the live picture, because the browser's own numbers are wrong in automatic mode.
+- **The app sets a longest time,** `camera.maxExposureTime`. Off by default for now; the open checks are in `tasks.md`. It is off on the lab's scanner page as well, until a phone has confirmed the change after the fifth visit.
+- **The target is absolute: what automatic mode gives paper.** The camera starts as always and stays automatic until a page is in view. From then on only the brightness of the page in the live picture counts, because the browser's own numbers are wrong in automatic mode. A page above 0.78 is brought down to 0.7 at once. One that comes into view between 0.45 and 0.78 keeps its brightness, because it may be coloured, and a darker one is brought up to 0.6 at most. While it stays in view, a page may lose half a stop.
+- **Nothing is learnt from a wrong exposure.** The first version took over the brightness of each new page as its target, up to 0.85, and allowed half a stop above it. On the phone 12 of 18 pages came out at 0.82 or more, 6 of them burnt out (fifth visit in `docs/device-lab.md`).
+- **Without a page the exposure stays.** A phone that is lowered between two pages sees dark things, not less light. Only when the picture stays black or white for 3 s does automatic mode take over, until the next page.
+- **Too bright is worse than too dark.** Burnt out print is lost for good. So the limits are not symmetrical, and a tap on a burnt out page takes the picture in automatic mode.
 - **The first guess** comes from the exposure time the browser tells when the camera opens, with an assumed ISO. The measured picture corrects it.
-- **Dim light may exceed the limit,** in steps of 10 ms up to 30 ms, once ISO 2000 is not enough. A dark picture helps nobody.
-- **People do not wait for it.** A capture is held while the brightness jumps, but not for more than 0.6 s while the first good exposure is being found. Then it is taken in automatic mode.
+- **Dim light may exceed the limit,** in steps of 10 ms up to 30 ms, once ISO 2000 is not enough for about 0.6. A page that is a little darker is better than a blurred one.
+- **People do not wait for it.** A capture is held while the brightness jumps, but not for more than 0.6 s while the first good exposure is being found, and 1 s for a later correction. Then it is taken in automatic mode.
 - **Without the settings nothing happens.** iPhones have none today, and that is not an error. A camera that refuses them or ignores them stays automatic for the rest of the session and says so in the diagnostics.
 
 Rejected: `exposureCompensation`, which makes the picture darker but leaves the time to the phone. And remembering the exposure between visits, because the light is another one.
