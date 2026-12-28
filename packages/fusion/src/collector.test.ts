@@ -192,6 +192,23 @@ describe('createCollector', () => {
     });
   });
 
+  it('ends in time when a timer fires early and no more frames come', async () => {
+    const scene = createScene({ timeLimit: 60 });
+    await offerAll(scene, 10, 9.9, 9.8);
+    const { setTimeout: realSetTimeout } = globalThis;
+    const early = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((run: () => void, delay = 0) =>
+        realSetTimeout(run, delay / 2)) as typeof setTimeout);
+    try {
+      expect((await finish(scene)).origin).toMatchObject({
+        stopReason: 'time-up',
+      });
+    } finally {
+      early.mockRestore();
+    }
+  });
+
   it('stops when more frames hardly help, and not while frames disagree', async () => {
     const endless = createScene({ noiseTarget: 0 });
     await offerAll(endless, ...Array.from({ length: 30 }, () => 10));

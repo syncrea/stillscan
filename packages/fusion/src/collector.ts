@@ -597,12 +597,17 @@ export const createCollector = ({
     phase = 'finishing';
     deadline = performance.now() + timeLimit;
     outer.addEventListener('abort', discard, { once: true });
-    const timer = setTimeout(() => wake?.(), timeLimit);
     try {
       while (!signal.aborted && !doneBecause() && !isTimeUp()) {
+        // A timer may fire a little early, so each round sets its own.
+        let timer: ReturnType<typeof setTimeout> | undefined;
         await new Promise<void>((resolve) => {
           wake = resolve;
+          const left = Math.ceil(deadline - performance.now());
+          // Longer waits would overflow and fire at once.
+          timer = setTimeout(resolve, Math.min(left, 2 ** 31 - 1));
         });
+        clearTimeout(timer);
       }
       const stopReason = doneBecause() ?? 'time-up';
       // Let the running step end; the next ones do not start any more.
@@ -614,7 +619,6 @@ export const createCollector = ({
       }
       return await conclude(stopReason);
     } finally {
-      clearTimeout(timer);
       outer.removeEventListener('abort', discard);
       closeAll();
     }
