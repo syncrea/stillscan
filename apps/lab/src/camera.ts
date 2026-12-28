@@ -1,24 +1,89 @@
 import { createFrame, type Frame, type Rect } from '@stillscan/core';
 import { frameRate, summarize, type Timing } from './report';
+import {
+  FULL_HD_ATTEMPTS,
+  isFullHd,
+  largestFourByThree,
+  type Resolution,
+} from './resolution';
 
-/** Opens a camera the way design D5 describes. */
+const request = async (
+  constraints: MediaTrackConstraints,
+): Promise<MediaStream> =>
+  navigator.mediaDevices.getUserMedia({ audio: false, video: constraints });
+
+const chooseCamera = (deviceId: string | undefined): MediaTrackConstraints =>
+  deviceId
+    ? { deviceId: { exact: deviceId } }
+    : { facingMode: { ideal: 'environment' } };
+
+const stop = (stream: MediaStream): void =>
+  stream.getTracks().forEach((track) => track.stop());
+
+/** Tries one set of constraints after the other. The first one that the camera can meet wins. */
+const requestFirst = async (
+  attempts: readonly MediaTrackConstraints[],
+): Promise<MediaStream> => {
+  for (const attempt of attempts) {
+    try {
+      return await request(attempt);
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'OverconstrainedError')) {
+        throw error;
+      }
+    }
+  }
+  throw new Error('the camera refused this resolution, also scaled down');
+};
+
+/**
+ * Opens a camera with the chosen resolution. 4K is asked for the way design D5
+ * describes. The others first open the same camera like that, to learn which
+ * one it is and how large its pictures get, and then open it again: a hard
+ * size limit could otherwise pick another camera of the phone.
+ */
 export const openCamera = async (
   video: HTMLVideoElement,
   deviceId: string | undefined,
+  resolution: Resolution,
 ): Promise<MediaStream> => {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: {
-      ...(deviceId
-        ? { deviceId: { exact: deviceId } }
-        : { facingMode: { ideal: 'environment' } }),
-      width: { ideal: 3840 },
-      height: { ideal: 2160 },
-    },
+  let stream = await request({
+    ...chooseCamera(deviceId),
+    width: { ideal: 3840 },
+    height: { ideal: 2160 },
   });
-  video.srcObject = stream;
-  await video.play();
-  return stream;
+  if (resolution !== '4k') {
+    const [track] = stream.getVideoTracks();
+    const { deviceId: opened } = track.getSettings();
+    const { width, height } =
+      'getCapabilities' in track ? track.getCapabilities() : {};
+    // Phones refuse to open a camera twice.
+    stop(stream);
+    const attempts =
+      resolution === '1080p'
+        ? FULL_HD_ATTEMPTS
+        : [largestFourByThree(width?.max, height?.max)];
+    stream = await requestFirst(
+      attempts.map((attempt) => ({
+        ...attempt,
+        ...chooseCamera(opened),
+      })),
+    );
+  }
+  try {
+    video.srcObject = stream;
+    await video.play();
+    const { videoWidth, videoHeight } = video;
+    if (resolution === '1080p' && !isFullHd(videoWidth, videoHeight)) {
+      throw new Error(
+        `asked for 1080p only, but the camera delivers ${videoWidth} x ${videoHeight}`,
+      );
+    }
+    return stream;
+  } catch (error) {
+    stop(stream);
+    throw error;
+  }
 };
 
 /** Device ids are long, change per site and say nothing about the camera. */

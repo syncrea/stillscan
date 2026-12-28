@@ -65,6 +65,14 @@
         <option value="">Main rear camera</option>
       </select>
     </label>
+    <label>
+      Resolution to ask for
+      <select id="resolution">
+        <option value="4k">4K, 16:9 (3840 x 2160)</option>
+        <option value="4x3">Largest 4:3 picture</option>
+        <option value="1080p">1080p only (1920 x 1080)</option>
+      </select>
+    </label>
     <p id="status" role="status">Not started.</p>
     <button id="copy" type="button">Copy the results</button>
     <textarea id="output" readonly aria-label="Results"></textarea>
