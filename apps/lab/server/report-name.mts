@@ -4,7 +4,11 @@
  * values get into the name.
  */
 export const reportName = (
-  report: { readonly resolution?: unknown; readonly granted?: unknown },
+  report: {
+    readonly page?: unknown;
+    readonly resolution?: unknown;
+    readonly granted?: unknown;
+  },
   userAgent: string,
   now: Date,
 ): string => {
@@ -14,6 +18,7 @@ export const reportName = (
   const granted = /^\d{1,5}x\d{1,5}$/.exec(String(report.granted));
   return [
     now.toISOString().replace(/[:.]/g, '-'),
+    ...(report.page === 'scan' ? ['scan'] : []),
     (device?.[0] ?? 'unknown').toLowerCase(),
     ...(resolution ? [`asked-${resolution[0]}`] : []),
     `got-${granted?.[0] ?? 'nothing'}`,

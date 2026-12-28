@@ -49,8 +49,12 @@ export default [
               onlyDependOnLibsWithTags: ['layer:core'],
             },
             {
+              // The device lab measures the parts; its scan page uses only the
+              // public package and the model, like an app.
               sourceTag: 'layer:lab',
               onlyDependOnLibsWithTags: [
+                'layer:public',
+                'layer:model',
                 'layer:core',
                 'layer:graphics',
                 'layer:runtime',

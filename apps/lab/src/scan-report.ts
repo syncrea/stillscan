@@ -1,0 +1,129 @@
+import type { ScannerDiagnostic, Size } from '@syncrea/stillscan';
+import { formatReport, summarize, type ReportEntry } from './report';
+import { RESOLUTION_NAMES, type Resolution } from './resolution';
+
+/** Everything that is known about a run of the scan page. */
+export interface ScanLog {
+  readonly device: unknown;
+  readonly requested?: Resolution;
+  readonly granted?: Size;
+  /** Milliseconds from the tap on Start to the running picture. */
+  readonly firstPicture?: number;
+  /** Milliseconds from the tap on Start to the first outline. */
+  readonly firstOutline?: number;
+  readonly heapMegabytes?: number | string;
+  readonly diagnostics: readonly ScannerDiagnostic[];
+  readonly errors: readonly string[];
+}
+
+type Diagnostic<T extends ScannerDiagnostic['type']> = Extract<
+  ScannerDiagnostic,
+  { readonly type: T }
+>;
+
+const milliseconds = (value: number | undefined): string =>
+  value === undefined ? 'not yet' : `${Math.round(value)} ms`;
+
+const steps = (times: object): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(times).map(([name, time]) => [
+      name,
+      milliseconds(time as number),
+    ]),
+  );
+
+/** The numbers of a run as text. */
+export const formatScanReport = ({
+  device,
+  requested,
+  granted,
+  firstPicture,
+  firstOutline,
+  heapMegabytes = 'not available',
+  diagnostics,
+  errors,
+}: ScanLog): string => {
+  const all = <T extends ScannerDiagnostic['type']>(
+    type: T,
+  ): readonly Diagnostic<T>[] =>
+    diagnostics.filter(
+      (diagnostic): diagnostic is Diagnostic<T> => diagnostic.type === type,
+    );
+  const detections = all('detection');
+  const memory = all('memory').at(-1);
+  const work = diagnostics.filter(
+    (
+      diagnostic,
+    ): diagnostic is Diagnostic<'corners' | 'enhancement' | 'import'> =>
+      ['corners', 'enhancement', 'import'].includes(diagnostic.type),
+  );
+  const entry = (name: string, value: unknown): ReportEntry => ({
+    name,
+    outcome: { status: 'ok', value },
+  });
+  const entries: readonly ReportEntry[] = [
+    entry('Scan', {
+      requested: requested ? RESOLUTION_NAMES[requested] : 'nothing yet',
+      granted: granted ? `${granted.width} x ${granted.height}` : 'nothing',
+      firstPictureAfter: milliseconds(firstPicture),
+      firstOutlineAfter: milliseconds(firstOutline),
+      modelLoadedIn: milliseconds(all('model-loaded').at(-1)?.milliseconds),
+    }),
+    ...(detections.length > 0
+      ? [
+          entry('Detection', {
+            inTheWorker: summarize(
+              detections.map((detection) => detection.milliseconds),
+            ),
+            withAllWaiting: summarize(
+              detections.map(({ roundTrip }) => roundTrip),
+            ),
+            pageFound: `${detections.filter(({ found }) => found).length} of ${detections.length}`,
+          }),
+        ]
+      : []),
+    ...all('capture').map(
+      ({ trigger, origin, framesSeen, total, steps: times }, i) =>
+        entry(`Capture ${i + 1}, ${trigger}`, {
+          shutterToPage: milliseconds(total),
+          strategy: origin.strategy,
+          framesUsed: `${origin.frameCount} of ${framesSeen} looked at`,
+          stopReason: origin.stopReason,
+          ...(origin.strategy === 'stacked'
+            ? { noise: origin.noise.toFixed(4) }
+            : { fallbackReason: origin.reason }),
+          steps: steps(times),
+        }),
+    ),
+    ...work.map(({ type, total, steps: times }) =>
+      entry(type, { total: milliseconds(total), ...steps(times) }),
+    ),
+    ...all('export').map(({ total, byteSize }) =>
+      entry('export', {
+        total: milliseconds(total),
+        size: `${(byteSize / 1e6).toFixed(2)} MB`,
+      }),
+    ),
+    entry('Memory', {
+      pages: memory
+        ? `${Math.round(memory.pageBytes / 1e6)} MB`
+        : 'no pages yet',
+      heapMegabytes,
+    }),
+    entry('Device', device),
+    ...(errors.length > 0 ? [entry('Errors', errors)] : []),
+    ...(all('problem').length > 0
+      ? [
+          entry(
+            'Problems the scanner worked around or returned',
+            all('problem')
+              .slice(-30)
+              .map(({ step, code, detail }) =>
+                [step, code, detail].filter(Boolean).join(': '),
+              ),
+          ),
+        ]
+      : []),
+  ];
+  return formatReport(entries);
+};

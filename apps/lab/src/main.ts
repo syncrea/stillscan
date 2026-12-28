@@ -14,6 +14,13 @@ import {
 } from './camera';
 import type { LabOperations } from './lab.worker';
 import source from './lab.worker.ts?inline-worker';
+import {
+  copyText,
+  describeDevice,
+  element,
+  heapMegabytes,
+  sendReport,
+} from './page';
 import { formatReport, type Outcome, type ReportEntry } from './report';
 import {
   describeScaling,
@@ -21,14 +28,6 @@ import {
   toResolution,
   type Resolution,
 } from './resolution';
-
-const element = <T extends HTMLElement>(id: string): T => {
-  const found = document.getElementById(id);
-  if (!found) {
-    throw new Error(`#${id} is missing`);
-  }
-  return found as T;
-};
 
 const video = element<HTMLVideoElement>('video');
 const startButton = element<HTMLButtonElement>('start');
@@ -49,27 +48,6 @@ const unwrap = <T>(result: Result<T>): T => {
   return result.value;
 };
 
-const describeDevice = (): unknown => {
-  const { hardwareConcurrency, userAgent } = navigator;
-  // Chrome only, and coarse on purpose.
-  const { deviceMemory } = navigator as { readonly deviceMemory?: number };
-  return {
-    userAgent,
-    cores: hardwareConcurrency,
-    memoryGigabytes: deviceMemory ?? 'not available',
-    screen: `${screen.width} x ${screen.height} at ${devicePixelRatio}`,
-    isCrossOriginIsolated: crossOriginIsolated,
-  };
-};
-
-/** JavaScript heap only. Bitmaps live elsewhere, so this mostly shows that they do not count here. */
-const heapMegabytes = (): number | string => {
-  const { memory } = performance as {
-    readonly memory?: { readonly usedJSHeapSize: number };
-  };
-  return memory ? Math.round(memory.usedJSHeapSize / 1e6) : 'not available';
-};
-
 const fillCameraList = async (stream: MediaStream): Promise<void> => {
   const current = stream.getVideoTracks()[0].getSettings().deviceId;
   const devices = await navigator.mediaDevices.enumerateDevices();
@@ -86,21 +64,6 @@ const fillCameraList = async (stream: MediaStream): Promise<void> => {
         );
       }),
   );
-};
-
-const send = async (report: unknown): Promise<string> => {
-  try {
-    const response = await fetch('/api/results', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(report),
-    });
-    return response.ok
-      ? `Saved on the computer as ${await response.text()}.`
-      : `Saving failed (HTTP ${response.status}). Use the copy button.`;
-  } catch (error) {
-    return `Saving failed (${String(error)}). Use the copy button.`;
-  }
 };
 
 const runLab = async (
@@ -268,7 +231,7 @@ const runLab = async (
     client?.close();
   }
   status.textContent = 'Done. Saving ...';
-  status.textContent = `Done. ${await send({ resolution, granted, entries: withSummary(), text: output.value })}`;
+  status.textContent = `Done. ${await sendReport({ resolution, granted, entries: withSummary(), text: output.value })}`;
 };
 
 startButton.addEventListener('click', async () => {
@@ -287,13 +250,5 @@ startButton.addEventListener('click', async () => {
 });
 
 copyButton.addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(output.value);
-    status.textContent = 'Copied.';
-  } catch {
-    // Some browsers refuse on a page with a self-signed certificate.
-    output.select();
-    status.textContent =
-      'Copying was refused. The text is selected; copy it by hand.';
-  }
+  status.textContent = await copyText(output);
 });
