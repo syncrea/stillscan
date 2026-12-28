@@ -33,7 +33,7 @@ export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
   maxFrames: 15,
   maxStacked: 10,
   minStacked: 3,
-  memoryLimit: 150_000_000,
+  memoryLimit: 225_000_000,
 };
 
 /** How a picture came about. */

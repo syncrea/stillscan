@@ -38,7 +38,8 @@ const saveReport = async (
 ): Promise<string> => {
   const report = JSON.parse(body) as { readonly text?: unknown };
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const device = /Android|iPhone|iPad|Macintosh|Windows|Linux/.exec(userAgent);
+  const device =
+    /Android|iPhone|iPad|Macintosh|Windows|Linux(?!; Android)/.exec(userAgent);
   const name = `${stamp}-${(device?.[0] ?? 'unknown').toLowerCase()}`;
   await mkdir(folder, { recursive: true });
   await writeFile(

@@ -29,9 +29,9 @@ The SDK SHALL return the sharpest frame when stacking fails or its result is les
 
 ### Requirement: Limit memory
 
-A burst SHALL stay within a memory limit, 150 MB by default, by keeping fewer frames.
+A burst SHALL stay within a memory limit, 225 MB by default, by keeping fewer frames.
 
 #### Scenario: Large frames
 
-- **WHEN** 15 cropped frames would exceed the limit
-- **THEN** only as many frames are kept as fit, at full resolution
+- **WHEN** the frames to keep would exceed the limit
+- **THEN** only the sharpest frames that fit are kept, at full resolution

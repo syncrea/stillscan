@@ -2,10 +2,10 @@
 
 ## Context
 
-The workspace is scaffolded: empty packages, the dependency direction enforced by lint, checks passing. The measurements below come from an earlier simulation and desktop benchmark. **Nothing has been measured on a phone yet.** One high-end Android phone is available for testing and no iPhone.
+The workspace is scaffolded: empty packages, the dependency direction enforced by lint, checks passing. The measurements below come from an earlier simulation and desktop benchmark. The device lab has since run on one high-end Android phone (`docs/device-lab.md`), and D4 to D6 are adjusted to its numbers. No iPhone has been measured.
 
 - LCNet100 found the page in 300 of 300 SmartDoc frames and 99% of synthetic scenes. SmartDoc is part of its training data, so the first number flatters it.
-- One detection takes 54 ms on a desktop with one WASM thread. Phones will be slower.
+- One detection takes 54 ms on a desktop with one WASM thread and 150 ms on the phone.
 - 15 uncompressed 4K frames need about 498 MB. At 1080p it is about 124 MB.
 
 ## Goals / Non-Goals
@@ -30,7 +30,7 @@ The internal `@stillscan/*` packages are bundled into `@syncrea/stillscan`, as i
 
 ### D4 Heavy work runs in one worker
 
-Detection, scoring, alignment and WebGL2 run in a worker with an `OffscreenCanvas`. The page only shows the video and hands over frames through `requestVideoFrameCallback`, the one path that iOS Safari and Chrome share. Detection takes the newest frame when it is free and skips the rest. The worker is inlined, so it works with any bundler. `workerUrl` serves apps whose content security policy forbids `blob:` workers. WASM threads are not used, because they would force cross-origin isolation headers on every app.
+Detection, scoring, alignment and WebGL2 run in a worker with an `OffscreenCanvas`. The page only shows the video and hands over frames through `requestVideoFrameCallback`, the one path that iOS Safari and Chrome share. Detection takes the newest frame when it is free and skips the rest, about 6 times a second on the measured phone. The outline is smoothed in between. Sharpness is scored on the CPU, which was about 7 times faster than the GPU for a single frame. The worker is inlined, so it works with any bundler. `workerUrl` serves apps whose content security policy forbids `blob:` workers. WASM threads are not used, because they would force cross-origin isolation headers on every app.
 
 ### D5 The camera asks for 4K and accepts 1080p
 
@@ -38,7 +38,7 @@ The camera is asked for an ideal of 3840 x 2160 and the granted size is read bac
 
 ### D6 Stack by default, fall back to the sharpest frame
 
-A burst collects up to 15 frames, crops each to the page plus a margin, and keeps at most 150 MB. If that is not enough, it keeps fewer frames, not smaller ones.
+A burst collects up to 15 frames, crops each to the page plus a margin, and scores them as they arrive. It keeps only the best 10, within a limit of 225 MB, and closes the others at once. If the limit is too tight, it keeps fewer frames, not smaller ones. 225 MB holds ten 4K frames cropped to 80 %; phones with less memory and iPhones still have to confirm it.
 
 1. Score sharpness and drop blurry frames. The best frame becomes the reference.
 2. Align up to 10 frames to it: start from the detected corners, track corner features with Lucas-Kanade, fit a homography with RANSAC. Drop frames with a high residual.
