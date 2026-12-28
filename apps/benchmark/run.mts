@@ -1,7 +1,7 @@
 /**
  * Runs the benchmark: `pnpm nx bench benchmark`. `BENCH=full` in front of it
  * takes more pages; `BENCH=noise` only works out from which noise on merging
- * pays.
+ * pays, and how long a hold in dim light has to be.
  */
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
@@ -65,6 +65,8 @@ const HD_INTERVAL = 250;
 const HD_SHUTTER = 500;
 /** This computer draws without a GPU, so at the large size everything takes that much longer, limits included. */
 const LARGE_SLOWDOWN = 3.6;
+/** Limits for noisy light that are compared, in milliseconds. */
+const HOLDS = [500, 1000, 1500, 2000, 2500];
 const TIME_LIMITS = { timeLimit: 500, noisyTimeLimit: 1500 };
 
 const hdPages: Run['pages'] =
@@ -405,8 +407,45 @@ try {
     );
   };
 
+  /** How long a hold in dim light has to be. */
+  const measureHold = async (): Promise<void> => {
+    say(
+      '| Longest hold in dim light | Words read | Frames in a stack | Single |',
+    );
+    say('| --- | --- | --- | --- |');
+    const results: Awaited<ReturnType<typeof captureAndRead>>[] = [];
+    for (const [kind, seed] of hdPages) {
+      results.push(
+        await captureAndRead('hold', {
+          document: kind,
+          light: CONDITIONS['dim light'],
+          size: HD,
+          seed,
+          frameCount: FRAMES,
+          interval: HD_INTERVAL,
+          shutter: HD_SHUTTER,
+          settings: HOLDS.map((noisyTimeLimit) => ({ noisyTimeLimit })),
+        }),
+      );
+    }
+    const shares = await Promise.all(results.map((result) => result.shares));
+    HOLDS.forEach((hold, setting) => {
+      const counts = results.flatMap(({ outcomes }) => {
+        const { source } = outcomes[setting].page;
+        return source.type === 'camera' && source.capture.strategy === 'stacked'
+          ? [source.capture.frameCount]
+          : [];
+      });
+      say(
+        `| ${hold / 1000} s | ${percent(mean(shares.map((row) => row[setting])))} | ${range(counts, 0)}, ${mean(counts).toFixed(1)} on average | ${hdPages.length - counts.length} |`,
+      );
+    });
+    say();
+  };
+
   if (isNoiseOnly) {
-    await measureNoise();
+    if (process.env['BENCH_PART'] !== 'hold') await measureNoise();
+    await measureHold();
   } else {
     await measureDetection();
     await measureReading();
