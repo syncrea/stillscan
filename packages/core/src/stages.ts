@@ -87,7 +87,11 @@ export type Alignment =
     }
   | { readonly aligned: false };
 
-/** One entry per input frame, in the same order. */
+/**
+ * One entry per input frame, in the same order. A running stack asks for one
+ * frame at a time with the same reference, so an implementation may remember
+ * what it worked out about a reference (but not the frame itself).
+ */
 export type AlignStage = Stage<
   AlignInput,
   readonly Alignment[],
@@ -102,21 +106,61 @@ export interface AlignedFrame {
 }
 
 export interface FuseInput {
+  /** The first frame of the stack. The result has its size and origin. */
   readonly reference: Frame;
-  /** Without the reference. */
-  readonly frames: readonly AlignedFrame[];
+  /** The page in the reference, if known. The readings are taken there. */
+  readonly quad?: Quad;
+}
+
+export interface StackAddition extends AlignedFrame {
+  /**
+   * Frames that are in the stack already and still at hand, the reference
+   * among them. A stack that finds out late that a finger was in the way can
+   * take the covered part from them.
+   */
+  readonly earlier: readonly AlignedFrame[];
+}
+
+/** What a stack knows about its picture so far. */
+export interface StackReading {
+  /** Frames in the stack, counting the reference. */
+  readonly frameCount: number;
+  /** Noise that is left on blank paper, as a share of the paper's brightness (standard deviation). */
+  readonly noise: number;
+  /** Edge sharpness, as a share of the reference's. */
+  readonly sharpness: number;
+  /**
+   * Whether clearly more frames agree than disagree everywhere on the page.
+   * After a finger in one of three frames, two more have to confirm what is
+   * under it.
+   */
+  readonly isSettled: boolean;
+}
+
+type FuseCode = 'capture-failed' | GraphicsCode;
+
+/**
+ * A picture that gets better with every frame. Its memory does not grow with
+ * their number. Calls must not overlap. After a failure only `close` makes
+ * sense.
+ */
+export interface FrameStack {
+  /** Merges one more frame. All frames are borrowed. */
+  readonly add: Stage<StackAddition, StackReading, FuseCode>;
+  /** The picture so far, as a new frame that belongs to the caller. More frames can follow. */
+  readonly read: (
+    context: StageContext,
+  ) => Promise<Result<Frame, FuseCode | 'aborted' | 'out-of-memory'>>;
+  /** Frees the memory. Calling it again does nothing. */
+  readonly close: () => void;
 }
 
 /**
- * Merges the frames onto the reference's pixel grid: same size, same origin.
- * It does not judge the result; falling back to the sharpest frame is decided
- * by the capture around it.
+ * Opens a stack on a reference frame; frames are then added one by one, as
+ * they come. The stack belongs to the caller, who closes it. It does not judge
+ * whether the result is worth using: that is up to the capture around it.
  */
-export type FuseStage = Stage<
-  FuseInput,
-  Frame,
-  'capture-failed' | GraphicsCode
->;
+export type FuseStage = Stage<FuseInput, FrameStack, FuseCode>;
 
 // --- rectify ----------------------------------------------------------------
 
