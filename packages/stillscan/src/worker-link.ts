@@ -92,6 +92,9 @@ interface Station {
   readonly close: () => void;
 }
 
+/** How long a picture that is taken waits for the model, in milliseconds. After that it stays whole. */
+const FINDER_PATIENCE = 15_000;
+
 const toPageUrl = (url: string | URL): string =>
   new URL(url, document.baseURI).href;
 
@@ -239,7 +242,13 @@ export const createWorkerLink = ({
         ...options,
         findPage: async ({ frame }, { signal }) => {
           // Without a model there is nothing to ask, and nothing to start a worker for.
-          const loaded = await detector?.loaded;
+          // One that is still loading is waited for, but nobody waits for ever.
+          const loaded = await Promise.race([
+            detector?.loaded,
+            new Promise<undefined>((resolve) =>
+              setTimeout(resolve, FINDER_PATIENCE),
+            ),
+          ]);
           return loaded?.success
             ? finder.call('find', { frame: moveFrame(frame) }, { signal })
             : fail('detection-failed', 'no model is loaded');

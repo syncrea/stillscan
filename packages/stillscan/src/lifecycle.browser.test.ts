@@ -1,6 +1,7 @@
 import type { ModelDefinition } from '@stillscan/core';
 import { canScan, setUpScanner, valueOf, type Bench } from './bench.testing';
 import { loadModel, wasmUrl } from './model.testing';
+import type { ScannerSnapshot } from './scanner';
 import { countOpenPictures } from './open-pictures.testing';
 import { createScene, type Scene } from './simulated-camera.testing';
 
@@ -39,6 +40,68 @@ describe.runIf(canScan)('the life of a scanner', () => {
     });
     expect(bench.scanner.snapshot.camera).toBeUndefined();
   });
+
+  it('loads the model before the camera when asked to, and tells how far it is', async () => {
+    bench = setUpScanner(model, form, { camera });
+    const { scanner, video, until } = bench;
+    const seen: ScannerSnapshot['pageFinding'][] = [];
+    scanner.subscribe(({ pageFinding }) => seen.push(pageFinding));
+    expect(scanner.snapshot.pageFinding).toEqual({ status: 'not-loaded' });
+    valueOf(await scanner.preload());
+    expect(scanner.snapshot).toMatchObject({
+      status: 'idle',
+      pageFinding: { status: 'ready' },
+    });
+    expect(seen[0]).toEqual({ status: 'loading' });
+    const shares = seen.flatMap((finding) =>
+      finding.status === 'loading' && finding.progress !== undefined
+        ? [finding.progress]
+        : [],
+    );
+    expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    expect(shares.at(-1)).toBe(1);
+
+    valueOf(await scanner.start(video));
+    await until(({ outline }) => outline !== undefined);
+    expect(count(bench, 'model-loaded')).toBe(1);
+  }, 60_000);
+
+  it('makes a page of a picture that was taken before the model was there', async () => {
+    bench = setUpScanner(model, form, { camera, isAutoCaptureEnabled: false });
+    const { scanner, video } = bench;
+    const hints: ScannerSnapshot['hint'][] = [];
+    scanner.subscribe(({ hint, pageFinding }) => {
+      if (pageFinding.status !== 'ready') {
+        hints.push(hint);
+      }
+    });
+    valueOf(await scanner.start(video));
+    expect(scanner.snapshot.pageFinding.status).toBe('loading');
+    expect(valueOf(await scanner.capture()).isDetected).toBe(true);
+    // Nobody has looked yet, so nothing is said about the page.
+    expect(hints.filter((hint) => hint !== undefined)).toEqual([]);
+  }, 60_000);
+
+  it('says that the model did not load, and tries again when asked to', async () => {
+    bench = setUpScanner({ ...model, url: '/missing.onnx' }, form, { camera });
+    const { scanner, video, until } = bench;
+    expect(await scanner.preload()).toMatchObject({
+      error: { code: 'model-load-failed' },
+    });
+    expect(scanner.snapshot.pageFinding).toMatchObject({
+      status: 'failed',
+      error: { code: 'model-load-failed' },
+    });
+    valueOf(await scanner.start(video));
+    await until(({ pageFinding }) => pageFinding.status === 'failed');
+    const again = scanner.preload();
+    expect(scanner.snapshot.pageFinding.status).toBe('loading');
+    expect(await again).toMatchObject({ success: false });
+    expect(scanner.snapshot).toMatchObject({
+      status: 'running',
+      pageFinding: { status: 'failed' },
+    });
+  }, 60_000);
 
   it('switches the camera in the middle of a capture, and its light', async () => {
     bench = setUpScanner(model, form, { camera, isAutoCaptureEnabled: false });

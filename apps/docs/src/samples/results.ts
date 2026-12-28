@@ -29,3 +29,21 @@ scanner.subscribe(({ lastError }) => {
   }
 });
 // #endregion
+
+// #region page-finding
+scanner.subscribe(({ status, pageFinding }) => {
+  if (status !== 'running') {
+    return;
+  }
+  if (pageFinding.status === 'loading') {
+    const { progress } = pageFinding;
+    show(
+      progress === undefined
+        ? 'Loading'
+        : `Loading, ${Math.round(progress * 100)} %`,
+    );
+  } else if (pageFinding.status === 'failed') {
+    show('The page is not found automatically. Tap to take the whole picture.');
+  }
+});
+// #endregion

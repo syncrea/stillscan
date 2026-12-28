@@ -32,43 +32,176 @@ const transferredFor = (url: string): number | undefined => {
   return entry && entry.encodedBodySize > 0 ? entry.transferSize : undefined;
 };
 
-/** Loads a file completely, from this URL only. */
+/** How far a download is. */
+export interface DownloadProgress {
+  readonly received: number;
+  /** Left out when nobody knows. */
+  readonly total?: number;
+}
+
+export interface FetchOptions {
+  readonly signal?: AbortSignal;
+  /** Size of the file, if it is known beforehand. */
+  readonly byteSize?: number;
+  readonly onProgress?: (progress: DownloadProgress) => void;
+}
+
+/** Without a single byte for this long, a download counts as failed, in milliseconds. Trying again then helps more than waiting. */
+const STALL_TIME = 20_000;
+
+/**
+ * How much is coming, uncompressed. A compressed response gives its compressed
+ * size, and one from another host may be compressed without saying so.
+ */
+const expectedSize = (
+  { headers, type }: Response,
+  byteSize: number | undefined,
+): number | undefined => {
+  const length = Number(headers.get('content-length'));
+  return (
+    byteSize ??
+    (type === 'basic' && !headers.has('content-encoding') && length > 0
+      ? length
+      : undefined)
+  );
+};
+
+/** Aborts when nothing has arrived for a while, or together with another signal. */
+const createStallWatch = (
+  outer: AbortSignal | undefined,
+): {
+  readonly signal: AbortSignal;
+  readonly isStalled: () => boolean;
+  /** Something arrived. */
+  readonly restart: () => void;
+  readonly end: () => void;
+} => {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isStalled = false;
+  const abort = (): void => controller.abort();
+  const restart = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      isStalled = true;
+      abort();
+    }, STALL_TIME);
+  };
+  outer?.addEventListener('abort', abort, { once: true });
+  if (outer?.aborted) {
+    abort();
+  }
+  restart();
+  return {
+    signal: controller.signal,
+    isStalled: () => isStalled,
+    restart,
+    end: () => {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', abort);
+    },
+  };
+};
+
+const readBody = async (
+  response: Response,
+  onBytes: (received: number) => void,
+): Promise<Uint8Array> => {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  const parts: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    parts.push(value);
+    received += value.length;
+    onBytes(received);
+  }
+  const data = new Uint8Array(received);
+  let offset = 0;
+  parts.forEach((part) => {
+    data.set(part, offset);
+    offset += part.length;
+  });
+  return data;
+};
+
+/** Loads a file completely, from this URL only. Gives up when it stalls. */
 export const fetchBytes = async (
   url: string,
-  signal?: AbortSignal,
+  { signal, byteSize, onProgress }: FetchOptions = {},
 ): Promise<Result<DownloadedFile, LoadCode>> => {
   const start = performance.now();
+  const watch = createStallWatch(signal);
   try {
-    const response = await fetch(url, { signal });
-    if (response.ok) {
-      const data = new Uint8Array(await response.arrayBuffer());
-      const transferred = transferredFor(url);
-      return succeed({
-        data,
-        download: {
-          milliseconds: performance.now() - start,
-          bytes: data.length,
-          ...(transferred !== undefined && { transferred }),
-        },
-      });
+    const response = await fetch(url, { signal: watch.signal });
+    if (!response.ok) {
+      return fail('model-load-failed', `${url}: HTTP ${response.status}`);
     }
-    return fail('model-load-failed', `${url}: HTTP ${response.status}`);
+    const total = expectedSize(response, byteSize);
+    const data = await readBody(response, (received) => {
+      watch.restart();
+      onProgress?.({
+        received,
+        // Another file than expected: better no progress than a wrong one.
+        ...(total !== undefined && received <= total && { total }),
+      });
+    });
+    onProgress?.({ received: data.length, total: data.length });
+    const transferred = transferredFor(url);
+    return succeed({
+      data,
+      download: {
+        milliseconds: performance.now() - start,
+        bytes: data.length,
+        ...(transferred !== undefined && { transferred }),
+      },
+    });
   } catch (error) {
-    return signal?.aborted
-      ? fail('aborted')
-      : fail('model-load-failed', `${url}: ${describeError(error)}`);
+    if (signal?.aborted) {
+      return fail('aborted');
+    }
+    return fail(
+      'model-load-failed',
+      watch.isStalled()
+        ? `${url}: nothing arrived for ${STALL_TIME / 1000} s`
+        : `${url}: ${describeError(error)}`,
+    );
+  } finally {
+    watch.end();
   }
 };
+
+/**
+ * Size of `ort-wasm-simd-threaded.wasm` in the version of onnxruntime-web that
+ * belongs to this package. A test compares it.
+ */
+export const WASM_BYTES = 14_848_852;
 
 const WASM_MAGIC = [0x00, 0x61, 0x73, 0x6d];
 
 /** The one ONNX Runtime of this worker. Its settings are global, so it is only set up once. */
 let runtime: Promise<Result<Download, LoadCode>> | undefined;
 
+/** How far the runtime's file is, and who wants to know. An attempt may join a download that is under way. */
+let runtimeProgress: DownloadProgress = { received: 0, total: WASM_BYTES };
+let onRuntimeProgress: FetchOptions['onProgress'];
+
 const setUpRuntime = async (
   wasmUrl: string,
 ): Promise<Result<Download, LoadCode>> => {
-  const file = await fetchBytes(wasmUrl);
+  const file = await fetchBytes(wasmUrl, {
+    byteSize: WASM_BYTES,
+    onProgress: (progress) => {
+      runtimeProgress = progress;
+      onRuntimeProgress?.(progress);
+    },
+  });
   if (!file.success) {
     return file;
   }
@@ -91,7 +224,12 @@ const setUpRuntime = async (
  */
 export const loadRuntime = async (
   wasmUrl: string,
+  onProgress?: FetchOptions['onProgress'],
 ): Promise<Result<Download, LoadCode>> => {
+  onRuntimeProgress = onProgress;
+  if (runtime) {
+    onProgress?.(runtimeProgress);
+  }
   runtime ??= setUpRuntime(wasmUrl);
   const attempt = runtime;
   const result = await attempt;

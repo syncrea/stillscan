@@ -115,17 +115,19 @@ declare module 'react' {
 
 All elements have the properties `scanner`, `labels` and `theme` (`'light'` or `'dark'`, also as an attribute; without it they follow the system). They fill the width and height of their container.
 
-| Element                     | Further properties                                                                                                     | Methods              |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| `<stillscan-scanner>`       | `exportOptions` for the finished files; `isAutoStarted` (attribute `autostart`) skips the start screen                 | `start()`, `reset()` |
-| `<stillscan-viewfinder>`    | `isPaused` (attribute `paused`) pauses the scanner and keeps the camera on; slots `start` and `end` beside the shutter | `start(deviceId?)`   |
-| `<stillscan-corner-editor>` | `pageId` (attribute `page-id`)                                                                                         |                      |
-| `<stillscan-review>`        | `pageId` (attribute `page-id`)                                                                                         |                      |
-| `<stillscan-pages>`         |                                                                                                                        |                      |
+| Element                     | Further properties                                                                                                                  | Methods              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `<stillscan-scanner>`       | `exportOptions` for the finished files; `isAutoStarted` (attribute `autostart`) skips the start screen; `preload`: `auto` or `none` | `start()`, `reset()` |
+| `<stillscan-viewfinder>`    | `isPaused` (attribute `paused`) pauses the scanner and keeps the camera on; slots `start` and `end` beside the shutter              | `start(deviceId?)`   |
+| `<stillscan-corner-editor>` | `pageId` (attribute `page-id`)                                                                                                      |                      |
+| `<stillscan-review>`        | `pageId` (attribute `page-id`)                                                                                                      |                      |
+| `<stillscan-pages>`         |                                                                                                                                     |                      |
 
 `<stillscan-scanner>` is the complete flow. The parts work alone, with the same `scanner`, if you want to build your own flow. For a retake, call `scanner.setRetake(pageId)` and show the viewfinder: the next picture then replaces that page.
 
 While a page is checked or the list of pages is open, `<stillscan-scanner>` pauses the scanner. The camera stays on, so the next page needs no new start. It is switched off when the person taps Done, cancels, or the element leaves the page.
+
+Finding pages needs about 6 MB (compressed) that are loaded once. `<stillscan-scanner>` begins with it as soon as it can be seen, before anybody taps Start. Set `preload="none"` to wait for the camera instead; a browser that is set to save data does so anyway. If the camera is there first, the hint says that the scanner is getting ready, with a line for the progress. If loading fails, the hint says that the shutter takes the whole picture and offers to try again. The words are `labels.camera.preparing` and `labels.camera.notFinding`.
 
 A capture shows in two steps. While frames are needed, the hint asks to keep holding still, and the ring around the shutter shows how far the picture is. Once it is taken, the live picture freezes with a short flash and the hint says so, until the page is ready or the capture has failed. The words are `labels.camera.capturing` and `labels.camera.processing`.
 

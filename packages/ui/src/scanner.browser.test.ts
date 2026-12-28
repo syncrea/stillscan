@@ -1,5 +1,6 @@
 import type { ScannerError } from '@syncrea/stillscan';
 import type { CompleteDetail, ErrorDetail } from './events';
+import { createSimulatedScanner, type SimulatedScanner } from './simulated';
 import {
   click,
   createSlowlyProcessingScanner,
@@ -47,6 +48,49 @@ describe('stillscan-scanner', () => {
     // Memory is freed, and the next person starts fresh.
     expect(scanner.snapshot.pages).toEqual([]);
     await findButton('Start camera');
+  });
+
+  it('loads what finds pages once it can be seen, unless told not to', async () => {
+    const create = (): SimulatedScanner =>
+      createSimulatedScanner({ isPlaying: false, delay: 0, loadingTime: 0 });
+    const patient = create();
+    await mount('stillscan-scanner', { scanner: patient, preload: 'none' });
+    const eager = create();
+    const element = await mount('stillscan-scanner', { scanner: eager });
+    await eventually(() =>
+      expect(eager.snapshot.pageFinding.status).toBe('ready'),
+    );
+    expect(patient.snapshot.pageFinding.status).toBe('not-loaded');
+
+    const hidden = create();
+    element.style.display = 'none';
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    element.scanner = hidden;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(hidden.snapshot.pageFinding.status).toBe('not-loaded');
+    element.style.display = '';
+    await eventually(() =>
+      expect(hidden.snapshot.pageFinding.status).toBe('ready'),
+    );
+  });
+
+  it('tells the app when pages cannot be found, and the person in the viewfinder only', async () => {
+    const scanner = createSimulatedScanner({
+      isPlaying: false,
+      delay: 0,
+      loadingTime: 0,
+    });
+    scanner.failNext('preload', 'model-load-failed');
+    const element = await mount('stillscan-scanner', {
+      scanner,
+      preload: 'none',
+    });
+    const failed = vi.fn<(detail: ErrorDetail) => void>();
+    element.addEventListener('stillscan-error', ({ detail }) => failed(detail));
+    await click('Start camera');
+    await findText('The page cannot be found automatically');
+    await eventually(() => expect(failed).toHaveBeenCalledOnce());
+    expect(visibleText()).not.toContain('Finding pages is not available');
   });
 
   it('keeps the pages when the app prevents the default', async () => {

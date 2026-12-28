@@ -28,6 +28,8 @@ The internal `@stillscan/*` packages are bundled into `@syncrea/stillscan`, as i
 
 `ModelDefinition` describes a model: URL, input size and channel order, how to decode the output, licence. `docaligner()` returns one, and `docaligner({ url })` points at a copy the app hosts. The SDK contains no weights and names no host.
 
+Added on 2026-12-28: on the phone the camera was there up to 11 seconds before the model, and nothing said so. Now the snapshot tells how far loading is, and the scanner element loads the model as soon as it can be seen. That downloads about 6 MB before anybody taps Start, so an app can switch it off, and data saving in the browser does. A picture taken too early is not refused: it is taken at once and waits for the model, because the person has the page in front of them now.
+
 ### D4 Heavy work runs in two workers
 
 Changed on 2026-12-28 after the first scans on the phone. One worker did everything, and every step of a capture waited behind a detection of half a second.

@@ -34,6 +34,12 @@ export interface CollectionProgress {
   readonly isNoisy: boolean;
 }
 
+/** What the worker tells the page while the model loads. */
+export interface LoadingProgress {
+  /** 0 to 1. Left out when the size of the files is not known. */
+  readonly progress?: number;
+}
+
 /** Like the detect stage, but any error code may come back. */
 type FindPage = (
   input: DetectInput,
@@ -54,6 +60,7 @@ export interface PageOperationsOptions {
   /** The collection has all its frames; the page is made without the camera. */
   readonly onTaken: (taken: CollectionTaken) => void;
   readonly onProblem: (problem: WorkerProblem) => void;
+  readonly onLoading: (loading: LoadingProgress) => void;
   /** Finds the page in a small picture, in its pixels. The frame is borrowed. */
   readonly findPage: FindPage;
 }
@@ -79,6 +86,7 @@ export const createPageOperations = ({
   onProgress,
   onTaken,
   onProblem,
+  onLoading,
   findPage,
   // The handlers' types are what the worker's side is typed with.
   // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
@@ -130,6 +138,10 @@ export const createPageOperations = ({
     },
     problem: async (input: WorkerProblem): Answer<undefined> => {
       onProblem(input);
+      return succeed(undefined);
+    },
+    loading: async (input: LoadingProgress): Answer<undefined> => {
+      onLoading(input);
       return succeed(undefined);
     },
     /** The maker has no model. It asks the finder, and the page passes it on. */

@@ -405,7 +405,13 @@ export const createOperations = () => {
   };
 
   return {
-    ...createFinder(() => stages.detect),
+    ...createFinder(
+      () => stages.detect,
+      (share) =>
+        void page?.call('loading', {
+          ...(share !== undefined && { progress: share }),
+        }),
+    ),
 
     /** Has to be the first call. */
     connect: async ({

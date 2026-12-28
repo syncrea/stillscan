@@ -3,6 +3,7 @@ import type {
   ErrorCode,
   ExportOptions,
   HintCode,
+  PageFinding,
   PageInfo,
   Point,
   PageOutline,
@@ -37,6 +38,7 @@ export interface SimulatedView {
 }
 
 export type SimulatedCall =
+  | 'preload'
   | 'start'
   | 'capture'
   | 'importImage'
@@ -53,6 +55,8 @@ export interface SimulatedScannerOptions {
   /** How long it takes to make a page of a picture that was taken, in milliseconds. Twice the `delay` when left out. */
   readonly processingDelay?: number;
   readonly hasTorch?: boolean;
+  /** How long loading the model seems to take, in milliseconds. It is there from the beginning when left out. */
+  readonly loadingTime?: number;
   readonly cameras?: readonly ScannerCamera[];
 }
 
@@ -60,6 +64,8 @@ export interface SimulatedScannerOptions {
 export interface SimulatedScanner extends Scanner {
   /** Shows exactly this and ends the play. */
   show(view: SimulatedView): void;
+  /** Tells this about finding pages, for example that the model is loading. */
+  showPageFinding(pageFinding: PageFinding): void;
   /** The next call of this kind fails with this error. */
   failNext(call: SimulatedCall, error: ErrorCode | ScannerError): void;
   /** Ends the camera from outside, as a phone call does. */
@@ -169,6 +175,7 @@ export const createSimulatedScanner = ({
   processingDelay = 2 * delay,
   hasTorch = true,
   cameras = DEFAULT_CAMERAS,
+  loadingTime,
 }: SimulatedScannerOptions = {}): SimulatedScanner => {
   const listeners = new Set<(snapshot: ScannerSnapshot) => void>();
   const stored = new Map<string, StoredPage>();
@@ -178,6 +185,7 @@ export const createSimulatedScanner = ({
     autoCapture: { isEnabled: true, progress: 0, isWaitingForChange: false },
     pages: [],
     pictureProgress: 0,
+    pageFinding: { status: loadingTime === undefined ? 'ready' : 'not-loaded' },
     isPaused: false,
     isImporting: false,
   };
@@ -190,6 +198,7 @@ export const createSimulatedScanner = ({
   let playStart = 0;
   let camera = 0;
   let capturing: Promise<Result<PageInfo>> | undefined;
+  let loading: Promise<Result<undefined>> | undefined;
   let timers: readonly ReturnType<typeof setInterval>[] = [];
 
   const update = (changes: Partial<ScannerSnapshot>): void => {
@@ -203,6 +212,37 @@ export const createSimulatedScanner = ({
     const error = failures.get(call);
     failures.delete(call);
     return error && { success: false, error };
+  };
+
+  const isFinding = (): boolean => snapshot.pageFinding.status === 'ready';
+
+  const load = async (): Promise<Result<undefined>> => {
+    const steps = 20;
+    for (let step = 0; step < steps; step++) {
+      update({ pageFinding: { status: 'loading', progress: step / steps } });
+      await wait((loadingTime ?? 0) / steps);
+    }
+    const failure = takeFailure('preload');
+    update({
+      pageFinding: failure
+        ? { status: 'failed', error: failure.error }
+        : { status: 'ready' },
+      ...(failure && snapshot.status !== 'idle' && failed(failure.error)),
+    });
+    if (snapshot.status !== 'idle') {
+      observe();
+    }
+    return failure ?? succeed(undefined);
+  };
+
+  const preload: Scanner['preload'] = async () => {
+    if (isFinding()) {
+      return succeed(undefined);
+    }
+    loading ??= load().finally(() => {
+      loading = undefined;
+    });
+    return loading;
   };
 
   const pictureQuad = (): Quad | undefined =>
@@ -219,7 +259,7 @@ export const createSimulatedScanner = ({
   };
 
   const outlineInView = (): PageOutline | undefined => {
-    const quad = pictureQuad();
+    const quad = isFinding() ? pictureQuad() : undefined;
     return (
       quad && {
         quad,
@@ -237,14 +277,14 @@ export const createSimulatedScanner = ({
     const isRunning = snapshot.status === 'running';
     const isWaitingForChange = view.isWaitingForChange ?? false;
     update({
-      hint: view.hint,
+      hint: isFinding() ? view.hint : undefined,
       outline: outlineInView(),
-      pictureProgress: view.pictureProgress ?? 0,
+      pictureProgress: isFinding() ? (view.pictureProgress ?? 0) : 0,
       autoCapture: {
         isEnabled,
         isWaitingForChange,
         progress:
-          isRunning && isEnabled && !isWaitingForChange
+          isFinding() && isRunning && isEnabled && !isWaitingForChange
             ? (view.autoCaptureProgress ?? 0)
             : 0,
       },
@@ -347,7 +387,7 @@ export const createSimulatedScanner = ({
     contextOf(source).drawImage(picture, 0, 0);
     const quad = pictureQuad();
     update({ status: 'processing', hint: undefined, outline: undefined });
-    await wait(processingDelay);
+    await Promise.all([wait(processingDelay), loading]);
     if (run !== camera) {
       return fail('aborted');
     }
@@ -357,8 +397,9 @@ export const createSimulatedScanner = ({
       observe();
       return failure;
     }
+    const isFound = quad !== undefined && isFinding();
     const page = addPage(
-      describe(source, quad ?? wholePicture(source), 'colour', {
+      describe(source, isFound ? quad : wholePicture(source), 'colour', {
         source: {
           type: 'camera',
           capture: {
@@ -368,7 +409,7 @@ export const createSimulatedScanner = ({
             noise: 0.003,
           },
         },
-        isDetected: quad !== undefined,
+        isDetected: isFound,
       }),
       replacePageId,
     );
@@ -478,10 +519,14 @@ export const createSimulatedScanner = ({
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    preload,
     start: async (video, { deviceId = cameras[0]?.deviceId } = {}) => {
       camera += 1;
       const run = camera;
       stopTimers();
+      if (snapshot.pageFinding.status === 'not-loaded') {
+        void preload();
+      }
       update({
         status: 'starting',
         isPaused: false,
@@ -620,6 +665,12 @@ export const createSimulatedScanner = ({
       view = next;
       if (snapshot.status !== 'idle') {
         drawView();
+        observe();
+      }
+    },
+    showPageFinding: (pageFinding) => {
+      update({ pageFinding });
+      if (snapshot.status !== 'idle') {
         observe();
       }
     },

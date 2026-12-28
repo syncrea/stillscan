@@ -4,7 +4,7 @@ How stillscan is built, for people who change it. How to use it is on the docume
 
 ## In one paragraph
 
-The page shows the camera and hands over frames. One worker does everything that takes time: it finds the page, keeps merging good frames into one picture, straightens it and enhances it. A pure reducer decides what happens next. Every step between a frame and a finished page is a function with a typed contract, so each one can be replaced and tested alone.
+The page shows the camera and hands over frames. Two workers do everything that takes time: one finds the page, the other merges good frames into one picture where that pays, straightens it and enhances it. A pure reducer decides what happens next. Every step between a frame and a finished page is a function with a typed contract, so each one can be replaced and tested alone.
 
 ## Packages
 
@@ -100,6 +100,7 @@ flowchart LR
 - **Each worker can break alone.** The page starts a new one for that role. A broken finder costs live detection for a moment, not the capture that is running.
 - **One thread each.** WebAssembly threads would force cross-origin isolation headers on every app. Long work gives way between steps (`breathe` in `fusion`), so that new frames and the shutter get their turn.
 - **Ready before the first page.** While the model loads, the maker runs its shaders and its code once on a made-up page.
+- **Loading is a state of its own.** `pageFinding` in the snapshot goes from `not-loaded` through `loading` to `ready` or `failed`. The finder counts the bytes of both files against their known, uncompressed sizes, because a compressed response only gives the compressed one. A picture taken meanwhile waits up to 15 seconds for the finder. A download fails when nothing arrives for 20 seconds, and `preload()` tries again.
 - **One clock.** Each worker gets the page's time when it starts. `performance.timeOrigin` cannot be used for that: a phone's sleep shifts it.
 - **No work without use.** Nothing is detected during a capture. Once the frames at hand make a good picture, only one frame a second is still looked at, in case it is much sharper.
 - **Slow steps skip frames.** Work on live frames runs one at a time and takes the newest frame. Frames in between are closed. No queue builds up.

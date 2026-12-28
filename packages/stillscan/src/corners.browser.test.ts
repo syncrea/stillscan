@@ -43,6 +43,7 @@ describe.runIf(canScan)('the corners of a captured page', () => {
     serveOperations(
       {
         findPage: operations.find,
+        loading: ignore,
         progress: ignore,
         taken: ignore,
         problem: ignore,

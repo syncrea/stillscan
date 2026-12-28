@@ -66,6 +66,8 @@ The SDK requests three files at most and nothing else: the model, the WASM file,
 
 Serve the WASM file compressed: it saves 11 MB per first visit. It has to come from the same version of the SDK, because it belongs to the exact version of the ONNX Runtime inside.
 
+The first visit has to wait for these files. `scanner.preload()` loads them before the camera starts, and `pageFinding` in the snapshot says `not-loaded`, `loading` (with the downloaded share), `ready` or `failed`, so your app can tell why no outline shows up yet.
+
 Vite and webpack copy the WASM file and the model on their own. With another bundler, copy them and pass the addresses:
 
 ```ts
@@ -77,7 +79,7 @@ createScanner({
 
 ## When something fails
 
-- **The model does not load:** the camera runs all the same, `lastError` is `model-load-failed`, and `capture()` takes whole pictures. The next `start()` tries again.
+- **The model does not load:** the camera runs all the same, `pageFinding.status` is `failed`, `lastError` is `model-load-failed`, and `capture()` takes whole pictures. `preload()` or the next `start()` tries again. A download counts as failed when nothing arrives for 20 seconds.
 - **The GPU is lost:** the step runs again on a new context.
 - **The worker breaks:** a running capture fails with `worker-failed`, a new worker starts, and the pages stay. After three times in a row it is left at that until the next `start()`.
 

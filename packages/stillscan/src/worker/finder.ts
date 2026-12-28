@@ -62,10 +62,14 @@ export const scaleQuad = (quad: Quad, from: Size, to: Size): Quad =>
  * model, which keeps its thread busy for 50 to 400 ms at a time.
  *
  * @param replaced - The app's own stage, if there is one.
+ * @param onLoading - Hears how much of the model is here, see `DetectorOptions`.
  */
-// The handlers' types are what the page's side is typed with.
-// eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
-export const createFinder = (replaced: () => Stages['detect'] | undefined) => {
+export const createFinder = (
+  replaced: () => Stages['detect'] | undefined,
+  onLoading: (share: number | undefined) => void,
+  // The handlers' types are what the page's side is typed with.
+  // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
+) => {
   const readPlanes = createPlaneReader();
   let detector: Detector | undefined;
 
@@ -138,7 +142,11 @@ export const createFinder = (replaced: () => Stages['detect'] | undefined) => {
       { signal }: StageContext,
     ): Answer<LoadTimings & { readonly milliseconds: number }> => {
       const start = clock();
-      const loaded = await createDetector({ ...options, signal });
+      const loaded = await createDetector({
+        ...options,
+        signal,
+        onProgress: onLoading,
+      });
       if (!loaded.success) {
         return loaded;
       }

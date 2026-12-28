@@ -33,6 +33,8 @@ export const ELEMENT_DOCS: Readonly<
       exportOptions: 'Format, quality and size of the finished files.',
       isAutoStarted:
         'Skips the start screen. Also as the attribute `autostart`.',
+      preload:
+        '`auto` loads the model as soon as the element can be seen, `none` waits for the camera. Also as an attribute.',
     },
     methods: {
       'start()': 'Opens the camera.',

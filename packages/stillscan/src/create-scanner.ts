@@ -41,6 +41,7 @@ import { createOutline } from './outline';
 import { createPictureCodec, openPicture } from './picture-file';
 import type {
   CaptureOptions,
+  PageFinding,
   RunningCamera,
   Scanner,
   ScannerSnapshot,
@@ -95,6 +96,9 @@ const middleOf = (
   };
 };
 
+const READY: PageFinding = { status: 'ready' };
+const NOT_LOADED: PageFinding = { status: 'not-loaded' };
+
 /** Milliseconds until the time limit is looked at again. It moves when the noise becomes known. */
 const NEXT_LOOK = 30;
 
@@ -107,7 +111,7 @@ const abortCode = ({ reason }: AbortSignal): ErrorCode =>
 
 /**
  * Makes a scanner. Nothing is loaded and nobody is asked for the camera
- * before `start` or `importImage`.
+ * before `preload`, `start` or `importImage`.
  *
  * @example
  * ```ts
@@ -134,6 +138,7 @@ export const createScanner = ({
   /** What subscribers see besides the session. */
   let extras: Omit<ScannerSnapshot, keyof ScannerState | 'lastFailure'> = {
     pictureProgress: 0,
+    pageFinding: stages.detect ? READY : NOT_LOADED,
     isPaused: false,
     isImporting: false,
   };
@@ -146,6 +151,8 @@ export const createScanner = ({
   let cameraVideo: HTMLVideoElement | undefined;
   /** Tells the newest start from earlier ones that are still on their way. */
   let startCount = 0;
+  /** The same for loading the model. */
+  let loadCount = 0;
   let lens: Lens = createLens();
   let running: RunningCapture | undefined;
   let nextReplacePageId: string | undefined;
@@ -239,6 +246,16 @@ export const createScanner = ({
       }
     },
     onProblem: ({ step, detail }) => reportProblem(step, undefined, detail),
+    onLoading: ({ progress }) => {
+      if (extras.pageFinding.status === 'loading') {
+        setExtras({
+          pageFinding: {
+            status: 'loading',
+            ...(progress !== undefined && { progress }),
+          },
+        });
+      }
+    },
     onModelLoaded: (timings) => tell({ type: 'model-loaded', ...timings }),
     onBroken: (role, detail) => {
       reportProblem(`worker (${role})`, 'worker-failed', detail);
@@ -247,6 +264,9 @@ export const createScanner = ({
       }
       if (role === 'finder') {
         live.setDetecting(false);
+        // What it said last is not known any more.
+        dispatch({ type: 'paused' });
+        setExtras({ pageFinding: stages.detect ? READY : NOT_LOADED });
       } else if (!running) {
         // The frames that were collected went down with the worker.
         live.reset();
@@ -401,15 +421,55 @@ export const createScanner = ({
     capture.collectionId = live.beginCapture(effect.quad);
   }
 
-  const prepareDetection = async (): Promise<void> => {
+  /** Loads the model unless it is there, and tells subscribers how that goes. */
+  const loadFinding = async (): Promise<Result<undefined>> => {
+    loadCount++;
+    const thisLoad = loadCount;
+    if (extras.pageFinding.status !== 'ready') {
+      setExtras({
+        pageFinding:
+          extras.pageFinding.status === 'loading'
+            ? extras.pageFinding
+            : { status: 'loading' },
+      });
+    }
     const loaded = await link.loadDetector();
     if (loaded.success) {
       live.setDetecting(true);
+      setExtras({ pageFinding: READY });
     } else if (loaded.error.code !== 'aborted') {
       const { code, detail } = loaded.error;
       reportProblem('model', code, detail);
+      // A newer attempt may be under way, after the worker broke in this one.
+      if (thisLoad === loadCount) {
+        setExtras({ pageFinding: { status: 'failed', error: loaded.error } });
+      }
+    }
+    return loaded;
+  };
+
+  const prepareDetection = async (): Promise<void> => {
+    const loaded = await loadFinding();
+    if (!loaded.success && loaded.error.code !== 'aborted') {
       dispatchFailure(loaded.error);
     }
+  };
+
+  const prepareMaker = (): void =>
+    void link
+      .prepareMaker(enhancementSteps(defaultEnhancement))
+      // Nothing is lost but the head start.
+      .catch((error: unknown) =>
+        reportProblem('prepare', undefined, String(error)),
+      );
+
+  const preload: Scanner['preload'] = async () => {
+    if (isDisposed) {
+      return fail('aborted', 'the scanner was disposed');
+    }
+    link.forgetFailures();
+    prepareMaker();
+    return loadFinding();
   };
 
   /** Puts a finished picture into the store and the page list. */
@@ -650,12 +710,7 @@ export const createScanner = ({
     dispatch({ type: 'start-requested' });
     // Side by side, so that the live picture does not wait for the model.
     void prepareDetection();
-    link
-      .prepareMaker(enhancementSteps(defaultEnhancement))
-      // Nothing is lost but the head start.
-      .catch((error: unknown) =>
-        reportProblem('prepare', undefined, String(error)),
-      );
+    prepareMaker();
     const started: Result<CameraInfo, StartFailureCode> =
       await cameraFor(video).start(deviceId);
     if (thisStart !== startCount || isDisposed) {
@@ -736,7 +791,7 @@ export const createScanner = ({
     importCount++;
     setExtras({ isImporting: true });
     const result = await guard('image-unreadable', async () => {
-      const loading = link.loadDetector();
+      const loading = loadFinding();
       const opened = await openPicture(file);
       if (!opened.success) {
         return opened;
@@ -744,8 +799,6 @@ export const createScanner = ({
       const loaded = await loading;
       if (!loaded.success) {
         // The photo is still good for a page, only without its corners.
-        const { code, detail } = loaded.error;
-        reportProblem('model', code, detail);
         dispatchFailure(loaded.error);
       }
       const made = await link.call('importPicture', {
@@ -931,6 +984,7 @@ export const createScanner = ({
       listeners.add(own);
       return () => void listeners.delete(own);
     },
+    preload,
     start,
     stop,
     listCameras: async () => {
