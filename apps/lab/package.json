@@ -48,7 +48,8 @@
     "@stillscan/runtime": "workspace:*",
     "onnxruntime-web": "1.31.1",
     "@syncrea/stillscan": "workspace:*",
-    "@syncrea/stillscan-model-docaligner": "workspace:*"
+    "@syncrea/stillscan-model-docaligner": "workspace:*",
+    "@syncrea/stillscan-ui": "workspace:*"
   },
   "devDependencies": {
     "@vitejs/plugin-basic-ssl": "^2.3.0"

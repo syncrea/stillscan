@@ -1,4 +1,9 @@
-import type { Point, Quad, Size } from '@syncrea/stillscan';
+import {
+  isValidQuad,
+  type Point,
+  type Quad,
+  type Size,
+} from '@syncrea/stillscan';
 
 /** Clockwise from the top left, the order in which a page is drawn. */
 export const CORNERS = [
@@ -63,36 +68,6 @@ export const toBox = ({ x, y }: Point, placement: Placement): Point => ({
   y: placement.y + y * placement.scale,
 });
 
-/** Moves every corner a share of the way, 0 to 1. */
-export const approachQuad = (from: Quad, to: Quad, share: number): Quad =>
-  mapQuad(from, (point, corner) => ({
-    x: point.x + (to[corner].x - point.x) * share,
-    y: point.y + (to[corner].y - point.y) * share,
-  }));
-
-export const largestStep = (a: Quad, b: Quad): number =>
-  Math.max(
-    ...CORNERS.map((corner) =>
-      Math.hypot(a[corner].x - b[corner].x, a[corner].y - b[corner].y),
-    ),
-  );
-
-/** Below this sine of a corner's angle, three corners are nearly on one line. */
-const MIN_BEND = 0.05;
-
-/** Whether the corners can be a page: clockwise, no dent, nothing crossing. */
-export const isPageShape = (quad: Quad): boolean => {
-  const points = quadPoints(quad);
-  return points.every((point, i) => {
-    const before = points[(i + 3) % 4];
-    const after = points[(i + 1) % 4];
-    const [ax, ay] = [point.x - before.x, point.y - before.y];
-    const [bx, by] = [after.x - point.x, after.y - point.y];
-    const lengths = Math.hypot(ax, ay) * Math.hypot(bx, by);
-    return lengths > 0 && (ax * by - ay * bx) / lengths > MIN_BEND;
-  });
-};
-
 const clamp = (value: number, max: number): number =>
   Math.min(max, Math.max(0, value));
 
@@ -107,5 +82,5 @@ export const moveCorner = (
     ...quad,
     [corner]: { x: clamp(to.x, width), y: clamp(to.y, height) },
   };
-  return isPageShape(moved) ? moved : quad;
+  return isValidQuad(moved) ? moved : quad;
 };

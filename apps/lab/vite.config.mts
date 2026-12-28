@@ -21,7 +21,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     rolldownOptions: {
-      input: ['index.html', 'scan.html'].map((page) =>
+      input: ['index.html', 'scan.html', 'scanner.html'].map((page) =>
         join(import.meta.dirname, page),
       ),
     },
