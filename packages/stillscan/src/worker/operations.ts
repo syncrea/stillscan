@@ -58,10 +58,11 @@ import {
 } from './small-picture';
 
 /**
- * Room that is made up around a captured page before the model sees it, as a
- * share of the small copy's long side. The picture ends 5 % beside the page,
- * and the model is weak near the edge: of 160 simulated crops it lost 21 pages
- * and put 5 corners far off; with this room none.
+ * Room that is made up around a picture before the model sees it, as a share
+ * of the small copy's long side. The model is weak near the edge. On 200
+ * simulated photos it found 98.5 % of the pages with an IoU above 0.9 instead
+ * of 79.5 %, and 97.5 instead of 59.5 % where the picture ended close to the
+ * page, with as many false finds.
  */
 const ROOM_AROUND = 0.15;
 
@@ -172,7 +173,6 @@ export const createOperations = () => {
     frame: Frame,
     small: SmallPicture,
     context: StageContext,
-    room = 0,
   ): Answer<Detection> => {
     if (stages.detect) {
       return stages.detect({ frame }, context);
@@ -180,9 +180,11 @@ export const createOperations = () => {
     if (!detector) {
       return fail('detection-failed', 'no model is loaded');
     }
-    const by = Math.round(Math.max(small.width, small.height) * room);
-    const picture = by > 0 ? padPicture(small, by) : small;
-    const found = await detector.detect({ frame: toFrame(picture) }, context);
+    const by = Math.round(Math.max(small.width, small.height) * ROOM_AROUND);
+    const found = await detector.detect(
+      { frame: toFrame(padPicture(small, by)) },
+      context,
+    );
     if (!found.success || !found.value.found) {
       return found;
     }
@@ -235,16 +237,9 @@ export const createOperations = () => {
     if (!small) {
       return expected;
     }
-    const find = async (room: number): Promise<Quad | undefined> => {
-      const seen = await detectPage(source, small, context, room);
-      return seen.success && seen.value.found ? seen.value.quad : undefined;
-    };
-    // A whole picture mostly shows the page well inside. It is only given room
-    // when nothing is found, because the page fills it.
-    const found = expected
-      ? await find(ROOM_AROUND)
-      : ((await find(0)) ??
-        (stages.detect ? undefined : await find(ROOM_AROUND)));
+    const seen = await detectPage(source, small, context);
+    const found =
+      seen.success && seen.value.found ? seen.value.quad : undefined;
     const quad = found && expected ? chooseCorners(found, expected) : found;
     if (found && quad !== found) {
       void page?.call('problem', {

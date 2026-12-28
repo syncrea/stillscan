@@ -33,10 +33,10 @@ const MIN_RELATIVE_SHARPNESS = 0.85;
 const MIN_STACK_SHARPNESS = 0.85;
 
 /**
- * The same for noisy frames, where a stack has much more to win. Words read
- * from simulated pages in dim light and with a shaky hand, single frame
- * against stack: 11 to 82 % at a share of 0.61, 7 to 82 % at 0.84, but 21 to
- * 13 % at 0.40.
+ * The same for noisy frames, where a stack has much more to win. In dim light
+ * stacks came out at 0.8 to 0.9, and all of 12 simulated pages were easier to
+ * read than the sharpest frame (`docs/benchmark.md`). With a very shaky hand on
+ * top, one at 0.61 still was and one at 0.40 was not.
  */
 const MIN_NOISY_STACK_SHARPNESS = 0.55;
 

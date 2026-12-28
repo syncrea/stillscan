@@ -62,6 +62,16 @@ export default [
               ],
             },
             {
+              // Measures the published packages on simulated pages.
+              sourceTag: 'layer:benchmark',
+              onlyDependOnLibsWithTags: [
+                'layer:core',
+                'layer:testing',
+                'layer:public',
+                'layer:model',
+              ],
+            },
+            {
               sourceTag: 'layer:session',
               onlyDependOnLibsWithTags: ['layer:core'],
             },

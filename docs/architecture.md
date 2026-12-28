@@ -134,10 +134,11 @@ sequenceDiagram
 2. **Detect.** The frame is shrunk to the model's input. Four heatmaps come out, one per corner, and are decoded to positions finer than a pixel of the heatmap.
 3. **Decide.** The session takes in each observation with its time. It picks one hint, tracks how steady the page is and returns _effects_ such as `capture`. It never reads a clock and never touches a frame, so tests can play hours of scanning in milliseconds.
 4. **Collect.** See [the running stack](#the-running-stack).
-5. **Rectify.** The true proportions come from the corners and the camera's focal length, then snap to A4/A5 or Letter when they are close.
-6. **Enhance.** A look is a list of steps with parameters. It always starts from the straightened page.
-7. **Keep.** The page store holds three pictures per page: the `source` for new corners, the `straightened` page for another look, and the finished `image`. Pages that were not used last are packed into files to save memory.
-8. **Export.** The image is scaled down if asked and encoded.
+5. **Find the corners again.** The hand has moved since the last live detection, so the model looks at the finished picture too. A corner more than 8 % of the page away from the live one is put back, and each side moves onto the paper's edge right next to it ([`corners.ts`](../packages/stillscan/src/worker/corners.ts), [`refine.ts`](../packages/detection/src/refine.ts)).
+6. **Rectify.** The true proportions come from the corners and the camera's focal length, then snap to A4/A5 or Letter when they are close.
+7. **Enhance.** A look is a list of steps with parameters. It always starts from the straightened page.
+8. **Keep.** The page store holds three pictures per page: the `source` for new corners, the `straightened` page for another look, and the finished `image`. Pages that were not used last are packed into files to save memory.
+9. **Export.** The image is scaled down if asked and encoded.
 
 Coordinates are in pixels of the picture they belong to. The origin is the outer corner of the top left pixel (see [`geometry.ts`](../packages/core/src/geometry.ts)). A cropped frame knows where it was cut out through its `origin`.
 
@@ -191,8 +192,8 @@ flowchart TD
 - **Score.** Sharpness is measured on the CPU, only on the page. A frame below 85 % of the best one is dropped.
 - **Align.** Corner features, Lucas-Kanade tracking and a homography found with RANSAC, all in TypeScript.
 - **Merge.** A sum on the GPU, in half floats. Its memory does not grow with the number of frames. Where a frame disagrees with the others, such as at a finger or a moving shadow, its part does not count. If that only turns out later, the covered part is taken from frames that are still at hand.
-- **Stop.** The target is a noise level, never "sharp enough", because more frames remove noise and not blur. It also ends at 25 frames, where one more would remove less than 2 % of the noise, and after `timeLimit`.
-- **Fall back.** With too few frames, or when the stack keeps less than 85 % of the best frame's edge sharpness, the best frame is the result. `CaptureOrigin` says which one it was and why.
+- **Stop.** At least eight frames are looked at, so that a sharper one has a chance. The target is a noise level, never "sharp enough", because more frames remove noise and not blur. It also ends at 25 frames, where one more would remove less than 2 % of the noise, and after `timeLimit`.
+- **Fall back.** With too few frames, or when the stack loses too much of the best frame's edge sharpness, the best frame is the result. `CaptureOrigin` says which one it was and why. A stack may lose 15 %, or 45 % when single frames are noisy, because it then wins far more than it loses.
 - **Memory.** `memoryLimit` covers the running picture and all frames at hand. A tight limit means fewer frames at hand, never smaller ones.
 
 The defaults are in [`capture.ts`](../packages/core/src/capture.ts), each with its unit.
