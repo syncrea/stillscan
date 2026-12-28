@@ -98,5 +98,6 @@ it(
     expect(median(pages.map(({ iou }) => iou))).toBeGreaterThan(0.97);
     expect(falseFinds.length / EMPTY_SCENES).toBeLessThanOrEqual(0.1);
   },
-  Math.max(60_000, SCENES * 2000),
+  // CI machines take several times as long as a desktop.
+  Math.max(60_000, SCENES * 6000),
 );

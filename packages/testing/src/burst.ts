@@ -248,15 +248,21 @@ export const createBurst = ({
     };
   });
 
-  const table = drawSurface(surface, TABLE_PIXELS, random.fork(50));
-  const noiseTable = Float32Array.from(
-    { length: NOISE_TABLE_SIZE },
-    random.fork(51).normal,
-  );
+  // Drawn with the first frame: many tests only want the true corners.
+  let backdrop: { table: PixelImage; noiseTable: Float32Array } | undefined;
+  const drawBackdrop = (): NonNullable<typeof backdrop> =>
+    (backdrop ??= {
+      table: drawSurface(surface, TABLE_PIXELS, random.fork(50)),
+      noiseTable: Float32Array.from(
+        { length: NOISE_TABLE_SIZE },
+        random.fork(51).normal,
+      ),
+    });
   const lightAngle = random.fork(52).between(0, 2 * Math.PI);
 
   const render = (index: number): PixelImage => {
     const { timestamp, exposure } = truth[index];
+    const { table, noiseTable } = drawBackdrop();
     const frameRandom = random.fork(1000 + index);
     // Each sample looks at one moment of the exposure through one spot of the
     // lens. A sunflower pattern spreads the spots evenly.
