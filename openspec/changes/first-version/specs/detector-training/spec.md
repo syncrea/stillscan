@@ -1,0 +1,36 @@
+# detector-training
+
+## ADDED Requirements
+
+### Requirement: Train on clean material
+
+The training SHALL use only our own renders, openly licensed data recorded with source and licence, and photos taken for this project. It SHALL NOT use DocAligner's weights or predictions.
+
+#### Scenario: New data source
+
+- **WHEN** a data source is added
+- **THEN** its origin, licence and attribution are recorded in the data manifest
+- **AND** the build of the data set fails for a source without an entry
+
+### Requirement: Earn the switch
+
+A model of ours SHALL become the default only by the owner's decision, after a report compared it with the current default on the same pictures and it scanned pages on a phone. Where it is weaker SHALL be written in its package's README. Photos used to compare models SHALL never have been used for training.
+
+#### Scenario: Compare the models
+
+- **WHEN** a training run that may give the default model ends
+- **THEN** a report compares both models on the same pictures, public photographs among them
+
+#### Scenario: A photo is used for training
+
+- **WHEN** photos taken for this project are added to a training run
+- **THEN** none of them belongs to a scene of the test set
+
+### Requirement: Say what the weights are
+
+The package of our model SHALL name the file's checksum, the training configuration and code it came from, its training sources with their licences, and its known limits.
+
+#### Scenario: Another file
+
+- **WHEN** the model file changes and the README does not
+- **THEN** a test fails

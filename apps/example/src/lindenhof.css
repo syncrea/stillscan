@@ -1,0 +1,15 @@
+/* A made-up garden shop. Its whole look is these tokens; the brand colour alone would already do. */
+.lindenhof {
+  --stillscan-brand: #1f7a5c;
+  --stillscan-signal: #7fe0b8;
+  --stillscan-font: Nunito, system-ui, sans-serif;
+  --stillscan-font-weight-control: 600;
+  --stillscan-font-weight-strong: 800;
+  --stillscan-radius: 22px;
+  --stillscan-page-radius: 10px;
+  --stillscan-camera-surface: #3b3a36;
+  --stillscan-hint-background: #e4f3ec;
+  --stillscan-hint-text: #0f3d2e;
+  --stillscan-shutter-color: #1f7a5c;
+  --stillscan-shutter-radius: 18px;
+}

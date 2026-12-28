@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - first-version
   pull_request:
 
 permissions:
@@ -31,3 +32,43 @@ jobs:
       - run: pnpm format:check
       # The docs site is checked and built by docs.yml.
       - run: pnpm nx run-many -t lint typecheck test build --exclude=docs
+
+  # Simulated cameras in real time, without a GPU: they need the machine to
+  # themselves. The browsers are the same whatever the Node version.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell webkit
+      - run: pnpm nx run-many -t test-browser --exclude=docs --parallel=1
+
+  # The packages in apps built with Vite, webpack and Angular.
+  samples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell
+      - run: pnpm nx run-many -t build -p stillscan,model,model-docaligner
+      - run: pnpm samples

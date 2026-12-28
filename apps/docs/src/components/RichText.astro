@@ -1,0 +1,11 @@
+---
+/** A plain sentence with `code` in backticks, from one of the data files. */
+import { splitCode } from '../lib/rich-text';
+import Pieces from './Pieces.astro';
+
+interface Props {
+  readonly text: string;
+}
+---
+
+<Pieces pieces={splitCode(Astro.props.text)} />

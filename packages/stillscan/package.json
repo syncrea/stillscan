@@ -33,13 +33,16 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./worker": "./dist/scanner.worker.js",
+    "./ort-wasm-simd-threaded.wasm": "./dist/ort-wasm-simd-threaded.wasm",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "!dist/**/*.map",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.txt"
   ],
   "publishConfig": {
     "access": "public"
@@ -67,6 +70,23 @@
         "dependsOn": [
           "^build"
         ]
+      },
+      "test-browser": {
+        "inputs": [
+          "default",
+          "^production",
+          "{workspaceRoot}/vitest.browser.shared.mts",
+          "{workspaceRoot}/packages/model/src/**/*",
+          "{workspaceRoot}/packages/model-docaligner/src/**/*",
+          {
+            "externalDependencies": [
+              "vitest",
+              "@vitest/browser-playwright",
+              "playwright",
+              "onnxruntime-web"
+            ]
+          }
+        ]
       }
     }
   },
@@ -77,6 +97,9 @@
     "@stillscan/detection": "workspace:*",
     "@stillscan/fusion": "workspace:*",
     "@stillscan/imaging": "workspace:*",
-    "@stillscan/session": "workspace:*"
+    "@stillscan/session": "workspace:*",
+    "@stillscan/runtime": "workspace:*",
+    "@stillscan/testing": "workspace:*",
+    "onnxruntime-web": "1.31.1"
   }
 }

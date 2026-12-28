@@ -1,18 +1,433 @@
 ---
-import '@fontsource/geist-sans/400.css';
+
+import frameSingle from '../assets/frame-single.png';
+import frameStacked from '../assets/frame-stacked.png';
+import PhoneExample from '../components/PhoneExample.astro';
+import Sample from '../components/Sample.astro';
+import Scene from '../components/Scene.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { HERO_SCENE } from '../lib/scene';
+import { FIRST_GUIDE_PAGE, SITE } from '../lib/site';
+
+const steps = [
+  { title: 'Capture', text: 'Permission, camera choice and the best resolution on offer.' },
+  { title: 'Detect', text: 'A small model finds the four corners, in a worker.' },
+  { title: 'Stack', text: 'Blurry frames are dropped, the rest aligned and merged.' },
+  { title: 'Straighten', text: 'The page in its true proportions, however it was held.' },
+  { title: 'Enhance', text: 'Even light, contrast and sharpness. Never invented detail.' },
+] as const;
+
+const facts = [
+  { title: 'Private by design', text: 'No uploads and no telemetry. The model loads from your own server.' },
+  { title: 'No invented digits', text: 'Enhancement only works with what the camera saw. There is no generative step.' },
+  {
+    title: 'Falls back honestly',
+    text: 'If a stack turns out worse than the sharpest frame, you get the sharpest frame, and the result says so.',
+  },
+  { title: 'Codes, not sentences', text: 'Hints and errors are typed codes, so your app speaks its own language.' },
+] as const;
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>stillscan</title>
-  </head>
-  <body>
-    <main>
-      <h1>stillscan</h1>
-      <p>A headless document scanner for the browser. In development.</p>
-    </main>
-  </body>
-</html>
+<BaseLayout tone="desk">
+  <main id="main">
+    <div class="hero desk">
+      <div class="container">
+        <div>
+          <h1>Ten shaky frames. One still page.</h1>
+          <p class="hero-lead">
+            A document scanner for the browser. It runs the phone camera, finds the page, stacks the sharpest frames and hands you a
+            straight, clean image. Nothing leaves the device.
+          </p>
+          <div class="actions">
+            <code class="btn install">{SITE.installCommand}</code>
+            <a class="btn btn-white" href={FIRST_GUIDE_PAGE}>Read the guide</a>
+          </div>
+          <p class="hero-status">An early version. Names may still change before 1.0.</p>
+        </div>
+        <div class="stage"><Scene scene={HERO_SCENE} corners animated /></div>
+      </div>
+    </div>
+
+    <section>
+      <div class="container">
+        <h2>What stacking does</h2>
+        <p class="lead">
+          A single video frame of a dim room is mostly noise. stillscan aligns the best frames of a burst and averages them, so the noise
+          cancels and the print stays.
+        </p>
+        <div class="comparison">
+          <figure>
+            <img src={frameSingle.src} width="360" height="75" alt="Three lines of an invoice under heavy grain; the thin strokes are hard to make out." />
+            <figcaption>One frame. Simulated example.</figcaption>
+          </figure>
+          <figure>
+            <img src={frameStacked.src} width="360" height="75" alt="The same three lines with almost no grain; every digit is clear." />
+            <figcaption>Ten frames, aligned and stacked. Simulated example.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="joined">
+      <div class="container">
+        <h2>Five steps, each one replaceable</h2>
+        <ol class="steps">
+          {
+            steps.map(({ title, text }) => (
+              <li>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </section>
+
+    <section class="joined">
+      <div class="container code">
+        <div>
+          <h2>Bring your own interface</h2>
+          <p class="lead">The SDK draws nothing. It gives you typed states, corners and codes, and you decide what people see.</p>
+        </div>
+        <Sample file="landing" region="scan" />
+      </div>
+    </section>
+
+    <section class="ui">
+      <div class="container">
+        <div>
+          <h2>Or use ours, in your colours</h2>
+          <p class="lead">
+            The component package is a complete scanner: live view, hints, corner correction and multiple pages. Every colour, radius and word
+            is a token you can set.
+          </p>
+        </div>
+        <div class="phones" role="img" aria-label="The scanner component on two phones: once in blue and orange with the hint “Hold still”, once in grey and green with the German hint “Nicht bewegen”.">
+          <PhoneExample theme="stillscan" hint="Hold still" hintLang="en" />
+          <PhoneExample theme="other" hint="Nicht bewegen" hintLang="de" />
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="container">
+        <h2>Made for documents that matter</h2>
+        <div class="facts">
+          {
+            facts.map(({ title, text }) => (
+              <div>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="closing desk">
+      <div class="container">
+        <h2>Point it at a page.</h2>
+        <a class="btn btn-white" href={FIRST_GUIDE_PAGE}>Read the guide</a>
+      </div>
+    </div>
+  </main>
+</BaseLayout>
+
+<style>
+  /* ---------- hero ---------- */
+
+  .hero {
+    overflow-x: clip;
+  }
+
+  .hero .container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 24px;
+    align-items: center;
+  }
+
+  h1 {
+    font-size: 76px;
+    line-height: 0.98;
+    letter-spacing: -0.04em;
+  }
+
+  .hero-lead {
+    max-width: 30em;
+    margin: 26px 0 32px;
+    color: var(--on-desk-soft);
+    font-size: 20px;
+    line-height: 1.5;
+  }
+
+  .hero-status {
+    max-width: 32em;
+    margin-top: 18px;
+    color: var(--on-desk-soft);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  /* ---------- sections ---------- */
+
+  section {
+    padding: 112px 0;
+  }
+
+  section.joined {
+    padding-top: 0;
+  }
+
+  h2 {
+    font-size: 48px;
+  }
+
+  .lead {
+    max-width: 34em;
+    margin-top: 18px;
+    color: var(--soft);
+    font-size: 19px;
+  }
+
+  .comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 44px;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  .comparison img {
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+  }
+
+  figcaption {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    margin: 48px 0 0;
+    padding: 0;
+    border-top: 2px solid var(--ink);
+    list-style: none;
+  }
+
+  .steps li {
+    padding: 20px 20px 0 0;
+  }
+
+  .steps h3 {
+    margin-bottom: 8px;
+    font-size: 21px;
+  }
+
+  .steps p {
+    color: var(--soft);
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  .code {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 64px;
+    align-items: center;
+  }
+
+  .code :global(pre) {
+    min-width: 0;
+    padding: 28px;
+    font-size: 13.6px;
+    line-height: 1.8;
+  }
+
+  .ui {
+    background: var(--raised);
+  }
+
+  .ui .container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 56px;
+    align-items: center;
+  }
+
+  .phones {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 64px;
+    margin-top: 40px;
+  }
+
+  .facts div {
+    padding: 22px 0 30px;
+    border-top: 1px solid var(--line);
+  }
+
+  .facts h3 {
+    margin-bottom: 8px;
+    font-size: 22px;
+  }
+
+  .facts p {
+    color: var(--soft);
+  }
+
+  .closing {
+    padding: 104px 0;
+  }
+
+  .closing h2 {
+    margin-bottom: 32px;
+    font-size: 60px;
+  }
+
+  /* ---------- narrower screens ---------- */
+
+  @media (max-width: 1160px) {
+    h1 {
+      font-size: 60px;
+    }
+
+    .stage {
+      --scene-scale: 0.8;
+    }
+
+    .code {
+      gap: 40px;
+      grid-template-columns: 4fr 7fr;
+    }
+
+    .phones {
+      --scene-scale: 0.85;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .hero .container {
+      padding-block: 32px 64px;
+    }
+
+    h1 {
+      font-size: 50px;
+    }
+
+    .hero-lead {
+      font-size: 18px;
+    }
+
+    .stage {
+      --scene-scale: 0.64;
+    }
+
+    section {
+      padding: 88px 0;
+    }
+
+    h2 {
+      font-size: 40px;
+    }
+
+    .steps,
+    .code {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .steps li {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .steps h3 {
+      margin: 0;
+      line-height: 1.15;
+    }
+
+    .phones {
+      --scene-scale: 0.7;
+    }
+
+    .ui .container {
+      gap: 32px;
+    }
+  }
+
+  @media (max-width: 740px) {
+    .hero .container {
+      grid-template-columns: minmax(0, 1fr);
+      padding-block: 28px 12px;
+    }
+
+    .stage {
+      --scene-scale: 0.61;
+    }
+
+    section {
+      padding: 72px 0;
+    }
+
+    h2 {
+      font-size: 36px;
+    }
+
+    .comparison,
+    .ui .container,
+    .facts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .steps li {
+      display: block;
+    }
+
+    .steps h3 {
+      margin-bottom: 8px;
+    }
+
+    .phones {
+      gap: 12px;
+    }
+
+    .closing {
+      padding: 88px 0;
+    }
+
+    .closing h2 {
+      font-size: 42px;
+    }
+  }
+
+  @media (max-width: 389px) {
+    h1 {
+      font-size: 46px;
+    }
+
+    .stage {
+      --scene-scale: 0.55;
+    }
+
+    .phones {
+      --scene-scale: 0.64;
+    }
+  }
+</style>

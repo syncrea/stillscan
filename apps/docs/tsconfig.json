@@ -10,6 +10,15 @@
   "references": [
     {
       "path": "../../packages/stillscan"
+    },
+    {
+      "path": "../../packages/model"
+    },
+    {
+      "path": "../../packages/model-docaligner"
+    },
+    {
+      "path": "../../packages/ui"
     }
   ]
 }

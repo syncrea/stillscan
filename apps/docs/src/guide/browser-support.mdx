@@ -1,0 +1,31 @@
+---
+title: Browser support
+description: What a browser needs to have, and what happens when something is missing.
+group: In production
+order: 3
+---
+
+## What a browser needs
+
+For the camera:
+
+- a secure page, `getUserMedia`, `VideoFrame` and `requestVideoFrameCallback`
+
+For making pages, also from photos:
+
+- WebGL2 in a worker, with `OffscreenCanvas`
+- WebAssembly with SIMD
+
+Without the first group, `start()` fails with `camera-unsupported` and photos still work. Without WebGL2, pages cannot be made at all, and you get `graphics-unavailable`.
+
+One option depends on the browser: `maxExposureTime`, which [limits the exposure time](/guide/camera/#limit-the-exposure-time). It needs a browser and a camera that offer a manual `exposureMode`, `exposureTime` and `iso` to the page. Safari does not offer these today. Without them the camera decides by itself, as it does without the option.
+
+There is no need to check for features in advance. Call `start()` and act on the code. That also covers browsers that have a feature but do not let the page use it.
+
+## The components
+
+The components calculate their colours from your brand colour. That needs Safari 18, or Chrome 119, or later. In older browsers they keep neutral default colours, and the text on the brand colour stays white. If your brand colour is light, set `--stillscan-on-brand` as well.
+
+## Memory
+
+A stack of large frames takes up to 305 MB while a picture is taken. You can [lower the limit](/guide/image-quality/#change-the-settings) with `memoryLimit`, in bytes. The scanner then keeps fewer frames at hand and never scales them down.

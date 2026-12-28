@@ -18,11 +18,17 @@
     "tags": [
       "scope:internal",
       "layer:stage"
-    ]
+    ],
+    "targets": {
+      "test-browser": {}
+    }
   },
   "dependencies": {
     "@stillscan/core": "workspace:*",
     "@stillscan/graphics": "workspace:*"
   },
-  "description": "Burst processing: sharpness scoring, alignment and stacking."
+  "devDependencies": {
+    "@stillscan/testing": "workspace:*"
+  },
+  "description": "Turns frames of a page into one clean picture: sharpness scoring, alignment and a running stack."
 }

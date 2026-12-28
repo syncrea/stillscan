@@ -1,0 +1,95 @@
+---
+title: Your first scan
+description: From an empty page to a straight, readable image, with the finished components or with the SDK alone.
+group: Start
+order: 2
+---
+
+There are two ways to the first scan. The components bring a whole interface. The SDK alone gives you the picture, the corners and the codes, and you draw the rest. Both need a page served over HTTPS or from `localhost`.
+
+## With the components
+
+Put the scanner on the page and give it a size. It fills its box.
+
+```html
+<stillscan-scanner style="height: 100dvh"></stillscan-scanner>
+<script type="module" src="/scan.js"></script>
+```
+
+Then give it a scanner and listen for the finished pages.
+
+<Sample file="scan-component" region="component" />
+
+That is all. The element asks for the camera, shows hints, takes the picture when the phone is held still, and lets the person correct corners, choose a look and add more pages. When they are done, you get the files. Afterwards the element clears its pages and is ready for the next scan.
+
+Your app owns the scanner. Release it when you no longer need it:
+
+<Sample file="scan-component" region="dispose" />
+
+[Try it](/try/) runs this very combination on your own camera. The [components page](/components/) shows how to give it your colours and words.
+
+## With the SDK alone
+
+The rest of this page builds the same steps by hand.
+
+### Start the camera
+
+Create a scanner with a model. Nobody is asked for the camera yet.
+
+<Sample file="scan-sdk" region="create" />
+
+Hand it a video element. Starting asks for permission and shows the live picture there.
+
+<Sample file="scan-sdk" region="start" />
+
+Expected failures never throw. They come back as a result with a code, see [Hints and errors](/guide/hints-and-errors/).
+
+### Tell people what to do
+
+While the camera runs, the scanner tells its subscribers what it sees. Turn the hint into a sentence in your app's language and draw the outline of the page.
+
+<Sample file="scan-sdk" region="subscribe" />
+
+| Code          | What is going on                                |
+| ------------- | ----------------------------------------------- |
+| `no-page`     | No document in view                             |
+| `too-dark`    | Not enough light for a clean scan               |
+| `too-far`     | The page fills too little of the picture        |
+| `hold-still`  | Page found, waiting for a steady hand           |
+| `hold-longer` | Little light, so the picture takes a bit longer |
+
+These are the most common ones. [All hints](/guide/hints-and-errors/#hints) are listed with the errors.
+
+The corners are in pixels of the camera's picture, not of your page. An SVG over the video does the conversion for you, if its `viewBox` has the size of the picture:
+
+<Sample file="scan-sdk" region="outline" />
+
+If the video is cropped with `object-fit: cover`, give the SVG `preserveAspectRatio="xMidYMid slice"`, so that both are cut the same way.
+
+### Take the picture
+
+By default, the scanner takes the picture by itself once the page is held still. The new page then appears in `pages` of the snapshot. A button calls `capture()`:
+
+<Sample file="scan-sdk" region="capture" />
+
+Making the page takes longer than taking the picture, up to a few seconds on a phone. Tell people when they can lower the phone. `status` in the snapshot says how far it is:
+
+<Sample file="scan-sdk" region="status" />
+
+| `status`     | What is going on                                                                 |
+| ------------ | -------------------------------------------------------------------------------- |
+| `idle`       | The camera is off                                                                |
+| `starting`   | The browser asks for the camera                                                  |
+| `running`    | The scanner looks for a page                                                     |
+| `capturing`  | The picture is being taken. Hold still                                           |
+| `processing` | The picture is taken and the page is being made of it. The phone may move freely |
+
+During `processing` there is no outline and no hint. The camera has to stay on: `stop()` calls the capture off.
+
+The file is already straightened and enhanced. [Looks and export](/guide/looks-and-export/) shows how to change that.
+
+### Clean up
+
+<Sample file="scan-sdk" region="dispose" />
+
+The [API reference](/api/) lists everything the SDK has.

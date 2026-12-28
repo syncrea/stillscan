@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width"
+  /><title>stillscan landing mockup</title
+  ><link rel="stylesheet" href="base.css" />
+  <style>
+    .desk {
+      background: var(--desk);
+      color: var(--on-desk);
+    }
+    header .wrap {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      height: 72px;
+    }
+    header nav {
+      display: flex;
+      gap: 26px;
+    }
+    header nav a {
+      color: var(--on-desk-soft);
+      text-decoration: none;
+      font-size: 15.5px;
+    }
+    header .r {
+      margin-left: auto;
+    }
+    .hero .wrap {
+      display: grid;
+      grid-template-columns: 1fr 560px;
+      gap: 24px;
+      align-items: center;
+      min-height: 660px;
+    }
+    h1 {
+      font-size: 76px;
+      letter-spacing: -0.04em;
+      line-height: 0.98;
+    }
+    .hero .wrap > div > p {
+      font-size: 20px;
+      line-height: 1.5;
+      color: var(--on-desk-soft);
+      max-width: 30em;
+      margin: 26px 0 32px;
+    }
+    .stage {
+      position: relative;
+      width: 560px;
+      height: 660px;
+    }
+    .act {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .inst {
+      background: var(--desk-deep);
+      color: #fff;
+      font: 400 15px GeistMono;
+    }
+    .white {
+      background: #fff;
+      color: var(--desk);
+    }
+    section {
+      padding: 112px 0;
+    }
+    h2 {
+      font-size: 48px;
+    }
+    .lead {
+      color: var(--soft);
+      font-size: 19px;
+      max-width: 34em;
+      margin-top: 18px;
+    }
+    .cmp {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 44px;
+    }
+    .cmp canvas {
+      width: 100%;
+      display: block;
+      border-radius: 4px;
+    }
+    .cmp figure {
+      margin: 0;
+    }
+    figcaption {
+      color: var(--muted);
+      font-size: 15px;
+      margin-top: 10px;
+    }
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      margin-top: 48px;
+      border-top: 2px solid var(--ink);
+    }
+    .flow div {
+      padding: 20px 20px 0 0;
+    }
+    .flow h3 {
+      font-size: 21px;
+      margin-bottom: 8px;
+    }
+    .flow p {
+      font-size: 15.5px;
+      line-height: 1.5;
+      color: var(--soft);
+    }
+    .code {
+      display: grid;
+      grid-template-columns: 5fr 7fr;
+      gap: 64px;
+      align-items: center;
+    }
+    pre {
+      margin: 0;
+      background: var(--ink);
+      color: #e8ebff;
+      padding: 28px;
+      border-radius: 6px;
+      font-size: 13.6px;
+      line-height: 1.8;
+      overflow: auto;
+    }
+    pre i {
+      font-style: normal;
+      color: #ff9b80;
+    }
+    pre u {
+      text-decoration: none;
+      color: #9fb0ff;
+    }
+    .ui {
+      background: var(--raised);
+    }
+    .ui .wrap {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 56px;
+      align-items: center;
+    }
+    .phones {
+      display: flex;
+      gap: 20px;
+      justify-content: center;
+    }
+    .ph {
+      width: 232px;
+      height: 470px;
+      border-radius: 30px;
+      border: 7px solid #10132b;
+      overflow: hidden;
+      position: relative;
+      background: var(--d);
+    }
+    .ph .hint {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      top: 22px;
+      text-align: center;
+      font-weight: 500;
+      font-size: 15px;
+      padding: 8px;
+      border-radius: var(--rad);
+      background: var(--hb);
+      color: var(--hc);
+    }
+    .ph .shut {
+      position: absolute;
+      left: 50%;
+      bottom: 20px;
+      translate: -50%;
+      width: 58px;
+      height: 58px;
+      border-radius: var(--sr);
+      background: var(--ac);
+      border: 4px solid #fff;
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 64px;
+      margin-top: 40px;
+    }
+    .facts div {
+      border-top: 1px solid var(--line);
+      padding: 22px 0 30px;
+    }
+    .facts h3 {
+      font-size: 22px;
+      margin-bottom: 8px;
+    }
+    .facts p {
+      color: var(--soft);
+    }
+    .cta {
+      padding: 104px 0;
+    }
+    .cta h2 {
+      font-size: 60px;
+    }
+    .cta .act {
+      margin-top: 32px;
+    }
+    footer {
+      padding: 32px 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    footer .wrap {
+      display: flex;
+      gap: 28px;
+      align-items: center;
+    }
+    footer .l {
+      margin-left: auto;
+    }
+    @media (max-width: 800px) {
+      header nav {
+        display: none;
+      }
+      .hero .wrap {
+        grid-template-columns: 1fr;
+        padding-top: 28px;
+      }
+      h1 {
+        font-size: 50px;
+      }
+      .hero .wrap > div > p {
+        font-size: 18px;
+      }
+      .stage {
+        width: 342px;
+        height: 430px;
+      }
+      .stage > * {
+        zoom: 0.63;
+      }
+      section {
+        padding: 72px 0;
+      }
+      h2 {
+        font-size: 36px;
+      }
+      .cmp,
+      .code,
+      .ui .wrap,
+      .facts {
+        grid-template-columns: 1fr;
+      }
+      .code,
+      .ui .wrap {
+        gap: 32px;
+      }
+      .flow {
+        grid-template-columns: 1fr;
+      }
+      .flow div {
+        padding: 16px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .phones {
+        gap: 12px;
+      }
+      .ph {
+        width: 165px;
+        height: 350px;
+        border-radius: 22px;
+        border-width: 5px;
+      }
+      .ph .in {
+        zoom: 0.72;
+      }
+      .cta h2 {
+        font-size: 42px;
+      }
+      footer .wrap {
+        flex-wrap: wrap;
+      }
+      footer .l {
+        margin: 0;
+      }
+    }
+  </style>
+  <div class="desk">
+    <header>
+      <div class="wrap">
+        <a class="brand"><span id="m"></span>stillscan</a>
+        <nav><a>Guide</a><a>Components</a><a>API</a><a>Try it</a></nav>
+        <a class="r" style="color: #fff; font-size: 15.5px">GitHub</a>
+      </div>
+    </header>
+    <div class="hero">
+      <div class="wrap">
+        <div>
+          <h1>Ten shaky frames. One still page.</h1>
+          <p>
+            A document scanner for the browser. It runs the phone camera, finds
+            the page, stacks the sharpest frames and hands you a straight, clean
+            image. Nothing leaves the device.
+          </p>
+          <div class="act">
+            <span class="btn inst">npm i @syncrea/stillscan</span
+            ><a class="btn white">Try it on your phone</a>
+          </div>
+        </div>
+        <div class="stage" id="st"></div>
+      </div>
+    </div>
+  </div>
+  <main>
+    <section>
+      <div class="wrap">
+        <h2>What stacking does</h2>
+        <p class="lead">
+          A single video frame of a dim room is mostly noise. stillscan aligns
+          the best frames of a burst and averages them, so the noise cancels and
+          the print stays.
+        </p>
+        <div class="cmp">
+          <figure>
+            <canvas id="c1" width="1080" height="225"></canvas>
+            <figcaption>One frame</figcaption>
+          </figure>
+          <figure>
+            <canvas id="c2" width="1080" height="225"></canvas>
+            <figcaption>
+              Ten frames, aligned and stacked. Simulated example.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+    <section style="padding-top: 0">
+      <div class="wrap">
+        <h2>Five steps, each one replaceable</h2>
+        <div class="flow">
+          <div>
+            <h3>Capture</h3>
+            <p>Permission, camera choice and the best resolution on offer.</p>
+          </div>
+          <div>
+            <h3>Detect</h3>
+            <p>A small model finds the four corners, in a worker.</p>
+          </div>
+          <div>
+            <h3>Stack</h3>
+            <p>Blurry frames are dropped, the rest aligned and merged.</p>
+          </div>
+          <div>
+            <h3>Straighten</h3>
+            <p>The page in its true proportions, however it was held.</p>
+          </div>
+          <div>
+            <h3>Enhance</h3>
+            <p>Even light, contrast and sharpness. Never invented detail.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section style="padding-top: 0">
+      <div class="wrap code">
+        <div>
+          <h2>Bring your own interface</h2>
+          <p class="lead">
+            The SDK draws nothing. It gives you typed states, corners and codes,
+            and you decide what people see.
+          </p>
+        </div>
+        <pre><i>import</i> { createScanner } <i>from</i> <u>'@syncrea/stillscan'</u>;
+<i>import</i> { pageDetector } <i>from</i> <u>'@syncrea/stillscan-model'</u>;
+
+<i>const</i> scanner = createScanner({ model: pageDetector() });
+
+scanner.subscribe(({ hint, corners }) =&gt; draw(hint, corners));
+
+<i>await</i> scanner.start(video);
+<i>const</i> page = <i>await</i> scanner.capture();
+<i>const</i> image = <i>await</i> page.toBlob({ preset: <u>'grey'</u> });</pre>
+      </div>
+    </section>
+    <section class="ui">
+      <div class="wrap">
+        <div>
+          <h2>Or use ours, in your colours</h2>
+          <p class="lead">
+            The component package is a complete scanner: live view, hints,
+            corner correction and multiple pages. Every colour, radius and word
+            is a token you can set.
+          </p>
+          <p style="margin-top: 22px"><a>See the components</a></p>
+        </div>
+        <div class="phones">
+          <div
+            class="ph"
+            style="
+              --d: #2438e8;
+              --ac: #ff5b35;
+              --rad: 6px;
+              --sr: 50%;
+              --hb: #fff;
+              --hc: #0e1233;
+            "
+            id="p1"
+          ></div>
+          <div
+            class="ph"
+            style="
+              --d: #3b3a36;
+              --ac: #1f7a5c;
+              --rad: 22px;
+              --sr: 18px;
+              --hb: #e4f3ec;
+              --hc: #0f3d2e;
+            "
+            id="p2"
+          ></div>
+        </div>
+      </div>
+    </section>
+    <section>
+      <div class="wrap">
+        <h2>Made for documents that matter</h2>
+        <div class="facts">
+          <div>
+            <h3>Private by design</h3>
+            <p>
+              No uploads and no telemetry. The model loads from your own server.
+            </p>
+          </div>
+          <div>
+            <h3>No invented digits</h3>
+            <p>
+              Enhancement only works with what the camera saw. There is no
+              generative step.
+            </p>
+          </div>
+          <div>
+            <h3>Falls back honestly</h3>
+            <p>
+              If a stack turns out worse than the sharpest frame, you get the
+              sharpest frame, and the result says so.
+            </p>
+          </div>
+          <div>
+            <h3>Codes, not sentences</h3>
+            <p>
+              Hints and errors are typed codes, so your app speaks its own
+              language.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div class="desk cta">
+    <div class="wrap">
+      <h2>Point it at a page.</h2>
+      <div class="act">
+        <a class="btn white">Read the guide</a
+        ><a class="btn inst" style="font-family: Geist">API reference</a>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <div class="wrap">
+      <a class="brand" style="font-size: 18px; color: var(--ink)"
+        ><span id="m2"></span>stillscan</a
+      ><span>Guide</span><span>API</span><span>GitHub</span
+      ><span class="l">MIT License · syncrea</span>
+    </div>
+  </footer>
+  <script src="base.js"></script>
+  <script>
+    m.innerHTML = mark(28, '#fff', '#fff');
+    m2.innerHTML = mark(22, '#2438e8', '#2438e8');
+    document.fonts.load('500 11px Geist').then(() => {
+      crop(c1, 1);
+      crop(c2, 10);
+    });
+    st.style.width = '560px';
+    st.style.height = '660px';
+    scene(
+      st,
+      [
+        [92, 96],
+        [452, 54],
+        [520, 560],
+        [60, 604],
+      ],
+      { ghosts: 9, amp: 70 },
+    );
+    if (innerWidth < 800) {
+      st.style.width = st.style.height = '';
+    }
+    for (const [p, l, h] of [
+      [p1, '#ff5b35', 'Hold still'],
+      [p2, '#7fe0b8', 'Nicht bewegen'],
+    ]) {
+      const d = document.createElement('div');
+      d.className = 'in';
+      d.style.cssText = 'position:absolute;width:218px;height:456px';
+      p.append(d);
+      scene(
+        d,
+        [
+          [34, 92],
+          [182, 82],
+          [200, 318],
+          [22, 330],
+        ],
+        { ghosts: 4, amp: 16, line: l, corners: false },
+      );
+      p.insertAdjacentHTML(
+        'beforeend',
+        `<div class="hint">${h}</div><div class="shut"></div>`,
+      );
+    }
+  </script>
+</html>

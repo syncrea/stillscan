@@ -1,0 +1,70 @@
+---
+title: Capture and image quality
+description: What stacking does for a scan, what it cannot do, and how to adjust it.
+group: Pages and quality
+order: 1
+---
+
+In good light a single sharp frame is all a page needs. In dim light it is noisy, and thin strokes drown. stillscan measures which one it is: it takes the sharpest frame at once, or merges several into one.
+
+## How a picture is taken
+
+1. **Collect.** As soon as a page is in view, the scanner looks at the frames. It crops them to the page and measures how sharp and how noisy they are. This starts before the shutter, so a capture often waits for nothing.
+2. **Decide.** If the frames are clean, the sharpest one is the picture and the next two steps are left out. If they are noisy, it works out how many it has to merge.
+3. **Align.** Each good frame is laid exactly over the sharpest one. Frames that do not fit are dropped.
+4. **Merge.** The frame is added to the running picture. Where it disagrees with the others, for example because of a finger or a moving shadow, that part is left out.
+5. **Stop.** The picture is taken when the frames for it are at hand. People hold still for half a second after the shutter at most, or for one and a half when the light is bad. Then the hint is `hold-longer`.
+6. **Check.** If fewer than three frames fit together, or the result is clearly less sharp than the best single frame, you get that frame instead. In dim light the scanner accepts a softer result, because there the noise costs more.
+
+The components show the progress as a line in the hint. In your own interface, use `pictureProgress` from the snapshot. It runs from 0 to 1.
+
+Until the capture ends, `status` is `capturing` and the phone has to be held still. Then it changes to `processing`: the page is straightened and enhanced, which needs no camera any more. The components freeze the picture at that moment and say that it is taken.
+
+## What stacking does
+
+It removes noise. Merging four times as many frames halves the noise. Thin strokes and pale print then stand out from the paper.
+
+## What it does not do
+
+- **It does not remove blur.** If every frame is blurred, the result is blurred. Hints such as `hold-still` are there to prevent that.
+- **It does not add detail.** Print that is too small for the camera's pixels stays unreadable. Only moving closer helps, or a better camera.
+- **It invents nothing.** There is no generative step. Every pixel comes from what the camera saw.
+- **It does not flatten paper.** A curved or creased page keeps its curves.
+- **It does not remove glare** that is in the same place in every frame.
+
+## See how a page came about
+
+Every page says how its picture was made:
+
+<Sample file="capture" region="origin" />
+
+| Reason            | Why it is a single frame                          |
+| ----------------- | ------------------------------------------------- |
+| `low-noise`       | It is clean enough on its own, the usual case.    |
+| `requested`       | You turned stacking off.                          |
+| `too-few-sharp`   | Too few frames were sharp enough or came in time. |
+| `too-few-aligned` | The page moved too much.                          |
+| `less-sharp`      | The stack was less sharp than the best frame.     |
+| `stacking-failed` | Aligning or merging failed.                       |
+
+None of these is an error. The page is usable in every case.
+
+## Change the settings
+
+`noiseTarget` is the noise a picture may have, as a share of the paper's brightness. Below it a single frame is taken; above it frames are merged until it is met. A lower target merges more often and takes longer. `timeLimit` and `noisyTimeLimit` are how long people hold still at most after the shutter, in clean and in noisy light.
+
+The default target comes from simulated pictures. Phones remove noise on their own before a browser sees the picture, so a dark frame can measure clean and still have lost thin strokes. If your scans come from dim places, look at `light` in the [diagnostics](/guide/diagnostics/) and try a lower target.
+
+With `sharpest`, nothing is stacked at all.
+
+<Sample file="capture" region="settings" />
+
+## Automatic capture
+
+The scanner takes the picture once the page has been steady for about a third of a second. After that it waits until the page changes or leaves the picture, so the same page is not taken twice. To leave the moment to the person, turn it off:
+
+<Sample file="capture" region="auto" />
+
+`capture()` works with or without automatic capture. If an automatic one is already running, it returns that one. When no page is found, it takes the whole picture and sets `isDetected` to `false`.
+
+While a person looks at a finished page, [pause the scanner](/guide/pages/#pause-while-a-page-is-checked). The limits behind steadiness and hints can be changed with [`session`](/api/#SessionSettingsOverrides).

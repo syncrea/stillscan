@@ -1,0 +1,56 @@
+{
+  "name": "@stillscan/benchmark",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs the real SDK in a browser on simulated pages and reports what it finds and what can be read.",
+  "type": "module",
+  "nx": {
+    "name": "benchmark",
+    "tags": [
+      "scope:internal",
+      "layer:benchmark"
+    ],
+    "targets": {
+      "build": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "vite build",
+          "cwd": "{projectRoot}"
+        },
+        "cache": true,
+        "inputs": [
+          "production",
+          "^production"
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ],
+        "dependsOn": [
+          "^build"
+        ]
+      },
+      "bench": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "node --experimental-strip-types --disable-warning=ExperimentalWarning run.mts",
+          "cwd": "{projectRoot}"
+        },
+        "dependsOn": [
+          "build"
+        ]
+      }
+    }
+  },
+  "dependencies": {
+    "@stillscan/core": "workspace:*",
+    "@stillscan/testing": "workspace:*",
+    "@syncrea/stillscan": "workspace:*",
+    "@syncrea/stillscan-model": "workspace:*",
+    "@syncrea/stillscan-model-docaligner": "workspace:*"
+  },
+  "devDependencies": {
+    "@tesseract.js-data/deu": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "tesseract.js": "7.0.0"
+  }
+}

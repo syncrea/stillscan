@@ -1,12 +1,12 @@
 ---
 name: release
-description: Version and publish @syncrea/stillscan, @syncrea/stillscan-ui and @syncrea/stillscan-model-docaligner. The full nx release (version, changelog, commit, tag, push, GitHub release, npm publish with provenance) runs in the Release GitHub Actions workflow after a manual approval. Use when asked to cut a release, bump the version, generate the changelog or publish. Publishing is outward-facing, so always dry-run first and get explicit confirmation.
+description: Version and publish @syncrea/stillscan, @syncrea/stillscan-ui, @syncrea/stillscan-model and @syncrea/stillscan-model-docaligner. The full nx release (version, changelog, commit, tag, push, GitHub release, npm publish with provenance) runs in the Release GitHub Actions workflow after a manual approval. Use when asked to cut a release, bump the version, generate the changelog or publish. Publishing is outward-facing, so always dry-run first and get explicit confirmation.
 ---
 
 # Release
 
 `nx.json` configures `nx release` for the public packages (`stillscan`, `ui`,
-`model-docaligner`) in **lockstep**: one version number for all. Internal `@stillscan/*`
+`model`, `model-docaligner`) in **lockstep**: one version number for all. Internal `@stillscan/*`
 libraries are private and bundled, so they are never published.
 
 Releases run in `.github/workflows/release.yml`, never on a developer
@@ -35,7 +35,7 @@ releases `main`'s tip when CI passed for it.
 
 1. Make sure `main` is pushed and its CI run passed.
 2. Preview locally, which changes nothing:
-   `pnpm nx release [specifier] --dry-run --yes`. Show the user the planned
+   `pnpm nx release [specifier] --dry-run --yes` (add `--first-release` as long as there is no tag). Show the user the planned
    version and changelog. A `docs:` or `chore:` commit alone does not bump the
    version; nothing is released then.
 3. **Stop and ask for confirmation.** Publishing cannot be undone.
@@ -46,7 +46,8 @@ releases `main`'s tip when CI passed for it.
 ## Prerequisites (one-time, done by the maintainer)
 
 - GitHub: Settings → Environments → `release`, with the maintainer as a
-  required reviewer, and deployments limited to `main`.
+  required reviewer, and deployments limited to `main`. Then set the repository
+  variable `RELEASES_ENABLED` to `true`; until then the workflow does nothing.
 - npm, for each package: Settings → Trusted publishing → GitHub Actions,
   repository `syncrea/stillscan`, workflow `release.yml`, environment `release`.
   A new configuration must be used for a first publish within 2 days, or it

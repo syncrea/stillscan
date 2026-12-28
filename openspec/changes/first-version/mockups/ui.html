@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>stillscan-ui mockup</title
+  ><link rel="stylesheet" href="base.css" />
+  <style>
+    body {
+      width: 1720px;
+      padding: 48px;
+      background: var(--bg);
+    }
+    .r {
+      display: flex;
+      gap: 30px;
+    }
+    figure {
+      margin: 0;
+      width: 300px;
+    }
+    figcaption {
+      margin-top: 16px;
+      font-size: 16px;
+      line-height: 1.45;
+      color: var(--soft);
+    }
+    figcaption b {
+      color: var(--ink);
+      font-weight: 600;
+      display: block;
+    }
+    .ph {
+      width: 300px;
+      height: 620px;
+      border-radius: 38px;
+      border: 8px solid #0c0f24;
+      overflow: hidden;
+      position: relative;
+      background: #4a4038;
+      color: #fff;
+    }
+    .ph.v {
+      background: linear-gradient(160deg, #6b5a4a, #3d342c);
+    }
+    .ph.p {
+      background: #f5f6fb;
+      color: var(--ink);
+    }
+    .hint {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      top: 26px;
+      padding: 11px;
+      text-align: center;
+      font-weight: 500;
+      font-size: 16px;
+      line-height: 1.3;
+      border-radius: 6px;
+      background: #fff;
+      color: #0e1233;
+    }
+    .bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 112px;
+      display: grid;
+      grid-template-columns: 1fr 76px 1fr;
+      align-items: center;
+      justify-items: center;
+      background: #0c0f24;
+      font-size: 14.5px;
+    }
+    .sh {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: #ff5b35;
+    }
+    .th {
+      width: 38px;
+      height: 52px;
+      background: #fff;
+      border-radius: 2px;
+      color: #0e1233;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+    }
+    .top {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      top: 20px;
+      display: flex;
+      justify-content: space-between;
+      font-weight: 500;
+      font-size: 16px;
+      align-items: center;
+    }
+    .pr {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 22px;
+      height: 50px;
+      border-radius: 6px;
+      background: var(--desk);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 500;
+    }
+    .seg {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 88px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      font-size: 13.5px;
+      text-align: center;
+      border: 1px solid #b9bfdd;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .seg span {
+      padding: 9px 0;
+    }
+    .seg .on {
+      background: #0e1233;
+      color: #fff;
+    }
+  </style>
+  <div class="r">
+    <figure>
+      <div class="ph v" id="a"></div>
+      <figcaption>
+        <b>Looking</b>One hint at a time. The shutter works at any moment.
+      </figcaption>
+    </figure>
+    <figure>
+      <div class="ph v" id="b"></div>
+      <figcaption>
+        <b>Found, holding</b>The outline follows the page. It captures by itself
+        once steady.
+      </figcaption>
+    </figure>
+    <figure>
+      <div class="ph p" id="c"></div>
+      <figcaption>
+        <b>Correcting corners</b>Drag a corner. A magnifier shows what the
+        finger covers.
+      </figcaption>
+    </figure>
+    <figure>
+      <div class="ph p" id="d"></div>
+      <figcaption>
+        <b>Reviewing</b>Pick a look, retake, or keep the page.
+      </figcaption>
+    </figure>
+    <figure>
+      <div class="ph p" id="e"></div>
+      <figcaption>
+        <b>Pages</b>Reorder, delete or add. The app receives the images.
+      </figcaption>
+    </figure>
+  </div>
+  <script src="base.js"></script>
+  <script>
+    const box = (p, w = 284, h = 604) => {
+      const d = document.createElement('div');
+      d.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px`;
+      p.append(d);
+      return d;
+    };
+    const bar = (n) =>
+      `<div class="bar"><span>Photos</span><span class="sh"></span>${n ? `<span class="th">${n}</span>` : '<span>Cancel</span>'}</div>`;
+    const far = [
+      [118, 190],
+      [206, 178],
+      [222, 300],
+      [108, 308],
+    ];
+    scene(box(a), far, { ghosts: 0, final: false });
+    a.insertAdjacentHTML(
+      'beforeend',
+      '<div class="hint">Move closer to the page</div>' + bar(0),
+    );
+    const q = [
+      [42, 118],
+      [236, 104],
+      [258, 434],
+      [24, 446],
+    ];
+    scene(box(b), q, { ghosts: 5, amp: 20 });
+    b.insertAdjacentHTML(
+      'beforeend',
+      '<div class="hint">Hold still</div>' + bar(2),
+    );
+    const dk = box(c);
+    dk.style.cssText +=
+      'background:linear-gradient(160deg,#6b5a4a,#3d342c);top:62px;height:460px';
+    scene(
+      dk,
+      [
+        [42, 56],
+        [236, 42],
+        [258, 372],
+        [24, 384],
+      ],
+      { ghosts: 0 },
+    );
+    c.insertAdjacentHTML(
+      'beforeend',
+      '<div class="top"><span>Back</span><span>Adjust corners</span><span style="opacity:0">Back</span></div><div class="pr">Apply</div>',
+    );
+    const z = document.createElement('div');
+    z.style.cssText =
+      'position:absolute;right:14px;top:74px;width:96px;height:96px;border-radius:50%;border:3px solid #fff;overflow:hidden;background:#574a3e';
+    z.innerHTML =
+      '<div style="position:absolute;left:48px;top:44px;width:200px;height:200px;background:#fff;rotate:-4deg"></div><svg style="position:absolute;inset:0" width="90" height="90"><path d="M45 34v22M34 45h22" stroke="#ff5b35" stroke-width="2.5"/></svg>';
+    c.append(z);
+    const flat = (p, x, y, s) => {
+      const d = document.createElement('div');
+      d.style.cssText = `position:absolute;left:${x}px;top:${y}px;transform-origin:0 0;transform:scale(${s});box-shadow:0 10px 30px rgba(14,18,51,.22)`;
+      d.innerHTML = sheet();
+      p.append(d);
+    };
+    flat(d, 32, 66, 0.52);
+    d.insertAdjacentHTML(
+      'beforeend',
+      '<div class="top"><span>Retake</span><span>Corners</span></div><div class="seg"><span>Original</span><span class="on">Colour</span><span>Grey</span><span>B/W</span></div><div class="pr">Keep page</div>',
+    );
+    [
+      [20, 76],
+      [152, 76],
+      [20, 276],
+    ].forEach(([x, y], i) => {
+      flat(e, x, y, 0.267);
+      e.insertAdjacentHTML(
+        'beforeend',
+        `<span style="position:absolute;left:${x}px;top:${y + 162}px;font-size:14px;font-weight:500">Page ${i + 1}</span>`,
+      );
+    });
+    e.insertAdjacentHTML(
+      'beforeend',
+      '<div style="position:absolute;left:152px;top:276px;width:112px;height:158px;border:2px dashed #9aa3d0;border-radius:4px;display:grid;place-items:center;font-size:15px;font-weight:500;color:var(--desk)">Add page</div><div class="top"><span>3 pages</span><span>Cancel</span></div><div class="pr">Done</div>',
+    );
+  </script>
+</html>

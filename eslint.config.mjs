@@ -30,8 +30,47 @@ export default [
               onlyDependOnLibsWithTags: ['layer:core'],
             },
             {
+              sourceTag: 'layer:runtime',
+              onlyDependOnLibsWithTags: ['layer:core'],
+            },
+            {
               sourceTag: 'layer:stage',
-              onlyDependOnLibsWithTags: ['layer:core', 'layer:graphics'],
+              onlyDependOnLibsWithTags: [
+                'layer:core',
+                'layer:graphics',
+                'layer:runtime',
+                'layer:testing',
+              ],
+            },
+            {
+              // Fictional documents and simulated bursts. Tests and the
+              // benchmark use them; nothing published may bundle them.
+              sourceTag: 'layer:testing',
+              onlyDependOnLibsWithTags: ['layer:core'],
+            },
+            {
+              // The device lab measures the parts; its scanning pages use only
+              // the published packages, like an app.
+              sourceTag: 'layer:lab',
+              onlyDependOnLibsWithTags: [
+                'layer:public',
+                'layer:model',
+                'layer:ui',
+                'layer:core',
+                'layer:graphics',
+                'layer:runtime',
+                'layer:stage',
+              ],
+            },
+            {
+              // Measures the published packages on simulated pages.
+              sourceTag: 'layer:benchmark',
+              onlyDependOnLibsWithTags: [
+                'layer:core',
+                'layer:testing',
+                'layer:public',
+                'layer:model',
+              ],
             },
             {
               sourceTag: 'layer:session',
@@ -42,8 +81,10 @@ export default [
               onlyDependOnLibsWithTags: [
                 'layer:core',
                 'layer:graphics',
+                'layer:runtime',
                 'layer:stage',
                 'layer:session',
+                'layer:testing',
               ],
             },
             {

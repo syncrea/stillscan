@@ -1,0 +1,79 @@
+{
+  "name": "@stillscan/lab",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Device lab: a page that measures what a phone's camera, memory and GPU can do.",
+  "type": "module",
+  "nx": {
+    "name": "lab",
+    "tags": [
+      "scope:internal",
+      "layer:lab"
+    ],
+    "targets": {
+      "test-browser": {
+        "inputs": [
+          "default",
+          "^production",
+          "{workspaceRoot}/vitest.browser.shared.mts",
+          "{workspaceRoot}/packages/stillscan/src/*.testing.ts",
+          "{workspaceRoot}/packages/testing/src/**/*",
+          {
+            "externalDependencies": [
+              "vitest",
+              "@vitest/browser-playwright",
+              "playwright",
+              "onnxruntime-web"
+            ]
+          }
+        ]
+      },
+      "build": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "vite build",
+          "cwd": "{projectRoot}"
+        },
+        "cache": true,
+        "inputs": [
+          "production",
+          "^production"
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ],
+        "dependsOn": [
+          "^build"
+        ]
+      },
+      "serve": {
+        "executor": "nx:run-commands",
+        "continuous": true,
+        "options": {
+          "command": "vite preview",
+          "cwd": "{projectRoot}"
+        },
+        "dependsOn": [
+          "build"
+        ]
+      }
+    }
+  },
+  "dependencies": {
+    "@stillscan/camera": "workspace:*",
+    "@stillscan/core": "workspace:*",
+    "@stillscan/detection": "workspace:*",
+    "@stillscan/fusion": "workspace:*",
+    "@stillscan/graphics": "workspace:*",
+    "@stillscan/imaging": "workspace:*",
+    "@stillscan/runtime": "workspace:*",
+    "onnxruntime-web": "1.31.1",
+    "@syncrea/stillscan": "workspace:*",
+    "@syncrea/stillscan-model": "workspace:*",
+    "@syncrea/stillscan-model-docaligner": "workspace:*",
+    "@syncrea/stillscan-ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "^2.3.0"
+  }
+}

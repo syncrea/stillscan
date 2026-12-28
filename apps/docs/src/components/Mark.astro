@@ -1,0 +1,34 @@
+---
+/**
+ * The mark: two frames still moving, one page at rest. It takes the text
+ * colour. Up to 20 px it switches to a simpler drawing with one moving frame,
+ * which stays readable in a browser tab. The files in `public/brand` hold the
+ * same drawings.
+ */
+interface Props {
+  /** Width and height in px. */
+  readonly size?: number;
+}
+
+const { size = 28 } = Astro.props;
+const isSmall = size <= 20;
+---
+
+<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {
+    isSmall ? (
+      <>
+        <path d="M9.1 3.6h8.8v13.8H9.1z" transform="rotate(-20 19 18.5)" stroke="currentColor" stroke-width="2.2" opacity=".7" />
+        <rect x="8.5" y="2.5" width="11" height="16" rx=".9" fill="currentColor" />
+      </>
+    ) : (
+      <>
+        <g stroke="currentColor" stroke-width="1.5">
+          <path d="M9.75 3.25h9v14h-9z" transform="rotate(-26 19.5 18)" opacity=".5" />
+          <path d="M9.75 3.25h9v14h-9z" transform="rotate(-13 19.5 18)" opacity=".8" />
+        </g>
+        <rect x="9" y="2.5" width="10.5" height="15.5" rx=".9" fill="currentColor" />
+      </>
+    )
+  }
+</svg>

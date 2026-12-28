@@ -1,0 +1,175 @@
+/** What the exposure page works out from its numbers. Light is linear: twice the light is twice the number. */
+import {
+  clamp,
+  type Exposure,
+  type ExposureLimits,
+} from '@stillscan/camera/exposure';
+
+/** One look at the picture. */
+export interface LightSample {
+  /** By `performance.now()`. */
+  readonly at: number;
+  /** Frames that the browser has shown so far, also those that were not looked at. */
+  readonly presented: number;
+  readonly light: number;
+}
+
+/** The ISO that keeps the light at another exposure time. */
+export const exposureFor = (
+  time: number,
+  { time: knownTime, iso }: Exposure,
+  limits: ExposureLimits,
+): Exposure & { readonly isLimited: boolean } => {
+  const wanted = (knownTime * iso) / time;
+  const possible = Math.round(clamp(wanted, limits.iso));
+  return {
+    time,
+    iso: possible,
+    isLimited: Math.abs(possible / wanted - 1) > 0.05,
+  };
+};
+
+/**
+ * The next try on the way to a brightness. The ISO changes first; the time
+ * only makes up for what the ISO's limits do not allow.
+ *
+ * @param ratio - Measured light as a share of the wanted light.
+ */
+export const correctExposure = (
+  { time, iso }: Exposure,
+  ratio: number,
+  limits: ExposureLimits,
+): Exposure => {
+  // White and black hide how far off the light is, so go in bounded steps.
+  const factor = clamp(1 / Math.max(ratio, 1e-6), { min: 1 / 8, max: 8 });
+  const nextIso = Math.round(clamp(iso * factor, limits.iso));
+  const rest = factor / (nextIso / iso);
+  return {
+    iso: nextIso,
+    time: Math.abs(rest - 1) > 0.1 ? clamp(time * rest, limits.time) : time,
+  };
+};
+
+const median = (values: readonly number[]): number =>
+  [...values].sort((a, b) => a - b)[values.length >> 1] ?? NaN;
+
+/** The light of the latest looks. */
+export const latestLight = (samples: readonly LightSample[]): number =>
+  median(samples.slice(-4).map(({ light }) => light));
+
+/** Whether the latest looks agree with each other. */
+export const isSteady = (samples: readonly LightSample[]): boolean => {
+  const latest = samples.slice(-4).map(({ light }) => light);
+  const middle = median(latest);
+  return (
+    latest.length === 4 &&
+    latest.every((light) => Math.abs(light - middle) <= middle * 0.05 + 0.002)
+  );
+};
+
+export interface VisibleChange {
+  readonly milliseconds: number;
+  readonly frames: number;
+}
+
+/**
+ * When a change showed: the first look from which on the light stays nearer to
+ * its new value than to the old one. Nothing when the light stayed the same.
+ *
+ * @param start - The last look before the change was asked for.
+ */
+export const findChange = (
+  start: LightSample,
+  samples: readonly LightSample[],
+): VisibleChange | undefined => {
+  const before = start.light;
+  const after = latestLight(samples);
+  if (!(Math.abs(after - before) > Math.max(before, after) * 0.15)) {
+    return undefined;
+  }
+  const middle = (before + after) / 2;
+  const isNew = ({ light }: LightSample): boolean =>
+    after > before ? light > middle : light < middle;
+  const lastOld = samples.map(isNew).lastIndexOf(false);
+  const first = samples[lastOld + 1];
+  return (
+    first && {
+      milliseconds: Math.round(first.at - start.at),
+      frames: first.presented - start.presented,
+    }
+  );
+};
+
+/**
+ * Stripes from a flickering lamp: how much the light along the picture differs
+ * from one frame to the next, as a share. What the picture shows is the same
+ * in both and drops out, as does a change of the whole picture.
+ *
+ * Stripes of a 100 Hz lamp stand still at exactly 20 or 25 frames per second.
+ * Then this does not see them.
+ *
+ * @param profiles - Light along the picture, one list per frame.
+ */
+export const stripes = (
+  profiles: readonly (readonly number[])[],
+): number | undefined => {
+  const spreads = profiles.slice(1).map((profile, i) => {
+    const ratios = profile.map((light, k) =>
+      Math.log(Math.max(light, 1e-3) / Math.max(profiles[i][k], 1e-3)),
+    );
+    // A person's hand moves the picture, and an edge that passes is no stripe.
+    const middle = median(ratios);
+    const sorted = ratios
+      .map((ratio) => Math.abs(ratio - middle))
+      .sort((a, b) => a - b);
+    // Half of all values of a sine wave lie within 0.707 of its height. Both frames have stripes.
+    return sorted[sorted.length >> 1] / 0.707 / Math.SQRT2;
+  });
+  return spreads.length > 0 ? median(spreads) : undefined;
+};
+
+/** How much the whole picture's light differs from frame to frame: the standard deviation as a share. */
+export const flicker = (lights: readonly number[]): number => {
+  const mean = lights.reduce((sum, light) => sum + light, 0) / lights.length;
+  const squares = lights.reduce((sum, light) => sum + (light - mean) ** 2, 0);
+  return Math.sqrt(squares / lights.length) / mean;
+};
+
+/** How settings are handed to the camera. */
+export type Way = 'together' | 'one by one' | 'growing';
+
+export interface WayResult {
+  readonly way: Way;
+  readonly followsTime: boolean;
+  readonly followsIso: boolean;
+}
+
+export type Verdict =
+  'works' | 'works in part' | 'has no effect' | 'not offered';
+
+/** The plain answer at the end of the page. */
+export const judge = (
+  ways: readonly WayResult[],
+): { readonly verdict: Verdict; readonly text: string } => {
+  const full = ways.find(
+    ({ followsTime, followsIso }) => followsTime && followsIso,
+  );
+  if (full) {
+    return {
+      verdict: 'works',
+      text: `Works. The picture follows the exposure time and the ISO (settings given ${full.way}).`,
+    };
+  }
+  const part = ways.find(
+    ({ followsTime, followsIso }) => followsTime || followsIso,
+  );
+  return part
+    ? {
+        verdict: 'works in part',
+        text: `Works in part. The picture follows the ${part.followsTime ? 'exposure time, but not the ISO' : 'ISO, but not the exposure time'} (settings given ${part.way}).`,
+      }
+    : {
+        verdict: 'has no effect',
+        text: 'Has no effect. The browser takes the settings, but the picture does not change.',
+      };
+};

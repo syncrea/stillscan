@@ -1,0 +1,70 @@
+"""Command line: `uv run stillscan-training <command>`."""
+
+import argparse
+import tomllib
+from pathlib import Path
+
+from .manifest import ROOT
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="stillscan-training")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("lock", help="ask the catalogues again and rewrite assets.lock.jsonl")
+    commands.add_parser("fetch", help="download the assets in assets.lock.jsonl")
+    commands.add_parser("fetch-evaluation", help="download SmartDoc and the comparison model")
+    for name, text in (
+        ("build", "draw the documents and pack the assets"),
+        ("train", "train from random weights"),
+        ("export", "write the ONNX files and compare them with the checkpoint"),
+        ("browser-cases", "write pictures and answers for browser/run.mjs"),
+        ("band-report", "is a bar along the top edge taken for the desk? all three runs"),
+        ("report", "score our model and DocAligner on the test sets"),
+    ):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("--config", type=Path, default=ROOT / "configs" / "pilot.toml")
+        command.add_argument("--run", type=Path, default=ROOT / "runs" / "pilot")
+        if name == "train":
+            command.add_argument("--resume", action="store_true", help="go on from the checkpoint")
+    photos = commands.add_parser("check-photos", help="check a folder of labelled photos")
+    photos.add_argument("folder", type=Path)
+    arguments = parser.parse_args()
+
+    if arguments.command in ("lock", "fetch", "fetch-evaluation"):
+        from . import fetch
+
+        {
+            "lock": fetch.write_lock,
+            "fetch": fetch.fetch,
+            "fetch-evaluation": fetch.fetch_evaluation,
+        }[arguments.command]()
+        return
+    if arguments.command == "check-photos":
+        from .photos import check_folder
+
+        raise SystemExit(check_folder(arguments.folder))
+    config = tomllib.loads(arguments.config.read_text(encoding="utf-8"))
+    if arguments.command == "build":
+        from .build import build
+
+        build(config)
+    elif arguments.command == "train":
+        from .train import train
+
+        train(config, arguments.run, arguments.resume)
+    elif arguments.command == "export":
+        from .export import export
+
+        export(arguments.run)
+    elif arguments.command == "band-report":
+        from .report import band_report
+
+        band_report(config, [ROOT / "runs" / name for name in ("pilot", "follow-up", "full")])
+    elif arguments.command == "browser-cases":
+        from .report import browser_cases
+
+        browser_cases(config, arguments.run)
+    else:
+        from .report import report
+
+        report(config, arguments.run)

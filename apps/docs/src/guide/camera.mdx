@@ -1,0 +1,78 @@
+---
+title: Camera and permissions
+description: How the camera is opened, what resolution you get, and what differs between iPhone and Android.
+group: Camera
+order: 1
+---
+
+`<stillscan-scanner>` does everything on this page for you. Read on if you build your own interface, or if you want to know what happens.
+
+## Permission
+
+Browsers open the camera only on pages served over HTTPS and on `localhost`. To try your app on a phone during development, you need a certificate that the phone accepts. The plain address of your computer is not enough.
+
+`start()` asks for the camera and tells you what came of it:
+
+<Sample file="camera" region="start" />
+
+- **Ask when the person expects it,** after a tap on "Scan", not when the page loads.
+- **Have an answer for no.** After a refusal, the browser may not ask again. Explain where the setting is, and offer to choose a photo. That works [without the camera](/guide/pages/#use-an-existing-photo).
+- **Inside an `<iframe>`,** the outer page has to pass the permission on with `allow="camera"`.
+
+## Resolution
+
+Fine print needs pixels. The scanner asks for a picture of 4096 x 3072 and takes the closest size the camera offers. The shape of 4:3 fits a sheet of paper better than the 16:9 of a video.
+
+What a phone with a 12-megapixel camera grants, for example:
+
+| Asked for               | Granted     | A4 page that fills it |
+| ----------------------- | ----------- | --------------------- |
+| The largest 4:3 picture | 3072 x 4080 | about 350 dpi         |
+| 4K                      | 2160 x 3840 | about 260 dpi         |
+| 1080p                   | 1080 x 1920 | about 130 dpi         |
+
+If the short side is under 1080 pixels, starting fails with `resolution-too-low` and the camera is released. You can accept less, at the price of small print that is hard to read:
+
+<Sample file="camera" region="minimum" />
+
+## Limit the exposure time
+
+In dim light a camera exposes each frame for longer. A hand that moves in that time blurs the picture, and merging frames cannot undo that. It can remove noise. So you can ask for short exposures and accept a little more noise:
+
+<Sample file="camera" region="exposure" />
+
+- **It is off by default.** The camera then decides by itself.
+- **The browser has to let a page set the exposure:** a manual `exposureMode`, `exposureTime` and `iso` among the camera's capabilities. Safari does not offer these today. Where one of them is missing, the option changes nothing and reports no error.
+- **10 ms is a good start.** Lamps on 50 Hz mains flicker 100 times a second, and multiples of 10 ms cannot show stripes of that. A shorter time blurs less, needs a higher ISO and so has more noise.
+- **The page stays about as bright as before.** The scanner looks at the brightness of the page in the live picture and sets the ISO to match. When the light on the page changes, it follows in a few steps. Rather than expose for longer, it accepts a slightly darker page. In very dim light that is not enough, and the scanner exposes for 20 or 30 ms after all.
+- **It needs the page detection,** which measures the brightness. Until the model is loaded and the first page is in view, the camera stays automatic.
+- **The first page can take longer.** If the phone lies still over the page from the very first moment, the capture waits for the new exposure for a moment. If that takes too long, the picture is taken with the automatic one.
+
+If the camera refuses the settings or the picture does not follow them, it stays automatic for as long as the scanner lives. The [diagnostics](/guide/diagnostics/) tell you so.
+
+## Choose a camera
+
+The scanner opens the camera on the back. The list of cameras is empty until the person has allowed the camera once.
+
+<Sample file="camera" region="switch" />
+
+The labels come from the browser, in the browser's language. Show them, but do not search them for words like "back".
+
+## Torch
+
+<Sample file="camera" region="torch" />
+
+Chrome on Android learns only a moment after the start whether there is a torch. Read `hasTorch` when you draw the button, not once at the beginning.
+
+## When the camera stops
+
+A phone can take the camera away, for example for a call. The scanner then stops with `camera-ended` in `lastError`. The pages stay, and you can start again.
+
+`stop()` releases the camera and keeps the pages. Call it when the camera is not needed for a while: it saves the battery, and the camera light goes off.
+
+## iPhone and iPad
+
+What the scanner already does with iOS in mind:
+
+- It sets `playsinline` and `muted` on your video element. Without them, iOS does not play a camera inside the page.
+- It resumes the picture when the person comes back to the page, because iOS pauses the camera in the background.

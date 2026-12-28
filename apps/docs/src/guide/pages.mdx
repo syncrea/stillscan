@@ -1,0 +1,72 @@
+---
+title: Pages and corrections
+description: Scan several pages, sort and replace them, import photos and correct the corners.
+group: Pages and quality
+order: 2
+---
+
+A scanner holds any number of pages. They stay until you remove them, also when the camera is off.
+
+## Sort and remove
+
+`pages` in the snapshot is the list to draw from. Every change comes with a new snapshot, whoever caused it.
+
+<Sample file="pages" region="pages" />
+
+Removing a page releases its pictures. Pages take memory, so clear them once you have the files.
+
+## Pause while a page is checked
+
+People look at a page before they keep it. Without a pause, the scanner would go on and capture whatever the phone points at.
+
+<Sample file="pages" region="review" />
+
+- **The camera stays on.** Going back is instant, and nobody is asked for permission again. To switch it off, call `stop()`.
+- **A capture that is running is still finished,** whether its `status` is `capturing` or `processing`. New ones fail with `not-running`.
+- **The same page is not taken twice.** If it is still in view after `resume()`, the scanner waits for another one.
+- **Stopping or starting the camera ends the pause.** `isPaused` in the snapshot tells the current state.
+
+## Take a page again
+
+<Sample file="pages" region="retake" />
+
+The next picture takes the place of that page, whether it is taken by itself or with `capture()`. The page in view may be captured again, although the scanner has just taken it. Pass `undefined` to call it off. `retakePageId` in the snapshot tells which page is waiting for its replacement.
+
+To replace a page with a picture right now, name it in the call:
+
+<Sample file="pages" region="retake-now" />
+
+`importImage` takes the same option, so a photo can replace a page too.
+
+The new page takes the place of the old one in the list. It has an id of its own, so nothing you kept for the old id can show the wrong picture.
+
+## Use an existing photo
+
+`importImage` makes a page from a picture file. It needs no camera and no permission, so it is also the way out when the camera is refused.
+
+<Sample file="pages" region="import" />
+
+The photo goes through the same steps as a camera picture, except for stacking. It is turned the way the phone held it. Photos over 16.8 megapixels are scaled down, and over 120 megapixels they are refused with `image-too-large`.
+
+The model is loaded for the first photo. If that fails, you still get a page: the whole photo, with `isDetected` set to `false`. `lastError` says `model-load-failed`. Let the person set the corners then.
+
+## Correct the corners
+
+After a picture was taken, the page is searched for again in that very picture, and its corners are moved onto the edges of the paper. If one of them is far from where the live picture showed it, the scanner puts it back.
+
+Corners can still be wrong. An imported photo has no live picture to compare with. In simulated pictures, a dark coloured band along the edge of the paper was often taken for the table and cut off. So show people the result before you use it.
+
+The scanner keeps the picture from before straightening. If the corners are wrong, get that picture, let the person move the corners and hand them back:
+
+<Sample file="pages" region="corners" />
+
+- **Mind the scale.** Corners are in pixels of `page.sourceSize`. If you show a smaller picture, as above, convert them.
+- **There is a little room.** The kept picture of a camera page ends about 5 % beside the page. Corners cannot be moved out further.
+- **Impossible corners are refused.** If they cross or lie on one line, you get `invalid-corners` and the page stays as it was.
+- **The page is made again from the kept picture,** not from the straightened one. Nothing gets worse with a second correction.
+
+`<stillscan-corner-editor>` does all this, with a magnifier and for the keyboard. It also works [without the complete scanner](/components/#elements).
+
+## Proportions
+
+A straightened page gets its true proportions, computed from the corners and the geometry of the camera. If they are close to A4, A5 or US Letter, they snap to it. `proportions.format` tells which one it was: `a-series`, `letter` or `custom`. A4 and A5 have the same proportions, so a picture cannot say which of the two it shows.
