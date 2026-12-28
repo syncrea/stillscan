@@ -1,0 +1,19 @@
+{
+  "name": "stillscan-sample-webpack",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "webpack --mode production"
+  },
+  "dependencies": {
+    "@syncrea/stillscan": "*",
+    "@syncrea/stillscan-model-docaligner": "*"
+  },
+  "devDependencies": {
+    "html-webpack-plugin": "5.6.8",
+    "swc-loader": "0.2.7",
+    "@swc/core": "1.15.8",
+    "webpack": "5.114.4",
+    "webpack-cli": "8.0.0"
+  }
+}
