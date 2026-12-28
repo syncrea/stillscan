@@ -102,7 +102,10 @@ describe('stillscan-viewfinder while a page is captured', () => {
     });
     await element.start();
     await eventually(() =>
-      expect(find(element, 'video')?.videoWidth).toBeGreaterThan(0),
+      // The size alone comes before the first picture.
+      expect(find(element, 'video')?.readyState).toBeGreaterThanOrEqual(
+        HTMLMediaElement.HAVE_CURRENT_DATA,
+      ),
     );
     return element;
   };

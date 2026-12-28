@@ -389,11 +389,14 @@ export class StillscanViewfinder extends StillscanElement {
     if (!video || !canvas) {
       return;
     }
+    // Safari knows the size a moment before the first picture, and draws black until then.
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      return;
+    }
     const size = { width: video.videoWidth, height: video.videoHeight };
     const { scale } = placePicture(size, this.#box(), this.#fit());
     // No more pixels than the screen shows: the camera's own size takes 50 MB.
     const share = Math.min(1, scale * devicePixelRatio);
-    // Without a picture yet the size is 0, and the canvas stays invisible.
     canvas.width = Math.round(size.width * share) || 0;
     canvas.height = Math.round(size.height * share) || 0;
     if (canvas.width > 0 && canvas.height > 0) {
