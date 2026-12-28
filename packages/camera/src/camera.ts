@@ -16,8 +16,13 @@ import type { PictureSource } from './picture-source';
 import { applyTorch, keepFocusing, supportsTorch } from './track';
 import { createVideoSource, videoSize } from './video-source';
 
-/** What the camera is asked for. It grants the closest size it has. */
-export const DEFAULT_IDEAL_SIZE: Size = { width: 3840, height: 2160 };
+/**
+ * What the camera is asked for. It grants the closest size it has. 4:3 rather
+ * than 16:9, because a sheet of paper fills it better: on the measured phone
+ * an A4 page gets a third more pixels per side than in a 4K picture
+ * (docs/device-lab.md). Cameras without such a mode grant 4K or 1080p.
+ */
+export const DEFAULT_IDEAL_SIZE: Size = { width: 4096, height: 3072 };
 
 /** Smallest accepted short side, in pixels. */
 export const DEFAULT_MIN_SHORT_SIDE = 1080;

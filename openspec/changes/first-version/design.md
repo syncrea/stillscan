@@ -32,9 +32,9 @@ The internal `@stillscan/*` packages are bundled into `@syncrea/stillscan`, as i
 
 Detection, scoring, alignment and WebGL2 run in a worker with an `OffscreenCanvas`. The page only shows the video and hands over frames through `requestVideoFrameCallback`, the one path that iOS Safari and Chrome share. Detection takes the newest frame when it is free and skips the rest, about 6 times a second on the measured phone. The outline is smoothed in between. Sharpness is scored on the CPU, which was about 7 times faster than the GPU for a single frame. The worker is inlined, so it works with any bundler. `workerUrl` serves apps whose content security policy forbids `blob:` workers. WASM threads are not used, because they would force cross-origin isolation headers on every app.
 
-### D5 The camera asks for 4K and accepts 1080p
+### D5 The camera asks for its largest picture and accepts 1080p
 
-The camera is asked for an ideal of 3840 x 2160 and the granted size is read back. A short side under 1080 fails with `resolution-too-low`, unless the app lowers `minShortSide`. Cameras are never picked by their label, because labels are translated.
+The camera is asked for an ideal of 4096 x 3072 and the granted size is read back. The measured phone grants 3072 x 4080 at about 29 frames per second, which gives an A4 page about 1.3 times more pixels per side than 4K. (The plan first asked for 3840 x 2160.) A short side under 1080 fails with `resolution-too-low`, unless the app lowers `minShortSide`. Cameras are never picked by their label, because labels are translated.
 
 ### D6 Stack progressively until the picture is good enough, fall back to the sharpest frame
 

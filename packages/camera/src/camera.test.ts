@@ -40,8 +40,8 @@ describe('start', () => {
         audio: false,
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 3840 },
-          height: { ideal: 2160 },
+          width: { ideal: 4096 },
+          height: { ideal: 3072 },
         },
       },
     ]);
