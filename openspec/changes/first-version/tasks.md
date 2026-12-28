@@ -64,9 +64,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 9. UI package (after 8.1; can start on a fake scanner)
 
-- [ ] 9.1 Tokens and the `labels` object with English defaults
-- [ ] 9.2 Viewfinder, corner editor, review, pages, and the complete scanner
-- [ ] 9.3 Keyboard, screen reader and reduced motion
+- [x] 9.1 Tokens and the `labels` object with English defaults
+- [x] 9.2 Viewfinder, corner editor, review, pages, and the complete scanner
+- [x] 9.3 Keyboard, screen reader and reduced motion
 
 ## 10. Docs site (brand and shell with 1; content after 8 and 9)
 
