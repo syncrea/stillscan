@@ -1,0 +1,41 @@
+---
+title: Browser support
+description: What a browser needs to have, and which ones have really been tried.
+group: In production
+order: 3
+---
+
+This page separates what has been tried from what should work. The list of the first kind is still short.
+
+## What has been tried
+
+| Where                                  | What                                                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| One high-end Android phone, Chrome 159 | Camera resolution, capturing frames, sharpness, merging, and running the model. No complete scans yet. |
+| Chromium, automated                    | The parts of the SDK with a simulated camera, and the components                                       |
+| WebKit on Linux, automated             | The same, except for the camera and for graphics in a worker, which are missing there                  |
+
+**Not tried yet:** iPhone and iPad, Firefox, Samsung Internet, phones with little memory, and web views inside native apps. If you need one of them, test it on a real device before you rely on it.
+
+## What a browser needs
+
+For the camera:
+
+- a secure page, `getUserMedia`, `VideoFrame` and `requestVideoFrameCallback`
+
+For making pages, also from photos:
+
+- WebGL2 in a worker, with `OffscreenCanvas`
+- WebAssembly with SIMD
+
+Without the first group, `start()` fails with `camera-unsupported` and photos still work. Without WebGL2, pages cannot be made at all, and you get `graphics-unavailable`.
+
+There is no need to check for features in advance. Call `start()` and act on the code. That also covers browsers that have a feature but do not let the page use it.
+
+## The components
+
+The components calculate their colours from your brand colour. That needs Safari 18, or Chrome 119, or later. In older browsers they keep neutral default colours, and the text on the brand colour stays white. If your brand colour is light, set `--stillscan-on-brand` as well.
+
+## Memory
+
+A stack of large frames takes up to 305 MB while a picture is taken. You can [lower the limit](/guide/image-quality/#change-the-settings) with `memoryLimit`, in bytes. The scanner then keeps fewer frames at hand and never scales them down.

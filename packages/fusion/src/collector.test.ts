@@ -154,12 +154,14 @@ describe('createCollector', () => {
   it('stacks good frames until the target is reached, then finishes at once', async () => {
     const scene = createScene({ timeLimit: 60_000 });
     // 6 is too blurry next to 10. The noise is 1/2 with four frames.
-    await offerAll(scene, 10, 9.5, 6, 9.8, 9.7, 9.9);
+    await offerAll(scene, 10, 9.5, 6, 9.8, 9.7);
+    // Good enough, but a sharper one could still come: eight are looked at.
+    expect(scene.states[scene.states.length - 1].progress).toBeLessThan(1);
+    await offerAll(scene, 6, 6, 6, 9.9);
     expect(scene.stacks).toEqual([[10, 9.5, 9.8, 9.7]]);
     const progress = scene.states.map((state) => state.progress);
     expect(progress[progress.length - 1]).toBe(1);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
-    expect(progress.slice(0, -1).every((value) => value < 1)).toBe(true);
 
     const { frame, origin } = await finish(scene);
     expect(frame.timestamp).toBe(-1);
@@ -169,7 +171,7 @@ describe('createCollector', () => {
       stopReason: 'target-reached',
       noise: 0.5,
     });
-    expect(scene.held).toHaveLength(6);
+    expect(scene.held).toHaveLength(9);
     expect(scene.open()).toEqual([]);
   });
 
@@ -177,7 +179,7 @@ describe('createCollector', () => {
     const waiting = createScene({ timeLimit: 60_000 });
     await offerAll(waiting, 10, 9.9);
     const pending = finish(waiting);
-    await offerAll(waiting, 9.8, 9.7);
+    await offerAll(waiting, 9.8, 9.7, 6, 6, 6, 6);
     expect((await pending).origin).toMatchObject({
       frameCount: 4,
       stopReason: 'target-reached',
@@ -234,7 +236,7 @@ describe('createCollector', () => {
           ),
       },
     );
-    await offerAll(unsettled, 10, 10);
+    await offerAll(unsettled, ...Array.from({ length: 8 }, () => 10));
     expect(unsettled.states[unsettled.states.length - 1].progress).toBe(0.99);
     expect((await finish(unsettled)).origin).toMatchObject({
       stopReason: 'time-up',
@@ -261,7 +263,7 @@ describe('createCollector', () => {
 
   it('keeps a finished picture unless a much sharper frame comes', async () => {
     const scene = createScene();
-    await offerAll(scene, 10, 10, 10, 10, 10.5);
+    await offerAll(scene, 10, 10, 10, 10, 10, 10, 10, 10, 10.5);
     expect(scene.stacks).toHaveLength(1);
     await scene.offer(12);
     expect(scene.stacks).toHaveLength(2);

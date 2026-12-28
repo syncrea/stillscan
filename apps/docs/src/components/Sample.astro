@@ -1,0 +1,26 @@
+---
+/**
+ * A piece of a file in `src/samples`, between `// #region <name>` and
+ * `// #endregion`. The files are type-checked against the packages with the
+ * rest of the site, so a sample that no longer fits breaks the check.
+ */
+import { Code } from 'astro:components';
+
+import { readRegion } from '../lib/sample';
+import { deskTheme } from '../styles/shiki-theme.mjs';
+
+interface Props {
+  /** File name without its ending. */
+  readonly file: string;
+  readonly region: string;
+}
+
+const { file, region } = Astro.props;
+const files = import.meta.glob<string>('../samples/*.ts', { query: '?raw', import: 'default', eager: true });
+const source = files[`../samples/${file}.ts`];
+if (source === undefined) {
+  throw new Error(`There is no sample file "${file}"`);
+}
+---
+
+<Code code={readRegion(source, region)} lang="ts" theme={deskTheme} />

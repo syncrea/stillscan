@@ -47,7 +47,15 @@ const MAX_STRAYS = 3;
  */
 const ENOUGH_FRAMES = 25;
 
-/** Frames to look at before the sharpest one is picked, about a quarter of a second. */
+/**
+ * Frames to look at before a picture is good enough. In good light the noise
+ * target is reached after three or four, before a sharper one had a chance. On
+ * 21 simulated hand-held bursts a minimum of 8 lowered the mean error against
+ * the clean page from 1.04 to 0.94 % with little tremor and from 2.63 to
+ * 2.46 % with a lot; the worst picture went from 4.2 to 3.0 %. A minimum of 5
+ * changed nothing, 10 hardly more. Frames count from before the shutter, so
+ * this rarely costs time.
+ */
 const FRAMES_TO_PICK_FROM = 8;
 
 /** Most frames at hand that are in the stack already. More would only cost memory. */
@@ -228,7 +236,7 @@ export const createCollector = ({
         ? 'stacking-failed'
         : undefined;
     }
-    if (reading.frameCount < minStacked) {
+    if (reading.frameCount < minStacked || seenCount < FRAMES_TO_PICK_FROM) {
       return undefined;
     }
     if (reading.isSettled && reading.noise <= settings.noiseTarget) {
@@ -245,6 +253,7 @@ export const createCollector = ({
     const reached = isStacking
       ? Math.min(
           frameCount / minStacked,
+          seenCount / FRAMES_TO_PICK_FROM,
           Math.max(
             // Noise falls with the square root of the number of frames.
             (settings.noiseTarget / Math.max(noise, 1e-6)) ** 2,
@@ -327,9 +336,8 @@ export const createCollector = ({
     }
     seenCount++;
     enqueue({ ...entry, sharpness: score?.sharpness ?? 0 });
-    if (!isStacking) {
-      publish();
-    }
+    // Also a frame that is dropped can be the last one to look at.
+    publish();
   };
 
   /** Makes room in the reserve: the reference stays, then the sharpest. */

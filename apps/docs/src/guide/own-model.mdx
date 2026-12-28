@@ -1,0 +1,38 @@
+---
+title: Use another model
+description: What the page detection model is, what is known about it, and how to bring your own.
+group: Extend
+order: 1
+---
+
+The SDK contains no model. You pass one in, and you can replace it without touching the rest.
+
+## The model for now
+
+`docaligner()` describes LCNet100 from the open source project [DocAligner](https://github.com/DocsaidLab/DocAligner), under the Apache License 2.0. It is a stand-in until stillscan has a model of its own.
+
+Its authors name the public data sets they trained it on. They also used pictures of documents "found online", without saying which ones or under what terms. Whether that matters for your use is for you to judge.
+
+## Bring your own
+
+A model is described by plain data: where the file is, how a picture becomes its input, and how to read its output.
+
+<Sample file="own-model" region="definition" />
+
+What it has to be:
+
+- **An ONNX file** that runs on ONNX Runtime Web with WebAssembly.
+- **One picture in.** Any size, in the order `nchw` or `nhwc`, as `float32` or `float16`. Each channel value `v` from 0 to 255 becomes `(v * scale - mean) / deviation`.
+- **Four heatmaps out,** one per corner: top left, top right, bottom right, bottom left. The shape is 1 x 4 x height x width. A corner counts as seen from `threshold` on.
+
+If your model also says whether there is a page at all, describe that output in the `presence` field:
+
+<Sample file="own-model" region="presence" />
+
+The definition is checked when the model is loaded. If the names or shapes do not fit, you get `model-load-failed`, and `detail` says what was wrong.
+
+## Speed
+
+The model runs on one thread in a worker. The page stays responsive, but a slow model makes the outline follow late. DocAligner's model takes about 150 ms on the measured Android phone.
+
+If your model does not return corner heatmaps, replace the whole [detection step](/guide/replace-a-step/) instead.

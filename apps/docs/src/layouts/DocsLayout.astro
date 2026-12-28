@@ -9,17 +9,18 @@ interface Props {
   readonly description: string;
   readonly sidebarLabel: string;
   readonly sidebar: readonly SidebarGroup[];
-  readonly toc: readonly TocItem[];
+  /** Left out on pages whose sidebar lists their own sections. They get the full width. */
+  readonly toc?: readonly TocItem[];
 }
 
 const { title, description, sidebarLabel, sidebar, toc } = Astro.props;
 ---
 
 <BaseLayout title={title} description={description} tone="page">
-  <div class="docs">
+  <div class:list={['docs', { 'is-wide': !toc }]}>
     <nav class="docs-sidebar" aria-label={sidebarLabel}>
       <details open>
-        <summary>All pages</summary>
+        <summary>{toc ? 'All pages' : 'On this page'}</summary>
         <div class="groups">
           {
             sidebar.map((group) => (
@@ -39,6 +40,13 @@ const { title, description, sidebarLabel, sidebar, toc } = Astro.props;
           }
         </div>
       </details>
+      <script is:inline>
+        // On narrow screens the page list starts closed so the content comes
+        // first. Inline, so that nothing moves after the first paint.
+        if (window.matchMedia('(max-width: 860px)').matches) {
+          document.querySelector('.docs-sidebar details').open = false;
+        }
+      </script>
     </nav>
 
     <main id="main">
@@ -52,18 +60,20 @@ const { title, description, sidebarLabel, sidebar, toc } = Astro.props;
       <div data-scroll-end aria-hidden="true"></div>
     </main>
 
-    <nav class="docs-toc" aria-label="On this page">
-      <p class="nav-title">On this page</p>
-      <ul>
-        {
-          toc.map((item) => (
-            <li>
-              <a href={`#${item.slug}`}>{item.text}</a>
-            </li>
-          ))
-        }
-      </ul>
-    </nav>
+    {
+      toc && (
+        <nav class="docs-toc" aria-label="On this page">
+          <p class="nav-title">On this page</p>
+          <ul>
+            {toc.map((item) => (
+              <li>
+                <a href={`#${item.slug}`}>{item.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )
+    }
   </div>
 </BaseLayout>
 
@@ -142,6 +152,18 @@ const { title, description, sidebarLabel, sidebar, toc } = Astro.props;
     padding: 44px 0 90px;
   }
 
+  .is-wide {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+
+  .is-wide main {
+    max-width: none;
+  }
+
+  .is-wide .status {
+    max-width: 720px;
+  }
+
   h1 {
     font-size: clamp(36px, 5vw, 46px);
   }
@@ -216,10 +238,4 @@ const { title, description, sidebarLabel, sidebar, toc } = Astro.props;
   import { initScrollSpy } from '../scripts/scroll-spy';
 
   initScrollSpy();
-
-  // On narrow screens the page list starts closed so the content comes first.
-  const disclosure = document.querySelector<HTMLDetailsElement>('.docs-sidebar details');
-  if (disclosure && window.matchMedia('(max-width: 860px)').matches) {
-    disclosure.open = false;
-  }
 </script>

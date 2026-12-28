@@ -34,4 +34,5 @@ The SDK SHALL run any model that comes with a valid model definition, and load i
 #### Scenario: Model cannot be loaded
 
 - **WHEN** the model file is missing
-- **THEN** starting fails with the code `model-load-failed`
+- **THEN** the scanner reports the code `model-load-failed`
+- **AND** the camera still runs, so that a person can take the picture by hand and set the corners

@@ -1,0 +1,40 @@
+---
+title: Install
+description: The packages of stillscan, what each one is for, and what your page needs.
+group: Start
+order: 1
+---
+
+stillscan scans paper documents with the camera of a phone, inside a web page. It finds the page, stacks several frames into one clean picture, straightens it and evens out the light. All of that happens in the browser.
+
+## The packages
+
+| Package                               | What it is                                                         |
+| ------------------------------------- | ------------------------------------------------------------------ |
+| `@syncrea/stillscan`                  | The SDK. It has no interface of its own.                           |
+| `@syncrea/stillscan-ui`               | A complete scanner as web components, built on the SDK.            |
+| `@syncrea/stillscan-model-docaligner` | The model that finds the page in a picture. The SDK contains none. |
+
+With the finished interface, you need all three:
+
+```sh
+npm install @syncrea/stillscan @syncrea/stillscan-model-docaligner @syncrea/stillscan-ui
+```
+
+To draw the interface yourself, leave out the last one:
+
+```sh
+npm install @syncrea/stillscan @syncrea/stillscan-model-docaligner
+```
+
+All packages are ES modules and come with TypeScript types. The three share one version number, so update them together.
+
+## What your page needs
+
+- **HTTPS.** Browsers open the camera only on secure pages. `localhost` counts as secure, the address of your computer in the local network does not.
+- **Two files from your server:** the model and a WebAssembly file. Many bundlers copy them on their own. [Hosting the files](/guide/hosting/) shows what to do when yours does not.
+- **WebGL2 and WebAssembly** in the browser. [Browser support](/guide/browser-support/) has the details and what has been tried so far.
+
+## Licences
+
+stillscan is under the MIT licence. The model in `@syncrea/stillscan-model-docaligner` comes from another project and is under the Apache License 2.0. Its training data is only partly documented; [Use another model](/guide/own-model/) says what is known.

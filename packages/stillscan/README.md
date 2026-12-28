@@ -1,5 +1,103 @@
 # @syncrea/stillscan
 
-Headless document scanner SDK for the browser: camera, page detection, burst stacking, straightening and enhancement.
+Headless document scanner SDK for the browser: camera, page detection, burst stacking, straightening and enhancement. It has no UI and no texts; [`@syncrea/stillscan-ui`](../ui/README.md) adds both.
 
 **Status:** in development, not published yet.
+
+## Use
+
+```ts
+import { createScanner } from '@syncrea/stillscan';
+import { docaligner } from '@syncrea/stillscan-model-docaligner';
+
+const scanner = createScanner({ model: docaligner() });
+
+const unsubscribe = scanner.subscribe(({ hint, outline, pages }) => {
+  // Draw from the snapshot. It is plain data and the same object until something changes.
+});
+
+const started = await scanner.start(document.querySelector('video'));
+if (!started.success) {
+  console.log(started.error.code); // for example 'permission-denied'
+}
+// A page that is held still is captured by itself. Or on a button:
+const captured = await scanner.capture();
+if (captured.success) {
+  const file = await scanner.exportPage(captured.value.id, { format: 'jpeg' });
+}
+scanner.dispose();
+```
+
+Expected failures are results with a `code`, never exceptions. Every member is described in the types.
+
+- **`capture()`** takes the page in view. Without one it takes the whole picture and marks the page with `isDetected: false`. If an automatic capture is running already, it returns that one.
+- **`importImage(file)`** makes a page of a photo, without the camera. It turns the photo the way its EXIF data says. Photos above 16.8 megapixels are scaled down, above 120 megapixels refused.
+- **`setCorners`** and **`setEnhancement`** work on kept pictures, so nothing has to be photographed again. The kept picture is the page with 5 % of room around it: corners can be moved out that far and no further.
+- **`pause()`** and **`resume()`** are for the time a person reviews a page.
+
+## Options
+
+| Option                 | Default                                   | What it does                                                      |
+| ---------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
+| `model`                | required                                  | The page detection model                                          |
+| `wasmUrl`              | next to the SDK's file                    | Where the ONNX Runtime's WASM file is                             |
+| `workerUrl`            | the worker inside the SDK                 | For a content security policy that forbids `blob:` workers        |
+| `camera.idealSize`     | 4096 x 3072                               | What the camera is asked for                                      |
+| `camera.minShortSide`  | 1080                                      | Below it, starting fails with `resolution-too-low`                |
+| `capture`              | stack, noise 0.003, 2 s, 3 frames, 305 MB | Strategy, noise target, time limit, least frames, memory          |
+| `session`              | see `SessionSettingsOverrides`            | When hints show and when a capture starts by itself               |
+| `enhancement`          | `{ preset: 'colour' }`                    | The look of new pages                                             |
+| `isAutoCaptureEnabled` | `true`                                    | Whether a steady page is captured by itself                       |
+| `stages`               | the built-in ones                         | Replaces `detect`, `score`, `align`, `fuse`, `rectify`, `enhance` |
+| `onDiagnostic`         | none                                      | Timings and problems, for logs                                    |
+
+## Files your app serves
+
+The SDK requests three files at most and nothing else: the model, the WASM file, and the worker if you pass `workerUrl`.
+
+| File                                                         | Size    | With gzip      |
+| ------------------------------------------------------------ | ------- | -------------- |
+| The SDK with its worker, before your bundler minifies it     | 261 KB  | 86 KB          |
+| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`             | 14.8 MB | 3.9 MB         |
+| `@syncrea/stillscan-model-docaligner/lcnet100-256-fp16.onnx` | 2.4 MB  | hardly smaller |
+| `@syncrea/stillscan/worker`, only for `workerUrl`            | 160 KB  | 56 KB          |
+
+Serve the WASM file compressed: it saves 11 MB per first visit. It has to come from the same version of the SDK, because it belongs to the exact version of the ONNX Runtime inside.
+
+Vite and webpack copy the WASM file and the model on their own. With another bundler, copy them and pass the addresses:
+
+```ts
+createScanner({
+  model: docaligner({ url: '/scanner/lcnet100-256-fp16.onnx' }),
+  wasmUrl: '/scanner/ort-wasm-simd-threaded.wasm',
+});
+```
+
+## When something fails
+
+- **The model does not load:** the camera runs all the same, `lastError` is `model-load-failed`, and `capture()` takes whole pictures. The next `start()` tries again.
+- **The GPU is lost:** the step runs again on a new context.
+- **The worker breaks:** a running capture fails with `worker-failed`, a new worker starts, and the pages stay. After three times in a row it is left at that until the next `start()`.
+
+## Replacing a stage
+
+```ts
+createScanner({
+  model: docaligner(),
+  stages: {
+    enhance: async ({ frame }, { signal }) => myLook(frame, signal),
+  },
+});
+```
+
+A stage gets borrowed frames and returns new ones; the rules are on the `Stage` type. The built-in stages run in the worker, but a function cannot be sent there, so yours runs on the page. That has a price:
+
+- It blocks the page while it computes. Start a worker of your own for heavy work.
+- It gets copies of the frames, up to 50 MB each at the largest camera size. The reference frame and the frames of a stack are sent once and are the same objects each time.
+- `detect` is cheap to replace, because a camera frame is copied without its pixels. With an own `detect`, the model and the WASM file are not loaded.
+
+An exception in your stage becomes a problem in `onDiagnostic` and a code. It does not stop the scanner.
+
+## Tested on
+
+Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested. Phones and iOS are still to be tried.

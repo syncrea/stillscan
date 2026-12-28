@@ -22,7 +22,7 @@ The internal `@stillscan/*` packages are bundled into `@syncrea/stillscan`, as i
 
 ### D2 Every step is a function with a typed contract
 
-`createScanner({ model, detect, score, align, fuse, rectify, enhance })` takes a model and optional replacements. A stage is an async function from typed input to typed output. It gets an `AbortSignal` and never owns the frames it is given unless its contract says so. Expected failures come back as `{ success: false, error: { code } }`. Exceptions are for programming mistakes.
+`createScanner({ model, stages: { detect, score, align, fuse, rectify, enhance } })` takes a model and optional replacements. A stage is an async function from typed input to typed output. It gets an `AbortSignal` and never owns the frames it is given unless its contract says so. Expected failures come back as `{ success: false, error: { code } }`. Exceptions are for programming mistakes.
 
 ### D3 The app passes the model
 

@@ -1,0 +1,51 @@
+---
+title: Looks and export
+description: Choose how a page looks, adjust it, and write it to a file.
+group: Pages and quality
+order: 3
+---
+
+A look decides what happens to the page after straightening. You can change it at any time. Each look starts from the straightened page, never from another look, so trying them out costs no quality.
+
+## The four looks
+
+| Look          | What it does                                                   | Good for                     |
+| ------------- | -------------------------------------------------------------- | ---------------------------- |
+| `original`    | Nothing                                                        | Photos and artwork           |
+| `colour`      | Evens out the light, makes the paper white, sharpens, contrast | Most documents. The default. |
+| `grey`        | The same without colour                                        | Letters, smaller files       |
+| `black-white` | Every pixel is black or white                                  | Plain text                   |
+
+<Sample file="looks" region="preset" />
+
+A shadow with a soft edge is removed. A shadow with a hard edge looks like print to the scanner and stays.
+
+## Adjust a look
+
+Parameters change the steps a look has. Every strength runs from 0, no effect, to 1.
+
+<Sample file="looks" region="parameters" />
+
+The others are `evenLight`, `whiteBalance` and, for `black-white`, `thresholdBias`: above 0 it keeps more white, below 0 more black.
+
+You can also put a look together from single steps:
+
+<Sample file="looks" region="steps" />
+
+A `radius` is a share of the page's long side, so a look does the same at every resolution.
+
+## Write a file
+
+<Sample file="looks" region="export" />
+
+- **`format`** is `jpeg`, `png` or `webp`.
+- **`quality`** runs from 0 to 1 and defaults to 0.9. PNG ignores it.
+- **`maxLongSide`** scales the page down to this many pixels. It never scales up.
+
+The result holds a `Blob`, ready for an upload, a download or an object URL.
+
+Not every browser can write WebP. Then the export fails with `export-failed`, instead of handing you another format under the wrong name:
+
+<Sample file="looks" region="webp" />
+
+stillscan writes pictures only. For a PDF, hand the pages to a PDF library.

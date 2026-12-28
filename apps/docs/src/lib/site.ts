@@ -22,14 +22,14 @@ export const SITE: SiteConfig = {
   installCommand: 'npm i @syncrea/stillscan',
 };
 
-export const FIRST_GUIDE_PAGE = '/guide/your-first-scan/';
+export const FIRST_GUIDE_PAGE = '/guide/install/';
 
 /**
- * The main navigation. Components, API and Try it join once their pages
- * exist, so there is never a link to nowhere.
+ * The main navigation. API and Try it join once their pages exist, so there is never a link to nowhere.
  */
 export const NAV: readonly NavItem[] = [
   { href: FIRST_GUIDE_PAGE, label: 'Guide', section: '/guide/' },
+  { href: '/components/', label: 'Components', section: '/components/' },
 ];
 
 export const isCurrent = ({ section }: NavItem, pathname: string): boolean =>

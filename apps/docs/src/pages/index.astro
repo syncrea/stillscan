@@ -1,14 +1,13 @@
 ---
-import { Code } from 'astro:components';
 
 import frameSingle from '../assets/frame-single.png';
 import frameStacked from '../assets/frame-stacked.png';
 import PhoneExample from '../components/PhoneExample.astro';
+import Sample from '../components/Sample.astro';
 import Scene from '../components/Scene.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { HERO_SCENE } from '../lib/scene';
 import { FIRST_GUIDE_PAGE, SITE } from '../lib/site';
-import { deskTheme } from '../styles/shiki-theme.mjs';
 
 const steps = [
   { title: 'Capture', text: 'Permission, camera choice and the best resolution on offer.' },
@@ -27,17 +26,6 @@ const facts = [
   },
   { title: 'Codes, not sentences', text: 'Hints and errors are typed codes, so your app speaks its own language.' },
 ] as const;
-
-const example = `import { createScanner } from '@syncrea/stillscan';
-import { docaligner } from '@syncrea/stillscan-model-docaligner';
-
-const scanner = createScanner({ model: docaligner() });
-
-scanner.subscribe(({ hint, corners }) => draw(hint, corners));
-
-await scanner.start(video);
-const page = await scanner.capture();
-const image = await page.toBlob({ preset: 'grey' });`;
 ---
 
 <BaseLayout tone="desk">
@@ -102,7 +90,7 @@ const image = await page.toBlob({ preset: 'grey' });`;
           <h2>Bring your own interface</h2>
           <p class="lead">The SDK draws nothing. It gives you typed states, corners and codes, and you decide what people see.</p>
         </div>
-        <Code code={example} lang="ts" theme={deskTheme} />
+        <Sample file="landing" region="scan" />
       </div>
     </section>
 

@@ -1,0 +1,314 @@
+---
+/**
+ * The live scanner in a phone, and the controls that restyle it. Without
+ * JavaScript the controls stay off and the phone says why.
+ */
+import { DEFAULT_THEME, FONT_CHOICES, themeCss, themeHtml } from '../lib/theme-css';
+
+const looks = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+] as const;
+---
+
+<div class="demo" data-theme-editor>
+  <div class="live">
+    <div class="device">
+      <div class="screen">
+        <stillscan-scanner></stillscan-scanner>
+        <noscript><p>The live scanner needs JavaScript. Everything else on this page works without it.</p></noscript>
+      </div>
+    </div>
+    <p class="outcome" role="status" data-outcome>Finish a scan to see what an app receives.</p>
+  </div>
+
+  <form>
+    <fieldset disabled>
+      <legend>Theme editor</legend>
+      <label class="row">
+        <span>Brand colour</span>
+        <span class="control">
+          <input type="color" name="brand" value={DEFAULT_THEME.brand} />
+          <output data-brand>{DEFAULT_THEME.brand}</output>
+        </span>
+      </label>
+      <label class="row">
+        <span>Corner radius</span>
+        <span class="control">
+          <input type="range" name="radius" min="0" max="24" value={DEFAULT_THEME.radius} />
+          <output data-radius>{DEFAULT_THEME.radius}px</output>
+        </span>
+      </label>
+      <label class="row">
+        <span>Font</span>
+        <select name="font">
+          {FONT_CHOICES.map(({ label, value }) => <option value={value}>{label}</option>)}
+        </select>
+      </label>
+      <div class="row" role="radiogroup" aria-labelledby="look-label">
+        <span id="look-label">Light or dark</span>
+        <span class="looks">
+          {
+            looks.map(({ value, label }) => (
+              <label>
+                <input type="radio" name="look" value={value} checked={value === DEFAULT_THEME.look} />
+                <span>{label}</span>
+              </label>
+            ))
+          }
+        </span>
+      </div>
+      <p class="hint">
+        The start screen is always in the brand colour. Start the camera and take a page to see light and dark.
+      </p>
+    </fieldset>
+
+    <p class="output-title" id="css-title">CSS to copy</p>
+    <pre class="output" tabindex="0" aria-labelledby="css-title"><code data-css>{themeCss(DEFAULT_THEME)}</code></pre>
+    <p class="output-title" id="html-title">The element</p>
+    <pre class="output" tabindex="0" aria-labelledby="html-title"><code data-html>{themeHtml(DEFAULT_THEME)}</code></pre>
+    <div class="buttons">
+      <button type="button" class="copy" data-copy disabled>Copy CSS</button>
+      <button type="reset" disabled>Reset</button>
+      <span role="status" data-copied></span>
+    </div>
+  </form>
+</div>
+
+<style>
+  .demo {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 32px 64px;
+    align-items: start;
+    max-width: 960px;
+    margin-top: 28px;
+  }
+
+  .device {
+    width: 394px;
+    padding: 10px;
+    border-radius: 46px;
+    background: var(--device);
+  }
+
+  .screen {
+    position: relative;
+    height: 740px;
+    overflow: hidden;
+    border-radius: 36px;
+    background: var(--desk);
+    color: var(--on-desk);
+  }
+
+  .screen p {
+    padding: 48px 28px;
+  }
+
+  .outcome {
+    max-width: 394px;
+    min-height: 3.2em;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 15px;
+    text-align: center;
+  }
+
+  form {
+    min-width: 0;
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    color: var(--ink);
+    padding: 0;
+    margin-bottom: 14px;
+    font-weight: 600;
+    font-size: 21px;
+    letter-spacing: -0.035em;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 20px;
+    min-height: 60px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+    font-size: 16px;
+  }
+
+  .control {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  output {
+    min-width: 4.6em;
+    color: var(--soft);
+    font-family: var(--font-mono);
+    font-size: 14px;
+  }
+
+  input[type='color'] {
+    width: 56px;
+    height: 44px;
+    padding: 4px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius);
+    background: var(--paper);
+    cursor: pointer;
+  }
+
+  input[type='range'] {
+    width: 150px;
+    height: 44px;
+    margin: 0;
+    accent-color: var(--link);
+  }
+
+  select {
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+  }
+
+  .looks {
+    display: flex;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius);
+    background: var(--paper);
+  }
+
+  .looks label {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .looks input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  .looks span {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+  }
+
+  .looks input:checked + span {
+    background: var(--desk);
+    color: var(--on-desk);
+  }
+
+  .looks input:focus-visible + span {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  .hint {
+    padding: 14px 0 0;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .output-title {
+    color: var(--ink);
+    margin: 26px 0 8px;
+    font-weight: 600;
+    font-size: 15.5px;
+  }
+
+  .output {
+    margin: 0;
+    padding: 16px 18px;
+    overflow-x: auto;
+    border-radius: var(--radius);
+    background: var(--code-bg);
+    color: var(--code-text);
+    font-size: 14px;
+    line-height: 1.75;
+  }
+
+  /* Room for all tokens, so that nothing below moves while they change. */
+  .output:has([data-css]) {
+    min-height: calc(5 * 14px * 1.75 + 32px);
+  }
+
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    font-size: 15.5px;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius);
+    background: transparent;
+    font-weight: 500;
+  }
+
+  .copy {
+    border-color: var(--desk);
+    background: var(--desk);
+    color: var(--on-desk);
+  }
+
+  @media (max-width: 1100px) {
+    .demo {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .device,
+    .outcome {
+      width: 100%;
+      max-width: 394px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .device {
+      padding: 7px;
+      border-radius: 34px;
+    }
+
+    .screen {
+      height: 620px;
+      border-radius: 27px;
+    }
+  }
+</style>
+
+<script>
+  import { initThemeEditor } from '../scripts/theme-editor';
+
+  initThemeEditor();
+</script>

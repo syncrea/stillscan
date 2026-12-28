@@ -1,0 +1,112 @@
+import type { ModelDefinition } from '@stillscan/core';
+import { canScan, setUpScanner, valueOf, type Bench } from './bench.testing';
+import { loadModel } from './model.testing';
+import type { ScannerDiagnostic, ScannerOptions } from './options';
+import type { ScannerSnapshot } from './scanner';
+import { createScene, type Scene } from './simulated-camera.testing';
+
+type CaptureDiagnostic = Extract<
+  ScannerDiagnostic,
+  { readonly type: 'capture' }
+>;
+
+/** What a picture that is finished before the shutter may still wait, on a slow computer without a GPU. */
+const NO_WAIT = 400;
+
+describe.runIf(canScan)('frames from before the shutter', () => {
+  let model: ModelDefinition;
+  let form: Scene;
+  let bench: Bench;
+  let snapshots: ScannerSnapshot[];
+
+  beforeAll(async () => {
+    model = await loadModel();
+    form = createScene({
+      document: 'form',
+      size: { width: 720, height: 960 },
+    });
+  });
+  afterEach(() => bench.dispose());
+
+  const start = async (options: Partial<ScannerOptions>): Promise<void> => {
+    bench = setUpScanner(model, form, {
+      camera: { minShortSide: 720 },
+      ...options,
+    });
+    snapshots = [];
+    bench.scanner.subscribe((snapshot) => snapshots.push(snapshot));
+    valueOf(await bench.scanner.start(bench.video));
+  };
+
+  const captures = (): readonly CaptureDiagnostic[] =>
+    bench.diagnostics.filter(
+      (diagnostic): diagnostic is CaptureDiagnostic =>
+        diagnostic.type === 'capture',
+    );
+
+  /** The picture was good enough at the shutter, and nothing of it was thrown away. */
+  const expectNoWait = (capture: CaptureDiagnostic | undefined): void => {
+    const shutter = snapshots.reduce(
+      (found, { status }, i) =>
+        status === 'capturing' && snapshots[i - 1]?.status !== 'capturing'
+          ? i
+          : found,
+      -1,
+    );
+    console.log(
+      `${capture?.trigger}: ${capture?.origin.frameCount} of ${capture?.framesSeen} frames, waited ${capture?.steps.collect.toFixed()} ms, ${capture?.total.toFixed()} ms from the shutter to the page`,
+    );
+    expect(snapshots[shutter - 1].pictureProgress).toBe(1);
+    const during = snapshots
+      .slice(shutter)
+      .filter(({ status }) => status === 'capturing');
+    expect(during.map(({ pictureProgress }) => pictureProgress)).toEqual(
+      during.map(() => 1),
+    );
+    expect(capture?.origin).toMatchObject({
+      strategy: 'stacked',
+      stopReason: 'target-reached',
+    });
+    expect(capture?.steps.collect).toBeLessThan(NO_WAIT);
+  };
+
+  /** Longer than the stack needs here, so that it is finished first. */
+  const slowShutter = { autoCapture: { steadyTime: 6000 } };
+
+  it('are in an automatic capture, also of a retake', async () => {
+    await start({ session: slowShutter });
+    await bench.until(({ pages }) => pages.length === 1);
+    expectNoWait(captures()[0]);
+
+    const [{ id }] = bench.scanner.snapshot.pages;
+    bench.scanner.setRetake(id);
+    await bench.until(({ pages }) => pages[0].id !== id);
+    expectNoWait(captures()[1]);
+  }, 90_000);
+
+  it('are in a manual capture, also after a pause', async () => {
+    await start({ isAutoCaptureEnabled: false });
+    const isFinished = ({ pictureProgress }: ScannerSnapshot): boolean =>
+      pictureProgress === 1;
+    await bench.until(isFinished);
+    // The pause throws the collected frames away; what comes afterwards counts.
+    bench.scanner.pause();
+    expect(bench.scanner.snapshot.pictureProgress).toBe(0);
+    bench.scanner.resume();
+    await bench.until(isFinished);
+    valueOf(await bench.scanner.capture());
+    expectNoWait(captures()[0]);
+  }, 90_000);
+
+  it('do not matter right after a pause, when nobody knows where the page is', async () => {
+    await start({ isAutoCaptureEnabled: false });
+    await bench.until(({ outline }) => outline !== undefined);
+    bench.scanner.pause();
+    bench.camera.show(createScene({ size: form.size, frameCount: 2 }));
+    // Until the video shows it.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    bench.scanner.resume();
+    const page = valueOf(await bench.scanner.capture());
+    expect(page.isDetected).toBe(false);
+  }, 90_000);
+});

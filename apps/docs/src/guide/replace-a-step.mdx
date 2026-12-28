@@ -1,0 +1,35 @@
+---
+title: Replace a step
+description: The six steps between the camera and the finished page, and the rules for your own.
+group: Extend
+order: 2
+---
+
+A scan goes through six steps. Each one is a function, and you can put your own in its place.
+
+| Step      | Gets                                      | Returns                                    |
+| --------- | ----------------------------------------- | ------------------------------------------ |
+| `detect`  | A frame                                   | The four corners, or that there is no page |
+| `score`   | A frame and the corners                   | How sharp and how bright the page is       |
+| `align`   | A reference and other frames              | How each frame lies relative to it         |
+| `fuse`    | The first frame                           | A stack that takes more frames one by one  |
+| `rectify` | A frame and the corners                   | The straightened page and its proportions  |
+| `enhance` | The straightened page and a list of steps | The finished page                          |
+
+## An example
+
+This scanner finds the page with your own code and leaves everything else as it is:
+
+<Sample file="own-stage" region="detect" />
+
+## The rules
+
+- **Frames you get are borrowed.** Do not close them, and do not use them after your function has returned.
+- **Frames you return are new.** They belong to the scanner from then on. If your step fails, close what you made.
+- **Expected failures are results** with one of the [error codes](/guide/hints-and-errors/#errors). Do not throw.
+- **Watch the signal.** When it is aborted, nobody needs the result any more. Return `aborted` as soon as you can.
+- **Corners are in pixels of the frame you got.** The origin is its top left corner.
+
+## Where it runs
+
+The built-in steps run in a worker. A function cannot be sent there, so yours runs on the page and gets copies of the frames. While it computes, the page does not react. Hand long work to a worker of your own.
