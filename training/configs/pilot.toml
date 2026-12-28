@@ -33,3 +33,4 @@ evaluate_every = 4000
 [evaluation]
 synthetic_scenes = 4000
 page_free_scenes = 2000
+smartdoc_every = 1  # 1 scores all 24,889 frames

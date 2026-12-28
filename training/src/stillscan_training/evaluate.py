@@ -9,6 +9,7 @@ import gzip
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import cv2
@@ -175,16 +176,22 @@ def smartdoc_frames(folder: Path, every: int = 1) -> list[SmartDocFrame]:
     ]
 
 
-def _load_small(path: str) -> np.ndarray:
+def _load_small(path: str, interpolation: int = cv2.INTER_AREA) -> np.ndarray:
     image = cv2.imread(path, cv2.IMREAD_COLOR)
     if image.shape[:2] != (1080, 1920):
         raise ValueError(f"{path} is {image.shape[1]} x {image.shape[0]}, expected 1920 x 1080")
-    return cv2.resize(image, (INPUT, INPUT), interpolation=cv2.INTER_AREA)[:, :, ::-1]
+    return cv2.resize(image, (INPUT, INPUT), interpolation=interpolation)[:, :, ::-1]
 
 
-def smartdoc_images(frames: list[SmartDocFrame], batch: int = 64) -> Iterator[np.ndarray]:
+def smartdoc_images(
+    frames: list[SmartDocFrame], interpolation: int, batch: int = 64
+) -> Iterator[np.ndarray]:
     with ProcessPoolExecutor(8) as pool:
-        images = pool.map(_load_small, [f.path for f in frames], chunksize=32)
+        images = pool.map(
+            partial(_load_small, interpolation=interpolation),
+            [f.path for f in frames],
+            chunksize=32,
+        )
         block = []
         for image in images:
             block.append(image.transpose(2, 0, 1).astype(np.float32) / 255)
@@ -196,18 +203,19 @@ def smartdoc_images(frames: list[SmartDocFrame], batch: int = 64) -> Iterator[np
 
 
 def evaluate_smartdoc(
-    predictors: dict[str, Predictor], frames: list[SmartDocFrame]
+    predictors: dict[str, Predictor],
+    frames: list[SmartDocFrame],
+    interpolation: int = cv2.INTER_AREA,
 ) -> tuple[dict[str, list[Result]], dict[str, list[Detection]]]:
     results: dict[str, list[Result]] = {name: [] for name in predictors}
     detections: dict[str, list[Detection]] = {name: [] for name in predictors}
-    everything = np.ones(4, bool)
     start = 0
-    for images in smartdoc_images(frames):
+    for images in smartdoc_images(frames, interpolation):
         for name, predict in predictors.items():
             for frame, detection in zip(frames[start:], predict(images), strict=False):
                 truth_visible = ((frame.corners >= 0) & (frame.corners <= 1)).all(1)
                 results[name].append(
-                    judge(detection, frame.corners, truth_visible & everything, frame.background)
+                    judge(detection, frame.corners, truth_visible, frame.background)
                 )
                 detections[name].append(detection)
         start += len(images)
