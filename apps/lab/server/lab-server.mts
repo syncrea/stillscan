@@ -140,6 +140,7 @@ export const labServer = (folders: LabFolders): Plugin => ({
         console.log(
           [
             `    https://${address}:${port}/scanner.html  the complete scanner`,
+            `    https://${address}:${port}/speed.html    where the time goes, one tap`,
             `    https://${address}:${port}/scan.html     a bare page with every number`,
             `    https://${address}:${port}/              measure the phone`,
           ].join('\n'),

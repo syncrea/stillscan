@@ -143,6 +143,9 @@ describe('stillscan-viewfinder while a page is captured', () => {
     expect(Number(ring?.style.strokeDashoffset)).toBeCloseTo(40, 3);
     expect(isOutlined(element)).toBe(true);
     expect(isShown(find(element, 'canvas'))).toBe(false);
+    // Dim light takes longer, so it says why.
+    scanner.show({ quad: PAGE_IN_VIEW, hint: 'hold-longer' });
+    await findText('Little light. Hold still a bit longer');
   });
 
   it('says that the picture is taken, and freezes it until the page is ready', async () => {

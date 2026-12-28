@@ -37,6 +37,9 @@ import { createFuseStage } from './stack';
 const FRAMES = 12;
 const SIZE = { width: 720, height: 960 };
 
+/** Half the noise of a frame in good light. */
+const STACKED = 0.003;
+
 interface Scene {
   readonly name: string;
   readonly options: Partial<BurstOptions>;
@@ -91,9 +94,11 @@ const SCENES: readonly Scene[] = [
 
 interface Outcome {
   readonly sharpest: Quality;
-  /** With the default noise target. */
+  /** With a few frames merged, whatever the light. */
   readonly reached: Quality;
   readonly reachedOrigin: CaptureOrigin;
+  /** With the default settings. */
+  readonly usualOrigin: CaptureOrigin;
   /** With all frames. */
   readonly full: Quality;
   readonly fullOrigin: CaptureOrigin;
@@ -204,12 +209,14 @@ const runScene = async ({
       quadInArea(quad, area),
     );
   };
-  const reached = await capture({});
+  const reached = await capture({ noiseTarget: STACKED });
+  const usual = await capture({});
   const full = await capture({ noiseTarget: 0 });
   return {
     sharpest: await judge(await capture({ strategy: 'sharpest' })),
     reached: await judge(reached),
     reachedOrigin: reached.origin,
+    usualOrigin: usual.origin,
     full: await judge(full),
     fullOrigin: full.origin,
   };
@@ -278,6 +285,14 @@ describe.runIf(isChromium)('quality of a capture', { timeout: 300_000 }, () => {
     expect(good.frameCount).toBeLessThanOrEqual(8);
     expect(dim).toMatchObject({ stopReason: 'time-up' });
     expect(dim.frameCount).toBeGreaterThan(8);
+  });
+
+  it('takes one frame in good light and merges in dim light', () => {
+    expect(outcomeOf('good light').usualOrigin).toMatchObject({
+      strategy: 'sharpest',
+      reason: 'low-noise',
+    });
+    expect(outcomeOf('dim light').usualOrigin.strategy).toBe('stacked');
   });
 
   it('never loses much sharpness against the sharpest frame', () => {

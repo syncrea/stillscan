@@ -59,6 +59,7 @@ export default [
                 'layer:core',
                 'layer:graphics',
                 'layer:runtime',
+                'layer:stage',
               ],
             },
             {

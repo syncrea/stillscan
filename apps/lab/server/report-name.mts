@@ -18,7 +18,9 @@ export const reportName = (
   const granted = /^\d{1,5}x\d{1,5}$/.exec(String(report.granted));
   return [
     now.toISOString().replace(/[:.]/g, '-'),
-    ...(report.page === 'scan' || report.page === 'scanner'
+    ...(report.page === 'scan' ||
+    report.page === 'scanner' ||
+    report.page === 'speed'
       ? [report.page]
       : []),
     (device?.[0] ?? 'unknown').toLowerCase(),

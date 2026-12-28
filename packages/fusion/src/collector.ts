@@ -81,7 +81,7 @@ const FRAMES_AFTER_SHUTTER = 2;
  * after the picture is taken. Nobody has to hold still for that, but the page
  * comes later by as much.
  */
-const MERGE_AFTER = 800;
+const MERGE_AFTER = 1500;
 
 /** Milliseconds a capture waits for its very first frame, whatever the limits say. Without one there is no picture. */
 const FIRST_FRAME_LIMIT = 2000;
