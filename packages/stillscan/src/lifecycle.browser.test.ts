@@ -168,12 +168,22 @@ describe.runIf(canScan)('the life of a scanner', () => {
     expect(requests).not.toHaveBeenCalled();
     requests.mockRestore();
     const channel = new BroadcastChannel('stillscan-requests');
-    const asked = await new Promise((resolve) => {
-      channel.onmessage = ({ data }) => resolve(data);
-      channel.postMessage('list');
-    });
+    const answers = await new Promise<readonly (readonly string[])[]>(
+      (resolve) => {
+        const lists: string[][] = [];
+        channel.onmessage = ({ data }) => {
+          lists.push(data as string[]);
+          if (lists.length === 2) {
+            resolve(lists);
+          }
+        };
+        channel.postMessage('list');
+      },
+    );
     channel.close();
-    expect(asked).toHaveLength(2);
+    // Only one of the two workers loads the model.
+    expect(answers.map((list) => list.length).sort()).toEqual([0, 2]);
+    const asked = answers.flat();
     expect(asked).toEqual(expect.arrayContaining([wasmUrl, model.url]));
   }, 60_000);
 
@@ -205,7 +215,10 @@ describe.runIf(canScan)('the life of a scanner', () => {
     channel.close();
   }, 60_000);
 
-  it('goes on after the worker broke', async () => {
+  /** Starts a scanner and hands out its workers: first the finder, then the maker. */
+  const setUpWithWorkers = async (
+    run: (workers: readonly Worker[]) => Promise<void>,
+  ): Promise<void> => {
     const RealWorker = Worker;
     const workers: Worker[] = [];
     vi.stubGlobal(
@@ -222,27 +235,58 @@ describe.runIf(canScan)('the life of a scanner', () => {
         camera,
         isAutoCaptureEnabled: false,
       });
-      const { scanner, video, until } = bench;
-      valueOf(await scanner.start(video));
-      await until(({ outline }) => outline !== undefined);
+      valueOf(await bench.scanner.start(bench.video));
+      await bench.until(({ outline }) => outline !== undefined);
+      await run(workers);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  };
+
+  const breakDown = (worker: Worker): void =>
+    void worker.dispatchEvent(new ErrorEvent('error', { message: 'broken' }));
+
+  it('goes on after the maker broke', async () => {
+    await setUpWithWorkers(async (workers) => {
+      const { scanner, until } = bench;
       const first = valueOf(await scanner.capture());
+      expect(workers).toHaveLength(2);
       const interrupted = scanner.capture();
       await wait(0);
-      workers[0].dispatchEvent(new ErrorEvent('error', { message: 'broken' }));
+      breakDown(workers[1]);
       expect(await interrupted).toMatchObject({
         error: { code: 'worker-failed' },
       });
       expect(scanner.snapshot.status).toBe('running');
       // The pages live on the page and survive.
       valueOf(await scanner.exportPage(first.id));
+      await until(({ outline }) => outline !== undefined);
+      expect(valueOf(await scanner.capture()).isDetected).toBe(true);
+      expect(workers).toHaveLength(3);
+      // The finder had nothing to do with it.
+      expect(count(bench, 'model-loaded')).toBe(1);
+    });
+  }, 60_000);
+
+  it('goes on after the finder broke, also in the middle of a capture', async () => {
+    await setUpWithWorkers(async (workers) => {
+      const { scanner, until } = bench;
+      const capture = scanner.capture();
+      await wait(0);
+      breakDown(workers[0]);
+      // The live corners are good enough for this one.
+      expect(valueOf(await capture).isDetected).toBe(true);
+      expect(scanner.snapshot.lastError).toBe('worker-failed');
       await vi.waitFor(() => expect(count(bench, 'model-loaded')).toBe(2), {
         timeout: 10_000,
       });
-      expect(valueOf(await scanner.capture()).isDetected).toBe(true);
-      expect(workers).toHaveLength(2);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+      const before = count(bench, 'detection');
+      await vi.waitFor(() =>
+        expect(count(bench, 'detection')).toBeGreaterThan(before),
+      );
+      await until(({ outline }) => outline !== undefined);
+      expect(workers).toHaveLength(3);
+    });
   }, 60_000);
 
   it('says so when no worker can start', async () => {

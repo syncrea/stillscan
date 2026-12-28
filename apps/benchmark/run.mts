@@ -1,4 +1,8 @@
-/** Runs the benchmark: `pnpm nx bench benchmark`, or `BENCH=full` in front of it for more pages. */
+/**
+ * Runs the benchmark: `pnpm nx bench benchmark`. `BENCH=full` in front of it
+ * takes more pages; `BENCH=noise` only works out from which noise on merging
+ * pays.
+ */
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -6,10 +10,16 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { createScheduler, createWorker } from 'tesseract.js';
 import { preview } from 'vite';
-import type { CaptureOutcome, DetectionOutcome } from './src/page.ts';
+import type {
+  CaptureOutcome,
+  CaptureRequest,
+  DetectionOutcome,
+} from './src/page.ts';
+import type { Light } from './src/scenes.ts';
 import { wordsRead } from './src/words.ts';
 
 const isFull = process.env['BENCH'] === 'full';
+const isNoiseOnly = process.env['BENCH'] === 'noise';
 const PAGES = isFull ? 200 : 32;
 const EMPTY = isFull ? 50 : 8;
 const READERS = 4;
@@ -21,19 +31,53 @@ type Kind = 'letter' | 'invoice' | 'form';
 interface Run {
   readonly name: string;
   readonly size: typeof HD;
-  readonly condition: 'good light' | 'dim light' | 'shaky hand';
+  readonly condition: keyof typeof CONDITIONS;
   readonly pages: readonly (readonly [kind: Kind, seed: number])[];
 }
-const hdPages: Run['pages'] = isFull
-  ? [1, 2, 3, 4].flatMap((seed) =>
-      (['letter', 'invoice', 'form'] as const).map(
-        (kind) => [kind, seed] as const,
-      ),
-    )
-  : [
-      ['letter', 1],
-      ['invoice', 2],
-    ];
+
+const CONDITIONS = {
+  'good light': { brightness: 1, noise: 1, exposureTime: 1 / 100 },
+  // An evening lamp: a tenth of the light, a longer exposure and three times the noise.
+  'dim light': { brightness: 0.12, noise: 3, exposureTime: 1 / 30 },
+  // Indoors by day, with three times the usual tremor.
+  'shaky hand': {
+    brightness: 0.5,
+    noise: 1.5,
+    exposureTime: 1 / 60,
+    tremor: 0.3,
+  },
+} as const satisfies Readonly<Record<string, Light>>;
+
+/** From good to dim, for the noise curve. */
+const LIGHT_LEVELS: readonly Light[] = [
+  { brightness: 1, noise: 1, exposureTime: 1 / 100 },
+  { brightness: 0.5, noise: 1.5, exposureTime: 1 / 60 },
+  { brightness: 0.35, noise: 1.8, exposureTime: 1 / 50 },
+  { brightness: 0.25, noise: 2, exposureTime: 1 / 40 },
+  { brightness: 0.18, noise: 2.5, exposureTime: 1 / 30 },
+  { brightness: 0.12, noise: 3, exposureTime: 1 / 30 },
+];
+
+const FRAMES = 13;
+/** Milliseconds between two frames: about as long as the measured phone looks at one. */
+const HD_INTERVAL = 250;
+/** Milliseconds from the first outline to the shutter, about as long as an automatic one takes. */
+const HD_SHUTTER = 500;
+/** This computer draws without a GPU, so at the large size everything takes that much longer, limits included. */
+const LARGE_SLOWDOWN = 3.6;
+const TIME_LIMITS = { timeLimit: 500, noisyTimeLimit: 1500 };
+
+const hdPages: Run['pages'] =
+  isFull || isNoiseOnly
+    ? [1, 2, 3, 4].flatMap((seed) =>
+        (['letter', 'invoice', 'form'] as const).map(
+          (kind) => [kind, seed] as const,
+        ),
+      )
+    : [
+        ['letter', 1],
+        ['invoice', 2],
+      ];
 const largePages: Run['pages'] = isFull
   ? [
       ['letter', 1],
@@ -133,134 +177,242 @@ try {
   await page.goto(server.resolvedUrls?.local[0] ?? '');
   await page.waitForFunction(() => 'benchmark' in window);
 
-  const found: DetectionOutcome[] = [];
-  const tight: DetectionOutcome[] = [];
-  let falseFinds = 0;
-  for (let seed = 0; seed < PAGES + EMPTY; seed++) {
-    const outcome = await page.evaluate(
-      ([seed, hasPage]) => window.benchmark.detect(seed, hasPage),
-      [seed, seed < PAGES] as const,
-    );
-    if (outcome.tight) {
-      found.push(outcome.whole);
-      tight.push(outcome.tight);
-    } else if (outcome.whole.found) {
-      falseFinds++;
+  const measureDetection = async (): Promise<void> => {
+    const found: DetectionOutcome[] = [];
+    const tight: DetectionOutcome[] = [];
+    let falseFinds = 0;
+    for (let seed = 0; seed < PAGES + EMPTY; seed++) {
+      const outcome = await page.evaluate(
+        ([seed, hasPage]) => window.benchmark.detect(seed, hasPage),
+        [seed, seed < PAGES] as const,
+      );
+      if (outcome.tight) {
+        found.push(outcome.whole);
+        tight.push(outcome.tight);
+      } else if (outcome.whole.found) {
+        falseFinds++;
+      }
     }
-  }
-  say(
-    '| Picture | IoU above 0.9 | Median IoU | Median corner error | 90 % below |',
-  );
-  say('| --- | --- | --- | --- | --- |');
-  const detectionRow = (
-    name: string,
-    outcomes: readonly DetectionOutcome[],
-  ): void => {
-    const errors = outcomes
-      .filter(({ found: isFound }) => isFound)
-      .map(({ cornerError }) => cornerError);
     say(
-      `| ${name} | ${percent(outcomes.filter(({ iou }) => iou > 0.9).length / outcomes.length)} | ${quantile(
-        outcomes.map(({ iou }) => iou),
-        0.5,
-      ).toFixed(
-        3,
-      )} | ${percent(quantile(errors, 0.5), 2)} | ${percent(quantile(errors, 0.9), 2)} |`,
+      '| Picture | IoU above 0.9 | Median IoU | Median corner error | 90 % below |',
     );
+    say('| --- | --- | --- | --- | --- |');
+    const detectionRow = (
+      name: string,
+      outcomes: readonly DetectionOutcome[],
+    ): void => {
+      const errors = outcomes
+        .filter(({ found: isFound }) => isFound)
+        .map(({ cornerError }) => cornerError);
+      say(
+        `| ${name} | ${percent(outcomes.filter(({ iou }) => iou > 0.9).length / outcomes.length)} | ${quantile(
+          outcomes.map(({ iou }) => iou),
+          0.5,
+        ).toFixed(
+          3,
+        )} | ${percent(quantile(errors, 0.5), 2)} | ${percent(quantile(errors, 0.9), 2)} |`,
+      );
+    };
+    detectionRow('Whole', found);
+    detectionRow('Cut to the page and 5 % around it', tight);
+    say();
+    say(`False finds: ${falseFinds} of ${EMPTY}. (${seconds()})`);
+    say();
   };
-  detectionRow('Whole', found);
-  detectionRow('Cut to the page and 5 % around it', tight);
-  say();
-  say(`False finds: ${falseFinds} of ${EMPTY}. (${seconds()})`);
-  say();
 
-  const best = await Promise.all(
-    hdPages.slice(0, 3).map(async ([kind, seed]) => {
-      const file = await page.evaluate(
-        ([kind, seed]) => window.benchmark.clean(kind, seed),
-        [kind, seed] as const,
-      );
-      return { kind, seed, file };
-    }),
-  );
-
-  say(
-    '| Camera | Condition | Pages | Sharpest frame | Stack | Better / worse | Frames in a stack | No stack | Noise left |',
-  );
-  say('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   const wordsOf = new Map<string, readonly string[]>();
-  for (const { name, size, condition, pages } of RUNS) {
-    const results = [];
-    for (const [kind, seed] of pages) {
-      const words = await page.evaluate(
-        ([kind, seed]) => window.benchmark.words(kind, seed),
-        [kind, seed] as const,
-      );
-      const { stacked, sharpest } = await page.evaluate(
-        (request) => window.benchmark.capture(request),
-        {
-          document: kind,
-          condition,
-          size,
-          seed,
-          frameCount: 13,
-          interval: size === LARGE ? 900 : 250,
-        },
-      );
-      console.error(
-        `${name} ${condition} ${kind} ${seed}: captured after ${seconds()}`,
-      );
-      wordsOf.set(`${kind}-${seed}`, words);
-      const save = (
-        { file }: CaptureOutcome,
-        strategy: string,
-      ): Promise<void> =>
+  /** Captures one page with several settings, saves the files and reads them. */
+  const captureAndRead = async (
+    label: string,
+    request: CaptureRequest,
+  ): Promise<{
+    readonly outcomes: readonly CaptureOutcome[];
+    /** Read meanwhile, side by side with the next captures. */
+    readonly shares: Promise<readonly number[]>;
+  }> => {
+    const { document: kind, seed } = request;
+    const words = await page.evaluate(
+      ([kind, seed]) => window.benchmark.words(kind, seed),
+      [kind, seed] as const,
+    );
+    wordsOf.set(`${kind}-${seed}`, words);
+    const outcomes = await page.evaluate(
+      (asked) => window.benchmark.capture(asked),
+      request,
+    );
+    console.error(`${label} ${kind} ${seed}: captured after ${seconds()}`);
+    await Promise.all(
+      outcomes.map(({ file }, i) =>
         writeFile(
           join(
             pictures,
-            `${kind}-${seed}-${size.width}-${condition.replace(' ', '-')}-${strategy}.jpg`,
+            `${kind}-${seed}-${label.replaceAll(' ', '-')}-${i + 1}.jpg`,
           ),
           Buffer.from(file, 'base64'),
-        );
-      await save(stacked, 'stacked');
-      await save(sharpest, 'sharpest');
-      // Read later, side by side.
-      results.push({
-        stacked,
-        shares: Promise.all([
-          read(sharpest.file, words),
-          read(stacked.file, words),
-        ]),
-      });
-    }
-    const shares = await Promise.all(results.map((result) => result.shares));
-    const captures = results.map(({ stacked: { page: info } }) =>
-      info.source.type === 'camera' ? info.source.capture : undefined,
+        ),
+      ),
     );
-    const stacks = captures.flatMap((capture) =>
-      capture?.strategy === 'stacked' ? [capture] : [],
-    );
+    return {
+      outcomes,
+      shares: Promise.all(outcomes.map(({ file }) => read(file, words))),
+    };
+  };
+
+  /** From which noise on a merged picture is easier to read than the sharpest of the same frames. */
+  const measureNoise = async (): Promise<void> => {
+    const pages = isFull || isNoiseOnly ? hdPages : hdPages.slice(0, 1);
     say(
-      `| ${name} | ${condition} | ${pages.length} | ${percent(mean(shares.map(([a]) => a)))} | ${percent(
-        mean(shares.map(([, b]) => b)),
-      )} | ${shares.filter(([a, b]) => b > a).length} / ${shares.filter(([a, b]) => b < a).length} | ${range(
-        stacks.map(({ frameCount }) => frameCount),
-        0,
-      )} | ${pages.length - stacks.length} | ${range(
-        stacks.map(({ noise }) => noise),
-        3,
-      )} |`,
+      '| Noise of one frame | Brightness | Sharpest frame | 3 to 4 merged | 5 to 7 merged | All merged | Noise left (4, 7, all) |',
     );
+    say('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const light of LIGHT_LEVELS) {
+      const plan = {
+        size: HD,
+        light,
+        frameCount: FRAMES,
+        interval: HD_INTERVAL,
+        shutter: 'after-all',
+      } as const;
+      // About the noise that the score stage finds; it decides how many frames are merged.
+      const single =
+        (0.0057 * (light.noise ?? 1)) / (light.brightness ?? 1) ** 0.45;
+      const results: Awaited<ReturnType<typeof captureAndRead>>[] = [];
+      for (const [kind, seed] of pages) {
+        results.push(
+          await captureAndRead(`noise ${light.brightness}`, {
+            ...plan,
+            document: kind,
+            seed,
+            settings: [
+              { strategy: 'sharpest', timeLimit: 100, noisyTimeLimit: 100 },
+              ...[4, 7].map((count) => ({
+                noiseTarget: single / Math.sqrt(count - 0.5),
+                timeLimit: 100,
+                noisyTimeLimit: 100,
+              })),
+              { noiseTarget: 0, timeLimit: 100, noisyTimeLimit: 100 },
+            ],
+          }),
+        );
+      }
+      const shares = await Promise.all(results.map((result) => result.shares));
+      const originsOf = (setting: number) =>
+        results.flatMap(({ outcomes }) => {
+          const { source } = outcomes[setting].page;
+          return source.type === 'camera' ? [source.capture] : [];
+        });
+      const measured = results.map(({ outcomes }) => outcomes[0].measured);
+      const column = (setting: number): string => {
+        const stacks = originsOf(setting).filter(
+          ({ strategy }) => strategy === 'stacked',
+        );
+        const counts = range(
+          stacks.map(({ frameCount }) => frameCount),
+          0,
+        );
+        return `${percent(mean(shares.map((row) => row[setting])))}${setting > 0 ? ` (${counts}; ${stacks.length} of ${pages.length} pages)` : ''}`;
+      };
+      const noiseLeft = [1, 2, 3].map((setting) => {
+        const stacks = originsOf(setting).flatMap((origin) =>
+          origin.strategy === 'stacked' ? [origin.noise] : [],
+        );
+        return stacks.length > 0 ? mean(stacks).toFixed(4) : '-';
+      });
+      say(
+        `| ${mean(measured.map(({ light: { noise = NaN } }) => noise)).toFixed(4)} | ${mean(measured.map(({ light: { brightness = NaN } }) => brightness)).toFixed(2)} | ${[0, 1, 2, 3].map(column).join(' | ')} | ${noiseLeft.join(', ')} |`,
+      );
+    }
+    say();
+  };
+
+  /** What a person gets with the default settings, next to the best single frame of all. */
+  const measureReading = async (): Promise<void> => {
+    say(
+      '| Camera | Condition | Pages | Sharpest of all frames | As shipped | Better / worse | Single frames | Frames in a stack | Noise of one frame | Held after the shutter |',
+    );
+    say('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+    for (const { name, size, condition, pages } of RUNS) {
+      const slowdown = size === LARGE ? LARGE_SLOWDOWN : 1;
+      const results = [];
+      for (const [kind, seed] of pages) {
+        const request = {
+          document: kind,
+          light: CONDITIONS[condition],
+          size,
+          seed,
+          frameCount: FRAMES,
+          interval: HD_INTERVAL * slowdown,
+        };
+        const best = await captureAndRead(`${size.width} ${condition} best`, {
+          ...request,
+          shutter: 'after-all',
+          settings: [{ strategy: 'sharpest' }],
+        });
+        const shipped = await captureAndRead(`${size.width} ${condition}`, {
+          ...request,
+          shutter: HD_SHUTTER * slowdown,
+          settings: [
+            {
+              timeLimit: TIME_LIMITS.timeLimit * slowdown,
+              noisyTimeLimit: TIME_LIMITS.noisyTimeLimit * slowdown,
+            },
+          ],
+        });
+        results.push({ best, shipped });
+      }
+      const shares = await Promise.all(
+        results.map(async ({ best, shipped }) => [
+          (await best.shares)[0],
+          (await shipped.shares)[0],
+        ]),
+      );
+      const outcomes = results.map(({ shipped }) => shipped.outcomes[0]);
+      const stacks = outcomes.flatMap(({ page: { source } }) =>
+        source.type === 'camera' && source.capture.strategy === 'stacked'
+          ? [source.capture]
+          : [],
+      );
+      say(
+        `| ${name} | ${condition} | ${pages.length} | ${percent(mean(shares.map(([a]) => a)))} | ${percent(
+          mean(shares.map(([, b]) => b)),
+        )} | ${shares.filter(([a, b]) => b > a).length} / ${shares.filter(([a, b]) => b < a).length} | ${pages.length - stacks.length} | ${range(
+          stacks.map(({ frameCount }) => frameCount),
+          0,
+        )} | ${range(
+          outcomes.flatMap(({ measured }) => measured.light.noise ?? []),
+          4,
+        )} | ${range(
+          outcomes.map(({ measured }) => measured.taken / slowdown / 1000),
+          2,
+        )} s |`,
+      );
+    }
+    const clean = await Promise.all(
+      hdPages
+        .slice(0, 3)
+        .map(async ([kind, seed]) =>
+          read(
+            await page.evaluate(
+              ([kind, seed]) => window.benchmark.clean(kind, seed),
+              [kind, seed] as const,
+            ),
+            wordsOf.get(`${kind}-${seed}`) ?? [],
+          ),
+        ),
+    );
+    say();
+    say(
+      `The same documents without a camera: ${percent(mean(clean))}. (${seconds()})`,
+    );
+  };
+
+  if (!isNoiseOnly) {
+    await measureDetection();
+    await measureReading();
   }
-  const ceiling = await Promise.all(
-    best.map(({ kind, seed, file }) =>
-      read(file, wordsOf.get(`${kind}-${seed}`) ?? []),
-    ),
-  );
-  say();
-  say(
-    `The same documents without a camera: ${percent(mean(ceiling))}. (${seconds()})`,
-  );
+  if (isFull || isNoiseOnly) {
+    await measureNoise();
+  }
 } finally {
   await browser.close();
   await readers.terminate();

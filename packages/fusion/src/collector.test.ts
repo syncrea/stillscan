@@ -78,7 +78,12 @@ const createScene = (
   const states: CollectorState[] = [];
   const problems: string[] = [];
   const collector = createCollector({
-    settings: { noiseTarget: 0.5, timeLimit: 0, ...settings },
+    settings: {
+      noiseTarget: 0.5,
+      timeLimit: 0,
+      noisyTimeLimit: settings.timeLimit ?? 0,
+      ...settings,
+    },
     stages: {
       align: async ({ frames }) =>
         succeed(
@@ -146,6 +151,12 @@ const offerAll = async (
   }
 };
 
+/** The usual fake score, which also measured this noise. */
+const scoreWithNoise =
+  (noise: number): NonNullable<StageOverrides['score']> =>
+  async ({ frame }) =>
+    succeed({ sharpness: frame.timestamp, brightness: 0.5, noise });
+
 const noAlignment: StageOverrides = {
   align: async ({ frames }) => succeed(frames.map(() => ({ aligned: false }))),
 };
@@ -192,6 +203,144 @@ describe('createCollector', () => {
       frameCount: 3,
       stopReason: 'time-up',
     });
+  });
+
+  it('takes the sharpest frame at once when one frame has little noise', async () => {
+    const unexpected = (): never => {
+      throw new Error('should not run');
+    };
+    const scene = createScene(
+      { noiseTarget: 0.01, timeLimit: 60_000 },
+      { align: unexpected, fuse: unexpected, score: scoreWithNoise(0.004) },
+    );
+    await offerAll(scene, 9, 10, 8);
+    expect(scene.states.at(-1)).toMatchObject({
+      isReady: true,
+      isNoisy: false,
+    });
+    // Before the shutter it goes on looking for a sharper one.
+    expect(scene.states.at(-1)?.progress).toBeLessThan(1);
+    const { frame, origin } = await finish(scene);
+    expect(frame.timestamp).toBe(10);
+    expect(origin).toEqual({
+      strategy: 'sharpest',
+      frameCount: 1,
+      stopReason: 'target-reached',
+      reason: 'low-noise',
+      noise: 0.004,
+    });
+    expect(scene.open()).toEqual([10]);
+  });
+
+  it('merges as many frames as the measured noise needs, and counts those at hand', async () => {
+    let frameCount = 1;
+    const scene = createScene(
+      { noiseTarget: 0.01, timeLimit: 10, noisyTimeLimit: 60_000 },
+      {
+        score: scoreWithNoise(0.0199),
+        fuse: async () =>
+          succeed(
+            createFakeStack([], {
+              add: async () => {
+                frameCount++;
+                return succeed({
+                  frameCount,
+                  noise: 0.0199 / Math.sqrt(frameCount),
+                  sharpness: 1,
+                  isSettled: true,
+                });
+              },
+            }),
+          ),
+      },
+    );
+    await offerAll(scene, 10, 9.9);
+    expect(scene.states.at(-1)).toMatchObject({
+      isReady: false,
+      isNoisy: true,
+    });
+    const taken = vi.fn();
+    const pending = scene.collector.finish(notAborted(), { onTaken: taken });
+    // Longer than a clean picture may take.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(taken).not.toHaveBeenCalled();
+    await offerAll(scene, 9.8, 9.7);
+    const result = await pending;
+    expect(taken).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      value: { origin: { frameCount: 4, stopReason: 'target-reached' } },
+    });
+  });
+
+  it('lets the person move before it merges what is at hand and reads the picture', async () => {
+    const events: string[] = [];
+    const releases: (() => void)[] = [];
+    const scene = createScene(
+      { noiseTarget: 0.6, timeLimit: 60_000 },
+      {
+        align: async ({ frames }) => {
+          events.push('align');
+          await new Promise<void>((resolve) => releases.push(resolve));
+          return succeed(
+            frames.map(() => ({
+              aligned: true,
+              referenceToFrame: IDENTITY_HOMOGRAPHY,
+              residual: 0,
+            })),
+          );
+        },
+        score: scoreWithNoise(1),
+        fuse: async () =>
+          succeed(
+            createFakeStack([], {
+              read: async () => {
+                events.push('read');
+                return succeed(stripes(-1));
+              },
+            }),
+          ),
+      },
+    );
+    // The second one is being aligned, the third one waits.
+    await offerAll(scene, 10, 9.9, 9.8);
+    const pending = scene.collector.finish(notAborted(), {
+      onTaken: () => events.push('taken'),
+    });
+    await settle();
+    expect(events).toEqual(['align', 'taken']);
+    const late = stripes(11);
+    scene.collector.offer(late);
+    expect(late.isClosed).toBe(true);
+    releases[0]();
+    await settle();
+    releases[1]();
+    expect(await pending).toMatchObject({
+      value: { origin: { strategy: 'stacked', frameCount: 3 } },
+    });
+    expect(events).toEqual(['align', 'taken', 'align', 'read']);
+  });
+
+  it('does not wait for a stack that this device cannot make in time', async () => {
+    const slow = (time: number): Promise<void> =>
+      new Promise((resolve) => setTimeout(resolve, time));
+    const score = scoreWithNoise(1);
+    const scene = createScene(
+      { timeLimit: 200, noisyTimeLimit: 200 },
+      {
+        score: async (input, context) => {
+          await slow(250);
+          return score(input, context);
+        },
+      },
+    );
+    await scene.collector.offer(stripes(10));
+    const start = performance.now();
+    expect((await finish(scene)).origin).toMatchObject({
+      strategy: 'sharpest',
+      stopReason: 'out-of-reach',
+      reason: 'too-few-sharp',
+    });
+    expect(performance.now() - start).toBeLessThan(100);
   });
 
   it('ends in time when a timer fires early and no more frames come', async () => {

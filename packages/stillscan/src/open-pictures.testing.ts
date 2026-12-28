@@ -59,7 +59,10 @@ export const answerOpenPictures = (): void => {
   };
 };
 
-/** On the page: counts both sides. */
+/** The finder and the maker. */
+const WORKERS = 2;
+
+/** On the page: counts both sides, the workers together. */
 export const countOpenPictures = (): (() => Promise<{
   readonly page: number;
   readonly worker: number;
@@ -68,9 +71,13 @@ export const countOpenPictures = (): (() => Promise<{
   return async () => {
     const channel = new BroadcastChannel(CHANNEL);
     const worker = await new Promise<number>((resolve) => {
+      const counts: number[] = [];
       channel.onmessage = ({ data }) => {
         if (typeof data === 'number') {
-          resolve(data);
+          counts.push(data);
+        }
+        if (counts.length === WORKERS) {
+          resolve(counts.reduce((sum, open) => sum + open, 0));
         }
       };
       channel.postMessage('count');

@@ -84,10 +84,27 @@ export const formatScanReport = ({
       : []),
     ...all('capture').map(
       (
-        { trigger, origin, framesSeen, taken, total, steps: times, timeline },
+        {
+          trigger,
+          origin,
+          framesSeen,
+          light,
+          held,
+          taken,
+          total,
+          steps: times,
+          timeline,
+        },
         i,
       ) =>
         entry(`Capture ${i + 1}, ${trigger}`, {
+          // What a person feels: from the first frame that showed the page at rest.
+          stillToShutter:
+            held === undefined ? 'no page was in view' : milliseconds(held),
+          stillToPictureTaken:
+            held === undefined
+              ? 'no page was in view'
+              : milliseconds(held + taken),
           shutterToPictureTaken: milliseconds(taken),
           shutterToPage: milliseconds(total),
           strategy: origin.strategy,
@@ -96,10 +113,25 @@ export const formatScanReport = ({
           ...(origin.strategy === 'stacked'
             ? { noise: origin.noise.toFixed(4) }
             : { fallbackReason: origin.reason }),
+          light: {
+            noiseOfOneFrame: light.noise?.toFixed(4) ?? 'not measured',
+            brightness: light.brightness?.toFixed(2) ?? 'not measured',
+            iso: light.iso ?? 'not reported by this browser',
+            exposureTime:
+              light.exposureTime === undefined
+                ? 'not reported by this browser'
+                : `${light.exposureTime.toFixed(1)} ms`,
+          },
           steps: steps(times),
           timeline: timeline.map(
-            ({ step, start, duration, sharpness }) =>
-              `${Math.round(start)} ms: ${step} ${Math.round(duration)} ms${sharpness === undefined ? '' : `, sharpness ${sharpness.toFixed(3)}`}`,
+            ({ step, worker, start, duration, sharpness, noise }) =>
+              [
+                `${Math.round(start)} ms: ${step} ${Math.round(duration)} ms (${worker})`,
+                ...(sharpness === undefined
+                  ? []
+                  : [`sharpness ${sharpness.toFixed(3)}`]),
+                ...(noise === undefined ? [] : [`noise ${noise.toFixed(4)}`]),
+              ].join(', '),
           ),
         }),
     ),

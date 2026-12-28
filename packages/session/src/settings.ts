@@ -67,22 +67,23 @@ export interface HintSettings {
 export interface AutoCaptureSettings {
   /**
    * How far a corner may move within `steadyTime`, as a share of the page's size (the square root of its area).
-   * @defaultValue `0.03`
+   * @defaultValue `0.02`
    */
   readonly tolerance: number;
   /**
    * How long the page has to be steady.
-   * @defaultValue `800`
+   * @defaultValue `300`
    */
   readonly steadyTime: number;
   /**
-   * Detections the steady time has to contain, so that a slow phone does not decide on two.
-   * @defaultValue `3`
+   * Detections the steady time has to contain.
+   * @defaultValue `2`
    */
   readonly minDetections: number;
   /**
    * After a longer pause between two detections, steadiness starts over: nobody saw what happened in between.
-   * @defaultValue `1000`
+   * It has to be well above the time one detection takes, or a slow phone never captures by itself.
+   * @defaultValue `2000`
    */
   readonly maxGap: number;
   /**
@@ -148,15 +149,20 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
     minDuration: 800,
   },
   autoCapture: {
-    // 7 mm on A4. With the simulator's normal tremor (0.1 degrees) and corners
-    // 0.4 % off, a capture always came at the first chance, with twice the
-    // tremor nearly always, with five times as much almost never.
-    tolerance: 0.03,
-    // Five detections on the measured phone. Shorter fires while the phone still passes by,
-    // longer tires the arm.
-    steadyTime: 800,
-    minDetections: 3,
-    maxGap: 1000,
+    // 5 mm on A4. All this time people hold still, so it is as short as it can
+    // be. Simulated hands that come to rest, with tremor and corners 0.4 % off,
+    // waited 0.46 s for the shutter with 150 ms per detection, 0.65 s with 300
+    // and 0.87 s with 380 (median; before, with 800 ms and three detections,
+    // 0.93, 1.25 and 1.52 s). A phone that passes by at 2 cm per second set it
+    // off in 3 % of the cases, at 1 cm per second nearly always. The capture
+    // picks a sharp frame, so that is no harm.
+    tolerance: 0.02,
+    steadyTime: 300,
+    minDetections: 2,
+    // On the first phone a detection took 0.8 to 1.4 s while frames were being
+    // collected. With 1000 here, steadiness started over again and again, and
+    // people held still for ten seconds and more.
+    maxGap: 2000,
     // Simulated pictures of the same page reach 0.26, see `PageSignature`.
     signatureChange: 0.3,
     // 5 cm on A4: more than a hand drifts, less than moving to the next page.

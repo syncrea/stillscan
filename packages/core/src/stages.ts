@@ -68,6 +68,12 @@ export interface FrameScore {
   readonly sharpness: number;
   /** Mean brightness, 0 (black) to 1 (white), sRGB-encoded. */
   readonly brightness: number;
+  /**
+   * Noise on blank paper, in the unit of `CaptureSettings.noiseTarget`. It
+   * decides whether frames are merged and how many. Without it the first
+   * merged frames have to tell.
+   */
+  readonly noise?: number;
 }
 
 /** Judges how sharp and how bright a frame is. */

@@ -29,9 +29,18 @@ describe('formatScanReport', () => {
           },
           framesSeen: 9,
           timeline: [
-            { step: 'score', start: -120.4, duration: 35.2, sharpness: 0.4212 },
-            { step: 'merge', start: 40, duration: 410 },
+            {
+              step: 'score',
+              worker: 'maker',
+              start: -120.4,
+              duration: 35.2,
+              sharpness: 0.4212,
+              noise: 0.0154,
+            },
+            { step: 'merge', worker: 'maker', start: 40, duration: 410 },
           ],
+          light: { noise: 0.0154, brightness: 0.31, iso: 800 },
+          held: 480,
           taken: 712.3,
           total: 1234.4,
           steps: { collect: 700, detect: 150, rectify: 200, enhance: 180 },
@@ -43,8 +52,14 @@ describe('formatScanReport', () => {
     expect(text).toContain('shutterToPictureTaken: 712 ms');
     expect(text).toContain('shutterToPage: 1234 ms');
     expect(text).toContain('framesUsed: 6 of 9 looked at');
-    expect(text).toContain('-120 ms: score 35 ms, sharpness 0.421');
-    expect(text).toContain('40 ms: merge 410 ms');
+    expect(text).toContain('stillToShutter: 480 ms');
+    expect(text).toContain('stillToPictureTaken: 1192 ms');
+    expect(text).toContain('iso: 800');
+    expect(text).toContain('exposureTime: not reported by this browser');
+    expect(text).toContain(
+      '-120 ms: score 35 ms (maker), sharpness 0.421, noise 0.0154',
+    );
+    expect(text).toContain('40 ms: merge 410 ms (maker)');
     expect(text).toContain('pageFound: 1 of 1');
     expect(text).toContain('- align: too dark');
     expect(text).toContain('- Camera: camera-ended');

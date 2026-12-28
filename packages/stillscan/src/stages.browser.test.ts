@@ -114,6 +114,8 @@ describe.runIf(canScan)('replaced stages', () => {
     // Without a model on purpose: a replaced detection does not need one.
     bench = setUpScanner({ ...model, url: '/missing.onnx' }, form, {
       camera: { minShortSide: 720 },
+      // The simulated light is good; this asks for a stack all the same.
+      capture: { noiseTarget: 0.002 },
       stages,
     });
     const { scanner, video, until } = bench;

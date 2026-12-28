@@ -28,7 +28,17 @@ export interface CollectionProgress {
   readonly collectionId: number;
   /** 0 to 1. */
   readonly progress: number;
+  /** Nobody has to hold still for more frames. */
+  readonly isReady: boolean;
+  /** One frame has too much noise. */
+  readonly isNoisy: boolean;
 }
+
+/** Like the detect stage, but any error code may come back. */
+type FindPage = (
+  input: DetectInput,
+  context: StageContext,
+) => Answer<Detection>;
 
 /** What the worker tells the page once a capture needs no more frames. */
 export type CollectionTaken = Pick<CollectionProgress, 'collectionId'>;
@@ -44,6 +54,8 @@ export interface PageOperationsOptions {
   /** The collection has all its frames; the page is made without the camera. */
   readonly onTaken: (taken: CollectionTaken) => void;
   readonly onProblem: (problem: WorkerProblem) => void;
+  /** Finds the page in a small picture, in its pixels. The frame is borrowed. */
+  readonly findPage: FindPage;
 }
 
 /** A stack of a replaced fuse stage, and the frames it may ask for again. */
@@ -67,6 +79,7 @@ export const createPageOperations = ({
   onProgress,
   onTaken,
   onProblem,
+  findPage,
   // The handlers' types are what the worker's side is typed with.
   // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 }: PageOperationsOptions) => {
@@ -119,6 +132,9 @@ export const createPageOperations = ({
       onProblem(input);
       return succeed(undefined);
     },
+    /** The maker has no model. It asks the finder, and the page passes it on. */
+    findPage: (input: DetectInput, context: StageContext): Answer<Detection> =>
+      findPage(input, context),
     detect: (input: DetectInput, context: StageContext): Answer<Detection> => {
       const { detect } = stages;
       return run(

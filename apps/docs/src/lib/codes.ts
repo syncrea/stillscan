@@ -29,6 +29,12 @@ export const HINT_TEXTS: Readonly<Record<HintCode, CodeText>> = {
     meaning: 'A corner is at the edge of the picture or outside it.',
     action: 'Ask the person to show the whole page.',
   },
+  'hold-longer': {
+    meaning:
+      'Only during a capture: a single picture has too much noise, as in dim light, so several are taken.',
+    action:
+      'Ask the person to keep holding still, and say that more light helps.',
+  },
   'hold-still': {
     meaning: 'The page is fine, but the phone still moves.',
     action: 'Ask the person to hold still.',

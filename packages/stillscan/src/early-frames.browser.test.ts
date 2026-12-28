@@ -37,6 +37,8 @@ describe.runIf(canScan)('frames from before the shutter', () => {
   const start = async (options: Partial<ScannerOptions>): Promise<void> => {
     bench = setUpScanner(model, form, {
       camera: { minShortSide: 720 },
+      // Half of what a frame has in this light, so that a few are merged.
+      capture: { noiseTarget: 0.003 },
       ...options,
     });
     snapshots = [];

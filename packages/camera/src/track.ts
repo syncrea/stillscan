@@ -4,6 +4,16 @@ import { describeError } from './failures';
 /** From the Image Capture specification; TypeScript's DOM types do not have them. */
 interface ImageCaptureSettings {
   readonly focusMode?: string;
+  readonly iso?: number;
+  readonly exposureTime?: number;
+}
+
+/** How the camera takes its pictures right now, as far as the browser tells. */
+export interface Exposure {
+  /** Sensitivity of the sensor. */
+  readonly iso?: number;
+  /** How long each picture is exposed, in milliseconds. */
+  readonly exposureTime?: number;
 }
 interface ImageCaptureCapabilities {
   readonly focusMode?: readonly string[];
@@ -47,6 +57,16 @@ export const applyTorch = async (
   } catch (error) {
     return fail('camera-unsupported', describeError(error));
   }
+};
+
+/** Reads the exposure. Chrome on Android has it, most others tell nothing. */
+export const readExposure = (track: MediaStreamTrack): Exposure => {
+  const { iso, exposureTime } = track.getSettings() as ImageCaptureSettings;
+  return {
+    ...(iso !== undefined && { iso }),
+    // The specification counts in units of 100 microseconds.
+    ...(exposureTime !== undefined && { exposureTime: exposureTime / 10 }),
+  };
 };
 
 /** Asks for continuous focus where the camera offers it and does not already use it. */

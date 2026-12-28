@@ -124,6 +124,7 @@ export const DEFAULT_LABELS: ScannerLabels = {
     'too-far': 'Move closer to the page',
     'too-tilted': 'Hold the phone flat above the page',
     'page-cut-off': 'Show the whole page',
+    'hold-longer': 'Little light. Hold still a bit longer',
     'hold-still': 'Hold still',
     ready: 'Ready',
   },

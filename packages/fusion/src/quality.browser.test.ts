@@ -182,7 +182,7 @@ const runScene = async ({
         quiet = pending > 0 ? -1 : quiet;
       }
     }
-    const result = await collector.finish(notAborted(), 0);
+    const result = await collector.finish(notAborted(), { timeLimit: 0 });
     if (!result.success) {
       throw new Error(result.error.code);
     }

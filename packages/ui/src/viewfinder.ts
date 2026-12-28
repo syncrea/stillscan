@@ -296,7 +296,10 @@ export class StillscanViewfinder extends StillscanElement {
       return camera.starting;
     }
     if (snapshot.status === 'capturing') {
-      return camera.capturing;
+      // Says why it takes longer than usual.
+      return snapshot.hint === 'hold-longer'
+        ? hints['hold-longer']
+        : camera.capturing;
     }
     if (snapshot.status === 'processing') {
       return camera.processing;

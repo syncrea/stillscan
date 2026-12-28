@@ -26,8 +26,8 @@ export interface CameraSettings {
 }
 
 /**
- * One piece of work on the live picture. The steps share a thread, so the time
- * of one that waits in between holds some of the others.
+ * One piece of work on the live picture. The steps of one worker share a
+ * thread, so the time of one that waits in between holds some of the others.
  */
 export interface CaptureStep {
   /**
@@ -37,12 +37,34 @@ export interface CaptureStep {
    */
   readonly step:
     'detect' | 'look' | 'score' | 'open' | 'align' | 'merge' | 'read';
+  /** Who did it: the `finder` runs the model, the `maker` does all the rest. */
+  readonly worker: 'finder' | 'maker';
   /** Milliseconds from the shutter. Negative for what was done before. */
   readonly start: number;
   /** In milliseconds, with everything it waited for. */
   readonly duration: number;
   /** Only for `score`: the sharper the frame, the higher. */
   readonly sharpness?: number;
+  /** Only for `score`: mean brightness of the page, 0 to 1. */
+  readonly brightness?: number;
+  /** Only for `score`: noise of this one frame, in the unit of `CaptureSettings.noiseTarget`. */
+  readonly noise?: number;
+}
+
+/**
+ * The light a picture was taken in. A phone removes noise before anybody sees
+ * the frame, so a dark one can measure clean and still be smeared; the
+ * camera's own numbers tell the two apart.
+ */
+export interface CaptureLight {
+  /** Noise of a single frame, in the unit of `CaptureSettings.noiseTarget`. */
+  readonly noise?: number;
+  /** Mean brightness of the page, 0 to 1. */
+  readonly brightness?: number;
+  /** The camera's sensitivity. Chrome on Android tells it, most others do not. */
+  readonly iso?: number;
+  /** The camera's exposure time in milliseconds, where the browser tells it. */
+  readonly exposureTime?: number;
 }
 
 /** Something worth knowing for a developer's log. Times are in milliseconds. */
@@ -67,6 +89,14 @@ export type ScannerDiagnostic =
       readonly origin: CaptureOrigin;
       /** Frames that were looked at, used or not. */
       readonly framesSeen: number;
+      /** The light it was taken in, as far as it is known. */
+      readonly light: CaptureLight;
+      /**
+       * From the first frame that showed the page at rest to the shutter.
+       * Together with `taken` it is how long a person held still. Left out
+       * when no page was in view.
+       */
+      readonly held?: number;
       /** From the shutter to the moment the picture was taken. From then on the phone may move. */
       readonly taken: number;
       /** From the shutter to the finished page. */
@@ -75,7 +105,7 @@ export type ScannerDiagnostic =
         /** Waiting for frames and reading the stack. */
         readonly collect: number;
       };
-      /** What the worker did for this page, one entry per frame and step, in the order it ended. */
+      /** What the workers did for this page until the picture was read, one entry per frame and step, by the time it began. */
       readonly timeline: readonly CaptureStep[];
     }
   /** A page was made of a photo, or made again with other corners or another look. */
