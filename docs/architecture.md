@@ -99,6 +99,8 @@ flowchart LR
 - **Two workers from one file.** The _finder_ holds the model and looks for pages. The _maker_ collects frames and makes pages. With one worker for both, a detection of about half a second stood between every two steps of a capture on the measured phone. Both run the same file, so an app hosts one file at most, and each loads only what its role needs: the model is loaded once. When the maker needs the corners of a finished picture, it asks the page, which asks the finder.
 - **Each worker can break alone.** The page starts a new one for that role. A broken finder costs live detection for a moment, not the capture that is running.
 - **One thread each.** WebAssembly threads would force cross-origin isolation headers on every app. Long work gives way between steps (`breathe` in `fusion`), so that new frames and the shutter get their turn.
+- **Ready before the first page.** While the model loads, the maker runs its shaders and its code once on a made-up page.
+- **One clock.** Each worker gets the page's time when it starts. `performance.timeOrigin` cannot be used for that: a phone's sleep shifts it.
 - **No work without use.** Nothing is detected during a capture. Once the frames at hand make a good picture, only one frame a second is still looked at, in case it is much sharper.
 - **Slow steps skip frames.** Work on live frames runs one at a time and takes the newest frame. Frames in between are closed. No queue builds up.
 - **The worker file is inlined as text** and started from a `blob:` address, so it needs no help from a bundler. For apps whose content security policy forbids that, `workerUrl` names a hosted file.
@@ -208,13 +210,13 @@ flowchart TD
   check -- no --> sharpest[The sharpest frame,<br/>with the reason]
 ```
 
-- **Score.** Sharpness and noise are measured on the CPU, only on the page. A frame below 85 % of the best one is dropped. Noise is measured on blank paper, relative to its brightness, on the same scale as the noise of a stack.
+- **Score.** Sharpness and noise are measured on the CPU, only on the page, and directly on the brightness plane that the camera delivers ([`planes.ts`](../packages/core/src/planes.ts)). A canvas took seven times as long on the measured phone and is only the way out for browsers without such planes. A frame is copied only when it is kept. A frame below 85 % of the best one is dropped. Noise is measured on blank paper, relative to its brightness, on the same scale as the noise of a stack.
 - **Decide.** One number, `noiseTarget`, answers two questions. A single frame with no more noise than that is the picture: no GPU work and no waiting. A noisier one is merged with others until the stack is that clean, which takes (noise of one / target)² frames. [The benchmark](benchmark.md) says where that number comes from.
 - **Align.** Corner features, Lucas-Kanade tracking and a homography found with RANSAC, all in TypeScript.
 - **Merge.** A sum on the GPU, in half floats. Its memory does not grow with the number of frames. Where a frame disagrees with the others, such as at a finger or a moving shadow, its part does not count. If that only turns out later, the covered part is taken from frames that are still at hand.
 - **Stop.** Frames at hand count as soon as they fit into 1.5 s of merging after the shutter, by the time that merges took on this device. The target is a noise level, never "sharp enough", because more frames remove noise and not blur. People hold still for `timeLimit` at most, and in noisy light for `noisyTimeLimit`, with the hint `hold-longer`. When a stack cannot be ready in that time, the capture ends at once with the best frame.
 - **Fall back.** With too few frames, or when the stack loses too much of the best frame's edge sharpness, the best frame is the result. `CaptureOrigin` says which one it was and why. A stack may lose 15 %, or 45 % when single frames are noisy, because it then wins far more than it loses.
-- **Memory.** `memoryLimit` covers the running picture and all frames at hand. A tight limit means fewer frames at hand, never smaller ones.
+- **Memory.** `memoryLimit` covers the running picture and all frames at hand. On top come the camera's planes, one copy per worker (19 MB each at 3072 x 4080 at most), and up to 10 MB of small copies. A tight limit means fewer frames at hand, never smaller ones.
 
 The defaults are in [`capture.ts`](../packages/core/src/capture.ts), each with its unit.
 

@@ -53,17 +53,16 @@ export interface CaptureStep {
 
 /**
  * The light a picture was taken in. A phone removes noise before anybody sees
- * the frame, so a dark one can measure clean and still be smeared; the
- * camera's own numbers tell the two apart.
+ * the frame, so a dark one can measure clean and still be smeared.
  */
 export interface CaptureLight {
   /** Noise of a single frame, in the unit of `CaptureSettings.noiseTarget`. */
   readonly noise?: number;
   /** Mean brightness of the page, 0 to 1. */
   readonly brightness?: number;
-  /** The camera's sensitivity. Chrome on Android tells it, most others do not. */
+  /** The camera's sensitivity, if the browser tells it. Not to be relied on: the first measured phone always said 100. */
   readonly iso?: number;
-  /** The camera's exposure time in milliseconds, where the browser tells it. */
+  /** The camera's exposure time in milliseconds, with the same doubt. */
   readonly exposureTime?: number;
 }
 

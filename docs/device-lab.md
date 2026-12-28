@@ -83,8 +83,58 @@ The stacks ended with 4, 3 and 3 frames and a noise of 0.0018, 0.0023 and 0.0028
 
 The lab said 35 ms on the CPU and 270 ms on the GPU, and the scanner takes 250 to 280 ms. The lab's CPU number came from one bitmap, drawn again and again at 1024 pixels on its long side, with the first run left out. The scanner draws every new picture twice, once for the rows and once for the columns, into a canvas that lives in main memory. Most likely the browser fetches the whole picture from the GPU for each of them. The GPU number of the lab uploaded and read back the full picture, which nobody needs.
 
-`/speed.html` measures the ways to do this on real camera frames, each alone and next to a running model. It has not run on a phone yet.
+`/speed.html` measured the ways to do this on real camera frames, see the next section.
 
-### What to expect of the version with two workers
+### The same phone, with two workers
 
-Not measured on a phone. See [the simulated timing](benchmark.md#how-long-people-hold-still).
+The first version with two workers and the noise driven capture: six captures in two visits, and one run of `/speed.html`, all at 3072 x 4080.
+
+| What                            | Before                      | With two workers              |
+| ------------------------------- | --------------------------- | ----------------------------- |
+| Page at rest until taken        | several seconds, once 11 s  | 0.9 to 1.4 s                  |
+| Shutter until taken             | 2.0 to 2.7 s                | 5 to 18 ms                    |
+| Shutter until the page is ready | 3 to 4 s                    | 1.4 to 2.4 s                  |
+| Result                          | stacks of 3 and 4 frames    | the sharpest frame, six times |
+| Noise of one frame              | 0.0036 to 0.0048 (computed) | 0.0048 to 0.0087              |
+
+No capture was noisy enough to be merged, so the longer hold has not been seen on a phone yet.
+
+| Reading a camera frame (I420, 2458 x 3264 of it) | Alone  | While the model runs |
+| ------------------------------------------------ | ------ | -------------------- |
+| Bitmap, then canvas (as it was)                  | 252 ms | 185 ms               |
+| Canvas from the camera frame                     | 368 ms | 245 ms               |
+| **`copyTo`, brightness plane**                   | 37 ms  | 28 ms                |
+| WebGL from the camera frame                      | 167 ms | 119 ms               |
+| WebGL, read behind a fence                       | 142 ms | 112 ms               |
+| Bitmap, then WebGL                               | 179 ms | 135 ms               |
+
+| Small picture for the detection | Alone            |
+| ------------------------------- | ---------------- |
+| Canvas (as it was)              | 286 ms           |
+| WebGL                           | 132 ms           |
+| `createImageBitmap` with a size | 92 ms            |
+| `copyTo`, then the CPU          | not measured yet |
+
+| Step              | Total   | Shaders | Upload | Passes | Readback | Rest   |
+| ----------------- | ------- | ------- | ------ | ------ | -------- | ------ |
+| Merging one frame | 142 ms  | 0       | 25 ms  | 40 ms  | 60 ms    | 22 ms  |
+| Reading the stack | 894 ms  | 30 ms   | 0      | 271 ms | 437 ms   | 156 ms |
+| Straightening     | 577 ms  | 48 ms   | 195 ms | 70 ms  | 257 ms   | 8 ms   |
+| The look          | 1386 ms | 266 ms  | 112 ms | 86 ms  | 157 ms   | 765 ms |
+
+The model alone takes 117 ms, and 198 ms while the other worker merges.
+
+What was changed because of it. **None of it has been measured on a phone yet:**
+
+- The sharpness, the noise and the small picture for the detection come from the camera's own planes. A canvas is only used where a browser has none.
+- A frame is copied (25 ms) only when it is kept.
+- The "rest" of the look was JavaScript that measures the paper, most of it running for the first time. It takes a third of the time now, with the same result, and runs once on a made-up page while the model loads. So do the shaders.
+- The straightened page stays on the GPU for its look, which saves the upload.
+- The corners of the finished picture are looked for in a small copy that was made when the frame was scored.
+
+Two surprises:
+
+- **Loading took 4.6, 10.1 and 11.5 s,** against 1.4 s before. It was not the code: on a computer both versions load in the same time, and the speed page, which shares no scanner code, was the slowest. The lab sent the WASM file uncompressed, 14.8 MB, so the Wi-Fi is the likely reason. The lab now compresses it to 3.8 MB, and the report lists downloads, compiling and the model's start one by one.
+- **The clocks of page and workers were 74 s apart** in the second visit, most likely because the phone had slept in between. In dim light the capture would have ended without its longer hold. The page now tells each worker its time.
+
+**ISO and exposure time cannot be used.** The browser reported ISO 100 and 8.3 ms for every capture. Nothing is decided by them.
