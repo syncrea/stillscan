@@ -58,9 +58,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 
 ## 8. Public SDK (after 2 to 6)
 
-- [ ] 8.1 `createScanner`, photo import, corner correction, replaceable stages
-- [ ] 8.2 Sample apps with Vite, webpack and Angular that build and load model and WASM
-- [ ] 8.3 Benchmark: detection, alignment error, words read; sharpest against stacked
+- [x] 8.1 `createScanner`, photo import, corner correction, replaceable stages
+- [x] 8.2 Sample apps with Vite, webpack and Angular that build and load model and WASM
+- [x] 8.3 Benchmark: detection, alignment error, words read; sharpest against stacked
 
 ## 9. UI package (after 8.1; can start on a fake scanner)
 

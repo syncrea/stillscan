@@ -56,12 +56,12 @@ Expected failures are results with a `code`, never exceptions. Every member is d
 
 The SDK requests three files at most and nothing else: the model, the WASM file, and the worker if you pass `workerUrl`.
 
-| File                                                         | Size    | With gzip      |
-| ------------------------------------------------------------ | ------- | -------------- |
-| The SDK with its worker, before your bundler minifies it     | 261 KB  | 86 KB          |
-| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`             | 14.8 MB | 3.9 MB         |
-| `@syncrea/stillscan-model-docaligner/lcnet100-256-fp16.onnx` | 2.4 MB  | hardly smaller |
-| `@syncrea/stillscan/worker`, only for `workerUrl`            | 160 KB  | 56 KB          |
+| File                                                         | Size    | With gzip |
+| ------------------------------------------------------------ | ------- | --------- |
+| The SDK with its worker, before your bundler minifies it     | 264 KB  | 87 KB     |
+| `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`             | 14.8 MB | 3.8 MB    |
+| `@syncrea/stillscan-model-docaligner/lcnet100-256-fp16.onnx` | 2.4 MB  | 2.2 MB    |
+| `@syncrea/stillscan/worker`, only for `workerUrl`            | 163 KB  | 57 KB     |
 
 Serve the WASM file compressed: it saves 11 MB per first visit. It has to come from the same version of the SDK, because it belongs to the exact version of the ONNX Runtime inside.
 
@@ -101,4 +101,4 @@ An exception in your stage becomes a problem in `onDiagnostic` and a code. It do
 
 ## Tested on
 
-Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested. Phones and iOS are still to be tried.
+[`docs/benchmark.md`](../../docs/benchmark.md) has the numbers on simulated pages. Simulated cameras in desktop Chromium. WebKit on Linux has no camera and no WebGL in workers, so there only photos that cannot be read and the codes are tested. Phones and iOS are still to be tried.

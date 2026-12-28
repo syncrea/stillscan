@@ -13,6 +13,8 @@
     "format:check": "prettier --check .",
     "release": "nx release",
     "lab": "nx run lab:serve",
+    "bench": "nx run benchmark:bench --output-style=static",
+    "samples": "node --experimental-strip-types --disable-warning=ExperimentalWarning samples/check.mts",
     "docs:dev": "nx run docs:dev",
     "docs:preview": "nx run docs:preview"
   },
