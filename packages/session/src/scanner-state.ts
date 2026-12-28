@@ -1,0 +1,348 @@
+import type {
+  ErrorCode,
+  HintCode,
+  PageInfo,
+  Quad,
+  Size,
+} from '@stillscan/core';
+import {
+  addPage,
+  movePage,
+  removePage,
+  replacePage,
+  updatePage,
+  type PageChanges,
+} from './pages';
+import { DEFAULT_SESSION_SETTINGS, type SessionSettings } from './settings';
+import { steadyProgress } from './steadiness';
+import {
+  INITIAL_TRACKING,
+  markCaptured,
+  markCaptureFailed,
+  rearm,
+  trackObservation,
+  type Observation,
+  type Tracking,
+} from './tracking';
+
+/** `capturing` lasts until the page is ready; the camera keeps running. */
+export type ScannerStatus = 'idle' | 'starting' | 'running' | 'capturing';
+
+/** The page's corners for drawing over the live picture. */
+export interface PageOutline {
+  readonly quad: Quad;
+  /** Size of the picture the corners refer to. */
+  readonly pictureSize: Size;
+}
+
+export interface AutoCaptureState {
+  readonly isEnabled: boolean;
+  /** How close the next automatic capture is, 0 to 1. It changes with every detection, so a UI should animate in between. */
+  readonly progress: number;
+  /** The page in view was captured already, or its capture failed: something has to change before the next automatic capture. */
+  readonly isWaitingForChange: boolean;
+}
+
+/**
+ * Everything a UI needs to draw a scanner. Plain, immutable data: as long as
+ * nothing changed, it is the same object.
+ */
+export interface ScannerState {
+  readonly status: ScannerStatus;
+  /** What to do next. Left out while the camera is off. */
+  readonly hint?: HintCode;
+  /** Left out when no page is in view. */
+  readonly outline?: PageOutline;
+  readonly autoCapture: AutoCaptureState;
+  readonly pages: readonly PageInfo[];
+  /** The last failure, until the camera starts or a capture begins. */
+  readonly lastError?: ErrorCode;
+}
+
+/** The scanner's state and what the session has to remember behind it. */
+export interface SessionState {
+  readonly scanner: ScannerState;
+  readonly tracking: Tracking;
+  /** How many captures were started; the last one's id. */
+  readonly captureCount: number;
+}
+
+export type SessionEvent =
+  /** The camera is being started or switched. */
+  | { readonly type: 'start-requested' }
+  | { readonly type: 'started' }
+  /** The camera is off, on request or because of an error. A running capture no longer counts. */
+  | { readonly type: 'stopped'; readonly error?: ErrorCode }
+  /** Something failed that does not stop the camera, such as a detection or an import. */
+  | { readonly type: 'failed'; readonly error: ErrorCode }
+  | ({ readonly type: 'observed' } & Observation)
+  /** The smoothed corners moved. */
+  | { readonly type: 'outline-changed'; readonly outline?: PageOutline }
+  | { readonly type: 'auto-capture-set'; readonly isEnabled: boolean }
+  /** What is in view may be captured again, for example for a retake. */
+  | { readonly type: 'rearmed' }
+  | { readonly type: 'capture-requested' }
+  /** The capture with this id is over. Report its page with `page-added` or `page-replaced` first. */
+  | {
+      readonly type: 'capture-ended';
+      readonly captureId: number;
+      readonly error?: ErrorCode;
+    }
+  | {
+      readonly type: 'page-added';
+      readonly page: PageInfo;
+      readonly index?: number;
+    }
+  | {
+      readonly type: 'page-replaced';
+      readonly id: string;
+      readonly page: PageInfo;
+    }
+  | { readonly type: 'page-removed'; readonly id: string }
+  | {
+      readonly type: 'page-moved';
+      readonly id: string;
+      readonly toIndex: number;
+    }
+  | {
+      readonly type: 'page-updated';
+      readonly id: string;
+      readonly changes: PageChanges;
+    }
+  | { readonly type: 'pages-cleared' };
+
+/** What the SDK has to do after an event. */
+export type SessionEffect =
+  | {
+      readonly type: 'capture';
+      /** To be given back with `capture-ended`. */
+      readonly captureId: number;
+      readonly trigger: 'auto' | 'manual';
+      /** Where the page was last seen. Left out when there is none: then the whole picture is taken. */
+      readonly quad?: Quad;
+    }
+  /** Pass the ids to `PageStore.release`. */
+  | { readonly type: 'release-pages'; readonly ids: readonly string[] };
+
+export interface SessionStep {
+  readonly state: SessionState;
+  readonly effects: readonly SessionEffect[];
+}
+
+export const createSessionState = ({
+  isAutoCaptureEnabled = true,
+}: { readonly isAutoCaptureEnabled?: boolean } = {}): SessionState => ({
+  scanner: {
+    status: 'idle',
+    autoCapture: {
+      isEnabled: isAutoCaptureEnabled,
+      progress: 0,
+      isWaitingForChange: false,
+    },
+    pages: [],
+  },
+  tracking: INITIAL_TRACKING,
+  captureCount: 0,
+});
+
+/** Applies changes, but returns the same object when nothing differs, so subscribers are only told news. */
+const patch = <T extends object>(target: T, changes: Partial<T>): T =>
+  (Object.keys(changes) as (keyof T)[]).some(
+    (key) => !Object.is(target[key], changes[key]),
+  )
+    ? { ...target, ...changes }
+    : target;
+
+/** Brings what subscribers see in line with the tracking. */
+const refresh = (
+  state: SessionState,
+  settings: SessionSettings,
+): SessionState => {
+  const { scanner, tracking } = state;
+  const { status, autoCapture } = scanner;
+  const isOn = status === 'running' || status === 'capturing';
+  const isWaitingForChange = isOn && tracking.captured !== undefined;
+  const canCapture =
+    status === 'running' && autoCapture.isEnabled && !isWaitingForChange;
+  return patch(state, {
+    scanner: patch(scanner, {
+      hint: isOn ? tracking.hint.shown : undefined,
+      autoCapture: patch(autoCapture, {
+        isWaitingForChange,
+        progress: canCapture
+          ? steadyProgress(tracking.steadyRun, settings.autoCapture)
+          : 0,
+      }),
+    }),
+  });
+};
+
+const patchScanner = (
+  state: SessionState,
+  changes: Partial<ScannerState>,
+): SessionState => patch(state, { scanner: patch(state.scanner, changes) });
+
+const startCapture = (
+  state: SessionState,
+  trigger: 'auto' | 'manual',
+): SessionStep => {
+  const captureId = state.captureCount + 1;
+  const quad = state.tracking.page?.quad;
+  return {
+    state: {
+      scanner: patch(state.scanner, {
+        status: 'capturing',
+        lastError: undefined,
+      }),
+      tracking: markCaptured(state.tracking),
+      captureCount: captureId,
+    },
+    effects: [{ type: 'capture', captureId, trigger, ...(quad && { quad }) }],
+  };
+};
+
+/** Changes the page list and releases the pages that are no longer in it. */
+const withPages = (
+  state: SessionState,
+  pages: readonly PageInfo[],
+): SessionStep => {
+  const kept = new Set(pages.map(({ id }) => id));
+  const ids = state.scanner.pages
+    .map(({ id }) => id)
+    .filter((id) => !kept.has(id));
+  return {
+    state: patchScanner(state, { pages }),
+    effects: ids.length > 0 ? [{ type: 'release-pages', ids }] : [],
+  };
+};
+
+const step = (
+  state: SessionState,
+  event: SessionEvent,
+  settings: SessionSettings,
+): SessionStep => {
+  const { scanner, tracking, captureCount } = state;
+  const { status, pages } = scanner;
+  const only = (next: SessionState): SessionStep => ({
+    state: next,
+    effects: [],
+  });
+  switch (event.type) {
+    case 'start-requested':
+      return only({
+        ...state,
+        scanner: patch(scanner, {
+          status: 'starting',
+          outline: undefined,
+          lastError: undefined,
+        }),
+        tracking: INITIAL_TRACKING,
+      });
+    case 'started':
+      // Stopped again before the camera was ready.
+      return only(
+        status === 'starting'
+          ? patchScanner(state, { status: 'running' })
+          : state,
+      );
+    case 'stopped':
+      return only({
+        ...state,
+        scanner: patch(scanner, {
+          status: 'idle',
+          outline: undefined,
+          ...(event.error && { lastError: event.error }),
+        }),
+        tracking: INITIAL_TRACKING,
+      });
+    case 'failed':
+      return only(patchScanner(state, { lastError: event.error }));
+    case 'observed': {
+      if (status !== 'running' && status !== 'capturing') {
+        return only(state);
+      }
+      const tracked = trackObservation(tracking, event, settings);
+      const next = patch(state, { tracking: tracked });
+      const isDue =
+        status === 'running' &&
+        scanner.autoCapture.isEnabled &&
+        !tracked.captured &&
+        tracked.lastSeen === event.time &&
+        tracked !== tracking &&
+        steadyProgress(tracked.steadyRun, settings.autoCapture) === 1;
+      return isDue ? startCapture(next, 'auto') : only(next);
+    }
+    case 'outline-changed':
+      return only(
+        status === 'running' || status === 'capturing'
+          ? patchScanner(state, { outline: event.outline })
+          : state,
+      );
+    case 'auto-capture-set':
+      return only(
+        scanner.autoCapture.isEnabled === event.isEnabled
+          ? state
+          : {
+              ...state,
+              scanner: {
+                ...scanner,
+                autoCapture: {
+                  ...scanner.autoCapture,
+                  isEnabled: event.isEnabled,
+                },
+              },
+              // Switching on must not fire at once.
+              tracking: { ...tracking, steadyRun: [] },
+            },
+      );
+    case 'rearmed':
+      return only({ ...state, tracking: rearm(tracking) });
+    case 'capture-requested':
+      return status === 'running' ? startCapture(state, 'manual') : only(state);
+    case 'capture-ended':
+      // A capture from before a stop or a restart no longer counts.
+      return only(
+        status === 'capturing' && event.captureId === captureCount
+          ? {
+              ...state,
+              scanner: patch(scanner, {
+                status: 'running',
+                ...(event.error && { lastError: event.error }),
+              }),
+              tracking: event.error ? markCaptureFailed(tracking) : tracking,
+            }
+          : state,
+      );
+    case 'page-added':
+      return withPages(state, addPage(pages, event.page, event.index));
+    case 'page-replaced': {
+      const replaced = replacePage(pages, event.id, event.page);
+      // The old page was removed meanwhile, so nobody wants the new one.
+      return replaced === pages
+        ? { state, effects: [{ type: 'release-pages', ids: [event.page.id] }] }
+        : withPages(state, replaced);
+    }
+    case 'page-removed':
+      return withPages(state, removePage(pages, event.id));
+    case 'page-moved':
+      return withPages(state, movePage(pages, event.id, event.toIndex));
+    case 'page-updated':
+      return withPages(state, updatePage(pages, event.id, event.changes));
+    case 'pages-cleared':
+      return withPages(state, pages.length > 0 ? [] : pages);
+  }
+};
+
+/**
+ * Moves the session on by one event. Pure: time comes with the observations,
+ * and what has to happen outside is returned as effects. Events that do not
+ * fit the state change nothing.
+ */
+export const reduceSession = (
+  state: SessionState,
+  event: SessionEvent,
+  settings: SessionSettings = DEFAULT_SESSION_SETTINGS,
+): SessionStep => {
+  const { state: next, effects } = step(state, event, settings);
+  return { state: refresh(next, settings), effects };
+};
