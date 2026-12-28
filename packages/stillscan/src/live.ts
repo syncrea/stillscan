@@ -13,20 +13,25 @@ import {
   type SessionState,
 } from '@stillscan/session';
 import type { WorkerLink } from './worker-link';
-import type { LiveDetection } from './worker/operations';
+import type { CollectionProgress } from './page-operations';
+import type { LiveDetection } from './worker/finder';
 
 /**
- * Pause between two detections while a capture waits for frames, in
- * milliseconds. Detection and stacking share the worker, and now the picture
- * is what counts.
+ * Pause between two frames for a picture that is good enough, in milliseconds.
+ * One is still looked at now and then, in case it is much sharper. On the
+ * first phone 82 frames were scored for a stack of four.
  */
-const PAUSE_WHILE_CAPTURING = 500;
+const PAUSE_WHEN_DONE = 1000;
 
 /** Pause after a failed detection, so that a permanent failure does not run hot. */
 const PAUSE_AFTER_FAILURE = 1000;
 
-/** Detections that have to agree before frames are collected. Earlier the phone is still on its way. */
-const STEADY_DETECTIONS = 2;
+/**
+ * Sightings of a page without problems before frames are collected. The very
+ * first: it may already lie still, and a second one takes a large part of the
+ * time people hold still. If it does not, sharper frames replace these.
+ */
+const STEADY_DETECTIONS = 1;
 
 /** Sightings in a row that have to differ before the collected frames count as those of another page. */
 const CHANGED_SIGHTINGS = 2;
@@ -43,7 +48,23 @@ export interface LiveOptions {
   readonly onFailure: (code: ErrorCode, detail?: string) => void;
   /** Between 0 and 1; back to 0 when the collected frames are thrown away. */
   readonly onProgress: (progress: number) => void;
+  /** Whether one frame of the page in view has too much noise. */
+  readonly onNoise: (isNoisy: boolean) => void;
 }
+
+/** What is known on the page about the frames that were collected. */
+export interface CollectedFrames {
+  /** At least one frame of the page is on its way to the worker or there. */
+  readonly hasFrames: boolean;
+  readonly isReady: boolean;
+  readonly isNoisy: boolean;
+}
+
+const NOTHING: CollectedFrames = {
+  hasFrames: false,
+  isReady: false,
+  isNoisy: false,
+};
 
 /**
  * Hands out the camera's frames. Each frame can go to the detection, to the
@@ -64,11 +85,13 @@ export interface Live {
   readonly follow: () => void;
   /** The collection to finish. It takes frames until `endFrames`, also when no page is in view. */
   readonly beginCapture: (quad: Quad | undefined) => number;
+  /** How far the frames for the page in view are. */
+  readonly collected: () => CollectedFrames;
   /** The picture is taken. Until `endCapture` no frame is wanted, and a detection still under way does not count. */
   readonly endFrames: () => void;
   readonly endCapture: () => void;
   /** Takes progress from the worker, unless it is about an earlier collection. */
-  readonly takeProgress: (collectionId: number, progress: number) => void;
+  readonly takeProgress: (progress: CollectionProgress) => void;
   /** Throws away everything that is going on, for example because the camera stopped. */
   readonly reset: () => void;
 }
@@ -80,6 +103,9 @@ interface Collection {
   /** Sightings in a row that differ. */
   readonly changes: number;
   readonly isCapturing: boolean;
+  /** Nothing but a much sharper frame can make it better. */
+  readonly isDone: boolean;
+  readonly frames: CollectedFrames;
 }
 
 const cloneLiveFrame = (frame: Frame): Frame | undefined => {
@@ -99,6 +125,7 @@ export const createLive = ({
   onDetection,
   onFailure,
   onProgress,
+  onNoise,
 }: LiveOptions): Live => {
   let controller = new AbortController();
   let canDetect = false;
@@ -108,6 +135,7 @@ export const createLive = ({
   let isLooking = false;
   let isOffering = false;
   let notBefore = 0;
+  let lastOffer = -Infinity;
   let collection: Collection | undefined;
   let lastCollectionId = 0;
 
@@ -115,9 +143,14 @@ export const createLive = ({
     canDetect &&
     !isPaused &&
     !isMaking &&
+    // Where the page is, is known. Now only the picture counts.
+    !collection?.isCapturing &&
     !isLooking &&
     performance.now() >= notBefore;
-  const wantsFrames = (): boolean => collection !== undefined && !isOffering;
+  const wantsFrames = (): boolean =>
+    collection !== undefined &&
+    !isOffering &&
+    (!collection.isDone || performance.now() - lastOffer >= PAUSE_WHEN_DONE);
 
   const pause = (milliseconds: number): void => {
     notBefore = performance.now() + milliseconds;
@@ -148,9 +181,6 @@ export const createLive = ({
       onFailure(code, detail);
       return;
     }
-    if (collection?.isCapturing) {
-      pause(PAUSE_WHILE_CAPTURING);
-    }
     const { detection, pictureSize, brightness, signature } = result.value;
     onDetection(
       {
@@ -170,6 +200,13 @@ export const createLive = ({
     { id, quad }: Collection,
   ): Promise<void> => {
     isOffering = true;
+    lastOffer = performance.now();
+    if (collection?.id === id) {
+      collection = {
+        ...collection,
+        frames: { ...collection.frames, hasFrames: true },
+      };
+    }
     const { signal } = controller;
     try {
       await link.call(
@@ -198,6 +235,7 @@ export const createLive = ({
     if (collection) {
       collection = undefined;
       onProgress(0);
+      onNoise(false);
       void link.call('discard', {});
     }
   };
@@ -212,10 +250,13 @@ export const createLive = ({
       id: lastCollectionId,
       changes: 0,
       isCapturing,
+      isDone: false,
+      frames: NOTHING,
       ...(page && { quad: page.quad }),
       ...(page?.signature && { signature: page.signature }),
     };
     onProgress(0);
+    onNoise(false);
     return collection;
   };
 
@@ -242,10 +283,6 @@ export const createLive = ({
       const { tracking } = session();
       const { page } = tracking;
       if (collection?.isCapturing) {
-        // Without a page at the start the whole picture is wanted, whatever comes into view.
-        if (collection.quad && page) {
-          collection = { ...collection, quad: page.quad };
-        }
         return;
       }
       if (!page || tracking.captured) {
@@ -277,6 +314,7 @@ export const createLive = ({
       }
       return begin(quad && { quad }, true).id;
     },
+    collected: () => collection?.frames ?? NOTHING,
     endFrames: () => {
       abandonCalls();
       // The worker has finished this collection; there is nothing to throw away.
@@ -289,9 +327,15 @@ export const createLive = ({
       isMaking = false;
       notBefore = 0;
     },
-    takeProgress: (collectionId, progress) => {
+    takeProgress: ({ collectionId, progress, isReady, isNoisy }) => {
       if (collection?.id === collectionId) {
+        collection = {
+          ...collection,
+          isDone: progress === 1,
+          frames: { ...collection.frames, isReady, isNoisy },
+        };
         onProgress(progress);
+        onNoise(isNoisy);
       }
     },
     setPaused: (next) => {

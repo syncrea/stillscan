@@ -8,6 +8,8 @@ export type CaptureStrategy = 'stacked' | 'sharpest';
 export type FallbackReason =
   /** The app asked for `sharpest`. Not a problem. */
   | 'requested'
+  /** One frame has so little noise that merging would change next to nothing. The usual case in good light. */
+  | 'low-noise'
   /** Too few frames were sharp enough, or came in time. */
   | 'too-few-sharp'
   /** Too few frames could be aligned, for example because the page moved. */
@@ -25,6 +27,8 @@ export type StopReason =
   | 'no-gain'
   /** The time was up. The picture is as good as it got. */
   | 'time-up'
+  /** This device cannot make a stack in the time that is left, so waiting made no sense. */
+  | 'out-of-reach'
   /** Stacking failed, so waiting made no sense. */
   | 'stacking-failed';
 
@@ -36,16 +40,24 @@ export interface CaptureSettings {
    */
   readonly strategy: CaptureStrategy;
   /**
-   * Noise at which a stack is good enough: the standard deviation on blank
-   * paper as a share of the paper's brightness. 0 goes on until more frames would hardly help, or the time is up.
-   * @defaultValue `0.003`
+   * Noise at which a picture is good enough: the standard deviation on blank
+   * paper as a share of the paper's brightness. When a single frame has no
+   * more than this, nothing is merged. Otherwise as many frames are merged as
+   * it takes. 0 merges until more frames would hardly help, or the time is up.
+   * @defaultValue `0.012`
    */
   readonly noiseTarget: number;
   /**
-   * Milliseconds a capture may wait for more frames after it was asked for.
-   * @defaultValue `2000`
+   * Milliseconds a person may have to hold still after a capture was asked for.
+   * @defaultValue `500`
    */
   readonly timeLimit: number;
+  /**
+   * The same when a single frame has more noise than `noiseTarget`, as in dim
+   * light. Meanwhile the hint is `hold-longer`.
+   * @defaultValue `1500`
+   */
+  readonly noisyTimeLimit: number;
   /**
    * Frames a stack needs at least, counting the reference. With fewer, the
    * sharpest frame is used.
@@ -63,8 +75,9 @@ export interface CaptureSettings {
 
 export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
   strategy: 'stacked',
-  noiseTarget: 0.003,
-  timeLimit: 2000,
+  noiseTarget: 0.012,
+  timeLimit: 500,
+  noisyTimeLimit: 1500,
   minStacked: 3,
   memoryLimit: 305_000_000,
 };
@@ -89,6 +102,8 @@ export type CaptureOrigin =
       readonly stopReason: StopReason;
       /** Why there is no stack. */
       readonly reason: FallbackReason;
+      /** Noise of a single frame, in the unit of `noiseTarget`. Left out when it was not measured. */
+      readonly noise?: number;
     };
 
 /** The picture a capture led to. The receiver owns the frame. */

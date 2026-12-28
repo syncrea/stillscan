@@ -17,6 +17,19 @@ describe('formatScanReport', () => {
       requested: '4x3',
       granted: { width: 3072, height: 4080 },
       diagnostics: [
+        {
+          type: 'model-loaded',
+          milliseconds: 2100,
+          modelFile: { milliseconds: 300, bytes: 2_400_000, transferred: 0 },
+          wasmFile: {
+            milliseconds: 1500,
+            bytes: 14_800_000,
+            transferred: 3_800_000,
+          },
+          compile: 250,
+          session: 120,
+          firstRun: 230,
+        },
         { type: 'detection', found: true, milliseconds: 150, roundTrip: 170 },
         {
           type: 'capture',
@@ -29,9 +42,18 @@ describe('formatScanReport', () => {
           },
           framesSeen: 9,
           timeline: [
-            { step: 'score', start: -120.4, duration: 35.2, sharpness: 0.4212 },
-            { step: 'merge', start: 40, duration: 410 },
+            {
+              step: 'score',
+              worker: 'maker',
+              start: -120.4,
+              duration: 35.2,
+              sharpness: 0.4212,
+              noise: 0.0154,
+            },
+            { step: 'merge', worker: 'maker', start: 40, duration: 410 },
           ],
+          light: { noise: 0.0154, brightness: 0.31, iso: 800 },
+          held: 480,
           taken: 712.3,
           total: 1234.4,
           steps: { collect: 700, detect: 150, rectify: 200, enhance: 180 },
@@ -40,11 +62,22 @@ describe('formatScanReport', () => {
       ],
       errors: ['Camera: camera-ended'],
     });
+    expect(text).toContain('modelFile: 300 ms, 2.4 MB, from the cache');
+    expect(text).toContain(
+      'wasmFile: 1500 ms, 14.8 MB, 3.8 MB over the network',
+    );
+    expect(text).toContain('compileRuntime: 250 ms');
     expect(text).toContain('shutterToPictureTaken: 712 ms');
     expect(text).toContain('shutterToPage: 1234 ms');
     expect(text).toContain('framesUsed: 6 of 9 looked at');
-    expect(text).toContain('-120 ms: score 35 ms, sharpness 0.421');
-    expect(text).toContain('40 ms: merge 410 ms');
+    expect(text).toContain('stillToShutter: 480 ms');
+    expect(text).toContain('stillToPictureTaken: 1192 ms');
+    expect(text).toContain('iso: 800');
+    expect(text).toContain('exposureTime: not reported by this browser');
+    expect(text).toContain(
+      '-120 ms: score 35 ms (maker), sharpness 0.421, noise 0.0154',
+    );
+    expect(text).toContain('40 ms: merge 410 ms (maker)');
     expect(text).toContain('pageFound: 1 of 1');
     expect(text).toContain('- align: too dark');
     expect(text).toContain('- Camera: camera-ended');

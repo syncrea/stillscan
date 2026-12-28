@@ -163,9 +163,18 @@ importers:
       '@stillscan/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@stillscan/detection':
+        specifier: workspace:*
+        version: link:../../packages/detection
+      '@stillscan/fusion':
+        specifier: workspace:*
+        version: link:../../packages/fusion
       '@stillscan/graphics':
         specifier: workspace:*
         version: link:../../packages/graphics
+      '@stillscan/imaging':
+        specifier: workspace:*
+        version: link:../../packages/imaging
       '@stillscan/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime

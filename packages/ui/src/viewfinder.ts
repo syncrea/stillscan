@@ -34,6 +34,9 @@ import { sharedStyles } from './styles';
  */
 const LOOK_TIME = 500;
 
+/** From the cache the model is there faster than anybody could read that it is loading, in milliseconds. */
+const QUIET_LOADING = 300;
+
 /** Where the shaky frames lie around the page before the picture is good, as shares of `MAX_SHAKE`. */
 const SHAKES: readonly Quad[] = [
   [-1, -0.7, -0.6, -1, -0.9, -0.5, -0.7, -0.8],
@@ -89,6 +92,9 @@ export class StillscanViewfinder extends StillscanElement {
   #hasPaused = false;
   /** Runs after a pause or a capture until a page is seen, at most for `LOOK_TIME`. */
   #lookTimer?: ReturnType<typeof setTimeout>;
+  /** Runs while the camera is on and pages cannot be found yet, at most for `QUIET_LOADING`. */
+  #loadingTimer?: ReturnType<typeof setTimeout>;
+  #isLoadingShown = false;
   /** The status of the last snapshot, to notice the moment a picture is taken. */
   #status?: ScannerStatus;
   readonly #announcer = createHintAnnouncer((text) => this.announce(text));
@@ -136,9 +142,19 @@ export class StillscanViewfinder extends StillscanElement {
     this.#announcer.stop();
     this.#resume();
     this.#endLook();
+    this.#endLoading();
   }
 
-  protected override onSnapshot({ status }: ScannerSnapshot): void {
+  protected override onSnapshot({
+    status,
+    pageFinding,
+  }: ScannerSnapshot): void {
+    this.#watchLoading(
+      status !== 'idle' &&
+        status !== 'starting' &&
+        (pageFinding.status === 'loading' ||
+          pageFinding.status === 'not-loaded'),
+    );
     const wasProcessing = this.#status === 'processing';
     this.#status = status;
     if (wasProcessing && status !== 'processing') {
@@ -148,7 +164,7 @@ export class StillscanViewfinder extends StillscanElement {
       this.#freeze();
       if (!this.isPaused) {
         // At once, unlike a hint: now the phone can be lowered.
-        this.announce(this.texts.camera.processing);
+        this.announce(this.#processingText);
       }
     }
   }
@@ -174,6 +190,12 @@ export class StillscanViewfinder extends StillscanElement {
       ? snapshot.pictureProgress
       : (snapshot?.autoCapture.progress ?? 0);
     const hint = this.#hint();
+    const isPreparing = this.#isPreparing;
+    const line = isPreparing
+      ? this.#loadingProgress
+      : isOn
+        ? (snapshot?.pictureProgress ?? 0)
+        : 0;
     return html`
       <div class="view" ?data-taken=${isProcessing}>
         <video
@@ -195,14 +217,25 @@ export class StillscanViewfinder extends StillscanElement {
         ${
           hint
             ? html`<div class="hint" part="hint">
-                ${isProcessing ? html`<span class="spinner"></span>` : nothing}
+                ${
+                  isProcessing || isPreparing
+                    ? html`<span class="spinner"></span>`
+                    : nothing
+                }
                 <span aria-hidden="true">${hint}</span>
                 ${
-                  isProcessing
+                  this.#isWithoutFinding
+                    ? html`<button class="retry" @click=${this.#retryLoading}>
+                        ${this.texts.common.retry}
+                      </button>`
+                    : nothing
+                }
+                ${
+                  isProcessing || line === undefined
                     ? nothing
                     : html`<span
                         class="quality"
-                        style="transform:scaleX(${isOn ? (snapshot?.pictureProgress ?? 0) : 0})"
+                        style="transform:scaleX(${line})"
                       ></span>`
                 }
               </div>`
@@ -296,10 +329,19 @@ export class StillscanViewfinder extends StillscanElement {
       return camera.starting;
     }
     if (snapshot.status === 'capturing') {
-      return camera.capturing;
+      // Says why it takes longer than usual.
+      return snapshot.hint === 'hold-longer'
+        ? hints['hold-longer']
+        : camera.capturing;
     }
     if (snapshot.status === 'processing') {
-      return camera.processing;
+      return this.#processingText;
+    }
+    if (this.#isWithoutFinding) {
+      return camera.notFinding;
+    }
+    if (this.#isPreparing) {
+      return camera.preparing;
     }
     const { hint, autoCapture, retakePageId } = snapshot;
     const isFine = hint === 'ready' || hint === 'hold-still';
@@ -311,6 +353,55 @@ export class StillscanViewfinder extends StillscanElement {
     }
     return hint && hints[hint];
   }
+
+  get #processingText(): string {
+    const { processing, processingLater } = this.texts.camera;
+    return this.scanner?.snapshot.pageFinding.status === 'loading'
+      ? processingLater
+      : processing;
+  }
+
+  // --- loading the model ----------------------------------------------------
+
+  /** Whether the hint says that pages cannot be found yet. */
+  get #isPreparing(): boolean {
+    return this.#isLoadingShown && this.scanner?.snapshot.status === 'running';
+  }
+
+  get #isWithoutFinding(): boolean {
+    const { status, pageFinding } = this.scanner?.snapshot ?? {};
+    return status === 'running' && pageFinding?.status === 'failed';
+  }
+
+  /** Nothing when nobody knows how much is still to come. */
+  get #loadingProgress(): number | undefined {
+    const pageFinding = this.scanner?.snapshot.pageFinding;
+    return pageFinding?.status === 'loading' ? pageFinding.progress : undefined;
+  }
+
+  #watchLoading(isLoading: boolean): void {
+    if (!isLoading) {
+      this.#endLoading();
+    } else if (!this.#isLoadingShown) {
+      this.#loadingTimer ??= setTimeout(() => {
+        this.#isLoadingShown = true;
+        this.requestUpdate();
+      }, QUIET_LOADING);
+    }
+  }
+
+  #endLoading(): void {
+    clearTimeout(this.#loadingTimer);
+    this.#loadingTimer = undefined;
+    this.#isLoadingShown = false;
+  }
+
+  readonly #retryLoading = (): void => {
+    // The button is gone in a moment, and the focus with it.
+    this.focus({ preventScroll: true });
+    // The snapshot tells how it goes.
+    void this.track((scanner) => scanner.preload());
+  };
 
   /** Also after a start, which ends every pause. */
   #syncPause(): void {
@@ -568,6 +659,7 @@ export class StillscanViewfinder extends StillscanElement {
         font-weight: var(--_font-weight-control);
         line-height: 1.3;
         text-align: center;
+        text-wrap: balance;
       }
       .hint .spinner {
         display: inline-block;
@@ -576,6 +668,16 @@ export class StillscanViewfinder extends StillscanElement {
         margin-inline-end: calc(var(--_space) * 2);
         border-width: 2px;
         vertical-align: -0.125em;
+      }
+      .retry {
+        display: block;
+        min-height: 44px;
+        margin: calc(var(--_space) * 1) auto calc(var(--_space) * -1.5);
+        padding-inline: calc(var(--_space) * 4);
+        color: inherit;
+        font-weight: var(--_font-weight-strong);
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
       }
       .quality {
         position: absolute;

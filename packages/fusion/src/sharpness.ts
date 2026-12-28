@@ -18,6 +18,11 @@ export interface SharpnessReading {
   readonly brightness: number;
 }
 
+export interface SampledReading extends SharpnessReading {
+  /** Standard deviation on blank paper as a share of its brightness. Left out when there is no room to measure it. */
+  readonly noise?: number;
+}
+
 /** Side of the squares the picture is judged in, in pixels. */
 const BLOCK = 32;
 
@@ -29,6 +34,9 @@ const SAMPLED_PIXELS = 700_000;
 
 /** Share of blocks that are taken to show blank paper, and with it only noise. */
 const QUIET_SHARE = 0.1;
+
+/** The quietest blocks of these are taken for blank paper when the noise is measured. */
+const PAPER_SHARE = 0.25;
 
 /** Steps have to stand out of the noise by three standard deviations to count, which is nine times its energy. */
 const NOISE_GATE = 9;
@@ -80,6 +88,8 @@ export const insideTest = (quad: Quad): ((x: number, y: number) => boolean) => {
 interface Blocks {
   readonly energies: number[];
   readonly brightness: number[];
+  /** Index of each block's first pixel. */
+  readonly corners: number[];
 }
 
 const mean = (values: readonly number[]): number =>
@@ -115,6 +125,7 @@ const energyAlongRows = (
 ): Blocks => {
   const energies: number[] = [];
   const brightness: number[] = [];
+  const corners: number[] = [];
   const rows = Math.min(4, height);
   for (let top = 0; top + rows <= height; top += rows) {
     for (let left = 0; left + BLOCK < width; left += BLOCK) {
@@ -141,22 +152,86 @@ const energyAlongRows = (
       }
       energies.push(energy / (rows * BLOCK));
       brightness.push(light / (rows * BLOCK));
+      corners.push(top * width + left);
     }
   }
-  return { energies, brightness };
+  return { energies, brightness, corners };
 };
+
+/** Variance along the rows of one block, each row around its own mean, and the block's brightness. */
+const spreadOf = (
+  { width, data }: Luma,
+  left: number,
+  top: number,
+  rows: number,
+): { readonly variance: number; readonly light: number } => {
+  let squares = 0;
+  let light = 0;
+  for (let y = top; y < top + rows; y++) {
+    const start = y * width + left;
+    let sum = 0;
+    let sumOfSquares = 0;
+    for (let i = start; i < start + BLOCK; i++) {
+      sum += data[i];
+      sumOfSquares += data[i] * data[i];
+    }
+    squares += sumOfSquares - (sum * sum) / BLOCK;
+    light += sum;
+  }
+  return {
+    variance: squares / (rows * (BLOCK - 1)),
+    light: light / (rows * BLOCK),
+  };
+};
+
+/**
+ * The noise on blank paper, relative to its brightness. Neighbouring pixels
+ * alone would miss most of it: a phone's own noise removal leaves soft blotches
+ * several pixels wide. So it is the spread over a whole block.
+ */
+const paperNoise = (
+  lines: Luma,
+  { energies, corners }: Blocks,
+): number | undefined => {
+  const order = energies.map((_, i) => i);
+  order.sort((a, b) => energies[a] - energies[b]);
+  const spreads = order
+    .slice(0, Math.ceil(order.length * PAPER_SHARE))
+    .map((i) =>
+      spreadOf(
+        lines,
+        corners[i] % lines.width,
+        Math.floor(corners[i] / lines.width),
+        Math.min(4, lines.height),
+      ),
+    )
+    .map(({ variance, light }) => variance / Math.max(light * light, 1))
+    .sort((a, b) => a - b);
+  return spreads.length > 0
+    ? Math.sqrt(spreads[spreads.length >> 1])
+    : undefined;
+};
+
+interface SampledBlocks extends Blocks {
+  readonly noise?: number;
+}
 
 /** Finds the noise first, then counts only the steps that stand out of it. */
 const aboveNoise = (
   lines: Luma,
   isInside: (x: number, row: number) => boolean,
-): Blocks => {
-  const { energies } = energyAlongRows(lines, isInside, 0);
-  return energyAlongRows(
-    lines,
-    isInside,
-    Math.min(noiseFloor(energies) * NOISE_GATE, mean(energies) * MAX_GATE),
-  );
+): SampledBlocks => {
+  const plain = energyAlongRows(lines, isInside, 0);
+  const { energies } = plain;
+  const noise = paperNoise(lines, plain);
+  return {
+    ...energyAlongRows(
+      lines,
+      isInside,
+      Math.min(noiseFloor(energies) * NOISE_GATE, mean(energies) * MAX_GATE),
+    ),
+    ...(noise !== undefined && { noise }),
+  };
 };
 
 /** Swaps rows and columns, so one loop serves both directions. */
@@ -181,7 +256,7 @@ export const measureSampledSharpness = (
   read: LumaReader,
   frame: Frame,
   quad: Quad = quadFromSize(frame),
-): SharpnessReading => {
+): SampledReading => {
   const inner = insetQuad(quad);
   const area = boundsInside(inner, frame);
   const isInside = insideTest(inner);
@@ -208,10 +283,17 @@ export const measureSampledSharpness = (
   const vertical = aboveNoise(transpose(columns), (y, x) =>
     isInside(area.x + x * stepX, area.y + y),
   );
-  return summarize(mean(horizontal.energies) + mean(vertical.energies), [
-    ...horizontal.brightness,
-    ...vertical.brightness,
-  ]);
+  const noises = [horizontal.noise, vertical.noise].filter(
+    (noise) => noise !== undefined,
+  );
+  return {
+    ...summarize(mean(horizontal.energies) + mean(vertical.energies), [
+      ...horizontal.brightness,
+      ...vertical.brightness,
+    ]),
+    // Lines across and along the light's slope differ a little; the calmer one shows the paper.
+    ...(noises.length > 0 && { noise: Math.min(...noises) }),
+  };
 };
 
 /** Pixels the careful measure looks at. More only takes longer. */

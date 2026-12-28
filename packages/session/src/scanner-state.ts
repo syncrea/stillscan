@@ -82,6 +82,8 @@ export interface SessionState {
   readonly tracking: Tracking;
   /** How many captures were started; the last one's id. */
   readonly captureCount: number;
+  /** Single frames of the page in view have too much noise, so a capture takes longer. */
+  readonly isNoisy: boolean;
 }
 
 export type SessionEvent =
@@ -107,6 +109,8 @@ export type SessionEvent =
    * there stays captured.
    */
   | { readonly type: 'resumed'; readonly time: number }
+  /** Whether single frames have too much noise, as far as anybody knows. While that is so, a capture says `hold-longer`. */
+  | { readonly type: 'noise-measured'; readonly isNoisy: boolean }
   /** What is in view may be captured again, for example for a retake. */
   | { readonly type: 'rearmed' }
   | { readonly type: 'capture-requested' }
@@ -154,6 +158,8 @@ export type SessionEffect =
       readonly trigger: 'auto' | 'manual';
       /** Where the page was last seen. Left out when there is none: then the whole picture is taken. */
       readonly quad?: Quad;
+      /** Since when the page has not moved, as the time of an observation. For measurements. */
+      readonly stillSince?: number;
     }
   /** Pass the ids to `PageStore.release`. */
   | { readonly type: 'release-pages'; readonly ids: readonly string[] };
@@ -177,6 +183,7 @@ export const createSessionState = ({
   },
   tracking: INITIAL_TRACKING,
   captureCount: 0,
+  isNoisy: false,
 });
 
 /** Applies changes, but returns the same object when nothing differs, so subscribers are only told news. */
@@ -204,7 +211,12 @@ const refresh = (
     status === 'running' && autoCapture.isEnabled && !isWaitingForChange;
   return patch(state, {
     scanner: patch(scanner, {
-      hint: isLooking(status) ? tracking.hint.shown : undefined,
+      hint:
+        status === 'capturing' && state.isNoisy
+          ? 'hold-longer'
+          : isLooking(status)
+            ? tracking.hint.shown
+            : undefined,
       autoCapture: patch(autoCapture, {
         isWaitingForChange,
         progress: canCapture
@@ -225,9 +237,11 @@ const startCapture = (
   trigger: 'auto' | 'manual',
 ): SessionStep => {
   const captureId = state.captureCount + 1;
-  const quad = state.tracking.page?.quad;
+  const { page, still } = state.tracking;
+  const quad = page?.quad;
   return {
     state: {
+      ...state,
       scanner: patch(state.scanner, {
         status: 'capturing',
         lastError: undefined,
@@ -235,7 +249,15 @@ const startCapture = (
       tracking: markCaptured(state.tracking),
       captureCount: captureId,
     },
-    effects: [{ type: 'capture', captureId, trigger, ...(quad && { quad }) }],
+    effects: [
+      {
+        type: 'capture',
+        captureId,
+        trigger,
+        ...(quad && { quad }),
+        ...(still && { stillSince: still.time }),
+      },
+    ],
   };
 };
 
@@ -345,6 +367,8 @@ const step = (
           steadyRun: [],
         },
       });
+    case 'noise-measured':
+      return only(patch(state, { isNoisy: event.isNoisy }));
     case 'rearmed':
       return only({ ...state, tracking: rearm(tracking) });
     case 'capture-requested':

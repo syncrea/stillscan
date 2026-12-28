@@ -1,4 +1,8 @@
-import type { ScannerDiagnostic, Size } from '@syncrea/stillscan';
+import type {
+  DownloadTiming,
+  ScannerDiagnostic,
+  Size,
+} from '@syncrea/stillscan';
 import { formatReport, summarize, type ReportEntry } from './report';
 import { RESOLUTION_NAMES, type Resolution } from './resolution';
 
@@ -31,6 +35,22 @@ const steps = (times: object): Record<string, string> =>
       milliseconds(time as number),
     ]),
   );
+
+/** How long a file took, and whether it came from the network, compressed, or from the cache. */
+export const describeDownload = ({
+  milliseconds: time,
+  bytes,
+  transferred,
+}: DownloadTiming): string => {
+  const megabytes = (value: number): string => `${(value / 1e6).toFixed(1)} MB`;
+  const way =
+    transferred === undefined
+      ? 'the browser does not tell how'
+      : transferred === 0
+        ? 'from the cache'
+        : `${megabytes(transferred)} over the network`;
+  return `${Math.round(time)} ms, ${megabytes(bytes)}, ${way}`;
+};
 
 /** The numbers of a run as text. */
 export const formatScanReport = ({
@@ -67,8 +87,19 @@ export const formatScanReport = ({
       granted: granted ? `${granted.width} x ${granted.height}` : 'nothing',
       firstPictureAfter: milliseconds(firstPicture),
       firstOutlineAfter: milliseconds(firstOutline),
-      modelLoadedIn: milliseconds(all('model-loaded').at(-1)?.milliseconds),
     }),
+    ...all('model-loaded')
+      .slice(-1)
+      .map(({ milliseconds: total, modelFile, wasmFile, ...parts }) =>
+        entry('Loading the model', {
+          total: milliseconds(total),
+          modelFile: describeDownload(modelFile),
+          wasmFile: describeDownload(wasmFile),
+          compileRuntime: milliseconds(parts.compile),
+          createSession: milliseconds(parts.session),
+          firstRun: milliseconds(parts.firstRun),
+        }),
+      ),
     ...(detections.length > 0
       ? [
           entry('Detection', {
@@ -84,10 +115,27 @@ export const formatScanReport = ({
       : []),
     ...all('capture').map(
       (
-        { trigger, origin, framesSeen, taken, total, steps: times, timeline },
+        {
+          trigger,
+          origin,
+          framesSeen,
+          light,
+          held,
+          taken,
+          total,
+          steps: times,
+          timeline,
+        },
         i,
       ) =>
         entry(`Capture ${i + 1}, ${trigger}`, {
+          // What a person feels: from the first frame that showed the page at rest.
+          stillToShutter:
+            held === undefined ? 'no page was in view' : milliseconds(held),
+          stillToPictureTaken:
+            held === undefined
+              ? 'no page was in view'
+              : milliseconds(held + taken),
           shutterToPictureTaken: milliseconds(taken),
           shutterToPage: milliseconds(total),
           strategy: origin.strategy,
@@ -96,10 +144,25 @@ export const formatScanReport = ({
           ...(origin.strategy === 'stacked'
             ? { noise: origin.noise.toFixed(4) }
             : { fallbackReason: origin.reason }),
+          light: {
+            noiseOfOneFrame: light.noise?.toFixed(4) ?? 'not measured',
+            brightness: light.brightness?.toFixed(2) ?? 'not measured',
+            iso: light.iso ?? 'not reported by this browser',
+            exposureTime:
+              light.exposureTime === undefined
+                ? 'not reported by this browser'
+                : `${light.exposureTime.toFixed(1)} ms`,
+          },
           steps: steps(times),
           timeline: timeline.map(
-            ({ step, start, duration, sharpness }) =>
-              `${Math.round(start)} ms: ${step} ${Math.round(duration)} ms${sharpness === undefined ? '' : `, sharpness ${sharpness.toFixed(3)}`}`,
+            ({ step, worker, start, duration, sharpness, noise }) =>
+              [
+                `${Math.round(start)} ms: ${step} ${Math.round(duration)} ms (${worker})`,
+                ...(sharpness === undefined
+                  ? []
+                  : [`sharpness ${sharpness.toFixed(3)}`]),
+                ...(noise === undefined ? [] : [`noise ${noise.toFixed(4)}`]),
+              ].join(', '),
           ),
         }),
     ),

@@ -6,6 +6,7 @@ import {
   type Frame,
   type PixelImage,
   type Quad,
+  type Size,
 } from '@stillscan/core';
 import { fromHalfFloat } from '@stillscan/graphics';
 
@@ -62,15 +63,22 @@ const shrinkPixels = (
   return { format: 'rgba8', width, height, data: result };
 };
 
+/** Size of the small copy. */
+export const smallSize = (full: Size): Size => {
+  const scale = Math.min(1, LONG_SIDE / Math.max(full.width, full.height));
+  return {
+    width: Math.max(1, Math.round(full.width * scale)),
+    height: Math.max(1, Math.round(full.height * scale)),
+  };
+};
+
 /**
  * A small copy of a borrowed frame. Everything that only looks at the whole
  * picture works on it, so that the large one is read once. Returns nothing
  * when the browser has no 2D canvas.
  */
 export const shrinkFrame = (frame: Frame): SmallPicture | undefined => {
-  const scale = Math.min(1, LONG_SIDE / Math.max(frame.width, frame.height));
-  const width = Math.max(1, Math.round(frame.width * scale));
-  const height = Math.max(1, Math.round(frame.height * scale));
+  const { width, height } = smallSize(frame);
   const { content } = frame;
   if (content.type === 'pixels') {
     return shrinkPixels(content.pixels, width, height);

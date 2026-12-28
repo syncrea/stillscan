@@ -16,17 +16,18 @@ import {
 } from '@stillscan/testing';
 import {
   createScanner,
-  type CaptureStrategy,
+  type CaptureSettings,
   type PageInfo,
   type Result,
   type Scanner,
+  type ScannerDiagnostic,
   type ScannerSnapshot,
 } from '@syncrea/stillscan';
 import { docaligner } from '@syncrea/stillscan-model-docaligner';
 import {
   captureScene,
   detectionScene,
-  type Condition,
+  type Light,
   type SceneOptions,
 } from './scenes';
 
@@ -187,18 +188,29 @@ const detect = async (
 
 export interface CaptureRequest {
   readonly document: DocumentKind;
-  readonly condition: Condition;
+  readonly light: Light;
   readonly size: Size;
   readonly seed: number;
   readonly frameCount: number;
   /** Milliseconds between two frames. */
   readonly interval: number;
+  /**
+   * Milliseconds from the first outline to the shutter, or `after-all` for a
+   * shutter once every frame was shown.
+   */
+  readonly shutter: number | 'after-all';
+  /** One capture is made with each of these, all of the same frames. */
+  readonly settings: readonly Partial<CaptureSettings>[];
 }
 
 export interface CaptureOutcome {
   readonly page: PageInfo;
   /** JPEG, as an app gets it by default. */
   readonly file: string;
+  readonly measured: Pick<
+    Extract<ScannerDiagnostic, { readonly type: 'capture' }>,
+    'light' | 'taken'
+  >;
 }
 
 /**
@@ -208,8 +220,8 @@ export interface CaptureOutcome {
 const captureOnce = async (
   empty: ImageData,
   frames: readonly ImageData[],
-  interval: number,
-  strategy: CaptureStrategy,
+  { interval, shutter }: Pick<CaptureRequest, 'interval' | 'shutter'>,
+  settings: Partial<CaptureSettings>,
 ): Promise<CaptureOutcome> => {
   const [{ width, height }] = frames;
   const canvas = document.createElement('canvas');
@@ -220,16 +232,16 @@ const captureOnce = async (
   show(empty);
   navigator.mediaDevices.getUserMedia = async () => canvas.captureStream();
   let isLoaded = false;
+  let measured: CaptureOutcome['measured'] | undefined;
   const scanner = createScanner({
     model: docaligner(),
     isAutoCaptureEnabled: false,
-    capture: {
-      strategy,
-      // This computer draws without a GPU, which takes many times longer than on a phone.
-      timeLimit: interval * (frames.length + 2) + 1500,
-    },
-    onDiagnostic: ({ type }) => {
-      isLoaded ||= type === 'model-loaded';
+    capture: settings,
+    onDiagnostic: (diagnostic) => {
+      isLoaded ||= diagnostic.type === 'model-loaded';
+      if (diagnostic.type === 'capture') {
+        measured = diagnostic;
+      }
     },
   });
   try {
@@ -243,15 +255,29 @@ const captureOnce = async (
     // The first frame only tells where the page is.
     show(frames[0]);
     await until(scanner, ({ outline }) => outline !== undefined);
-    const captured = scanner.capture();
-    await wait(50);
-    for (const frame of frames.slice(1)) {
-      show(frame);
+    const start = performance.now();
+    const showRest = async (): Promise<void> => {
+      for (const frame of frames.slice(1)) {
+        await wait(interval);
+        show(frame);
+      }
       await wait(interval);
+    };
+    const showing = showRest();
+    if (shutter === 'after-all') {
+      await showing;
+    } else {
+      await wait(shutter - (performance.now() - start));
     }
+    const captured = scanner.capture();
+    await showing;
     const page = valueOf(await captured);
+    if (!measured) {
+      throw new Error('no diagnostic');
+    }
     return {
       page,
+      measured,
       file: await toBase64(valueOf(await scanner.exportPage(page.id))),
     };
   } finally {
@@ -261,16 +287,14 @@ const captureOnce = async (
 
 const capture = async ({
   document: kind,
-  condition,
+  light,
   size,
   seed,
   frameCount,
-  interval,
-}: CaptureRequest): Promise<{
-  readonly stacked: CaptureOutcome;
-  readonly sharpest: CaptureOutcome;
-}> => {
-  const scene = captureScene(kind, condition, size, seed, frameCount);
+  settings,
+  ...timing
+}: CaptureRequest): Promise<readonly CaptureOutcome[]> => {
+  const scene = captureScene(kind, light, size, seed, frameCount);
   const { document: _, ...desk } = scene;
   void _;
   const [empty, ...pictures] = await Promise.all([
@@ -278,12 +302,11 @@ const capture = async ({
     ...Array.from({ length: frameCount }, (_, i) => render(scene, i)),
   ]);
   const frames = pictures.map(({ image }) => image);
-  const run = (strategy: CaptureStrategy): Promise<CaptureOutcome> =>
-    captureOnce(empty.image, frames, interval, strategy);
-  return {
-    stacked: await run('stacked'),
-    sharpest: await run('sharpest'),
-  };
+  const outcomes: CaptureOutcome[] = [];
+  for (const one of settings) {
+    outcomes.push(await captureOnce(empty.image, frames, timing, one));
+  }
+  return outcomes;
 };
 
 /** The document without any camera: what a text recognition can reach at best. */

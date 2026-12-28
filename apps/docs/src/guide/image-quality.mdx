@@ -5,15 +5,16 @@ group: Pages and quality
 order: 1
 ---
 
-A single frame from a phone camera is noisy, above all indoors. stillscan therefore takes many frames of the page and merges them into one.
+In good light a single sharp frame is all a page needs. In dim light it is noisy, and thin strokes drown. stillscan measures which one it is: it takes the sharpest frame at once, or merges several into one.
 
 ## How a picture is taken
 
-1. **Collect.** As soon as a page is held in view, the scanner looks at the frames, at least eight if there is time. It crops them to the page, measures how sharp they are and drops the blurry ones. This starts before the shutter, so a capture often only waits for what is missing.
-2. **Align.** Each good frame is laid exactly over the sharpest one. Frames that do not fit are dropped.
-3. **Merge.** The frame is added to the running picture. Where it disagrees with the others, for example because of a finger or a moving shadow, that part is left out.
-4. **Stop.** The capture ends when little noise is left, when more frames would hardly help, or when the time is up. By default it waits two seconds at most.
-5. **Check.** If fewer than three frames fit together, or the result is clearly less sharp than the best single frame, you get that frame instead. In dim light the scanner accepts a softer result, because there the noise costs more.
+1. **Collect.** As soon as a page is in view, the scanner looks at the frames. It crops them to the page and measures how sharp and how noisy they are. This starts before the shutter, so a capture often waits for nothing.
+2. **Decide.** If the frames are clean, the sharpest one is the picture and the next two steps are left out. If they are noisy, it works out how many it has to merge.
+3. **Align.** Each good frame is laid exactly over the sharpest one. Frames that do not fit are dropped.
+4. **Merge.** The frame is added to the running picture. Where it disagrees with the others, for example because of a finger or a moving shadow, that part is left out.
+5. **Stop.** The picture is taken when the frames for it are at hand. People hold still for half a second after the shutter at most, or for one and a half when the light is bad. Then the hint is `hold-longer`.
+6. **Check.** If fewer than three frames fit together, or the result is clearly less sharp than the best single frame, you get that frame instead. In dim light the scanner accepts a softer result, because there the noise costs more.
 
 The components show the progress as a line in the hint. In your own interface, use `pictureProgress` from the snapshot. It runs from 0 to 1.
 
@@ -41,6 +42,7 @@ Every page says how its picture was made:
 
 | Reason            | Why it is a single frame                          |
 | ----------------- | ------------------------------------------------- |
+| `low-noise`       | It is clean enough on its own, the usual case.    |
 | `requested`       | You turned stacking off.                          |
 | `too-few-sharp`   | Too few frames were sharp enough or came in time. |
 | `too-few-aligned` | The page moved too much.                          |
@@ -51,13 +53,17 @@ None of these is an error. The page is usable in every case.
 
 ## Change the settings
 
-A shorter time limit makes captures faster and leaves more noise in dim light. With `sharpest`, nothing is stacked at all.
+`noiseTarget` is the noise a picture may have, as a share of the paper's brightness. Below it a single frame is taken; above it frames are merged until it is met. A lower target merges more often and takes longer. `timeLimit` and `noisyTimeLimit` are how long people hold still at most after the shutter, in clean and in noisy light.
+
+The default target comes from simulated pictures. Phones remove noise on their own before a browser sees the picture, so a dark frame can measure clean and still have lost thin strokes. If your scans come from dim places, look at `light` in the [diagnostics](/guide/diagnostics/) and try a lower target.
+
+With `sharpest`, nothing is stacked at all.
 
 <Sample file="capture" region="settings" />
 
 ## Automatic capture
 
-The scanner takes the picture once the page has been steady for a little under a second. After that it waits until the page changes or leaves the picture, so the same page is not taken twice. To leave the moment to the person, turn it off:
+The scanner takes the picture once the page has been steady for about a third of a second. After that it waits until the page changes or leaves the picture, so the same page is not taken twice. To leave the moment to the person, turn it off:
 
 <Sample file="capture" region="auto" />
 

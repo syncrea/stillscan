@@ -20,6 +20,15 @@
       "path": "../../packages/stillscan/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/imaging/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/fusion/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/detection/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/runtime/tsconfig.lib.json"
     },
     {

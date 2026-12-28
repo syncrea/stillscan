@@ -14,7 +14,7 @@ stillscan brings no service worker. If your app has one, add these to the files 
 - your app's own scripts, which contain the SDK
 - the model, `lcnet100-256-fp16.onnx`
 - the WebAssembly file, `ort-wasm-simd-threaded.wasm`
-- the worker file, if you set `workerUrl`
+- the worker file, if you set `workerUrl`. It is started twice, so the browser may ask for it twice
 
 Together they take about 17 MB. Give the files [fixed addresses](/guide/hosting/#when-it-does-not), so that your service worker can name them.
 

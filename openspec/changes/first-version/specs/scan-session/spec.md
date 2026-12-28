@@ -20,6 +20,11 @@ The SDK SHALL capture by itself once the page has been steady for a set time, if
 - **WHEN** the corners stay within the tolerance for the set time
 - **THEN** a capture starts
 
+#### Scenario: Slow detection
+
+- **WHEN** a detection takes 0.3 s
+- **THEN** a page at rest is captured within 0.9 s
+
 #### Scenario: Page still there after a capture
 
 - **WHEN** a page was captured automatically and stays in view

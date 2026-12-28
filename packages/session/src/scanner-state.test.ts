@@ -241,7 +241,7 @@ describe('automatic capture', () => {
     // Rises evenly, then starts over with the capture.
     const rising = progress.slice(0, -1);
     expect(rising).toEqual([...rising].sort((a, b) => a - b));
-    expect(rising[rising.length - 1]).toBeGreaterThan(0.7);
+    expect(rising[rising.length - 1]).toBeGreaterThan(0.5);
     expect(progress[progress.length - 1]).toBe(0);
   });
 
@@ -254,11 +254,11 @@ describe('automatic capture', () => {
 
   it('survives a missed detection, but not a long pause', () => {
     const scene = createRunningScene();
-    scene.hold({ quad: pageAt() }, 4);
+    scene.hold({ quad: pageAt() }, 2);
     const { progress } = scene.scanner().autoCapture;
     scene.see({});
     expect(scene.scanner().autoCapture.progress).toBe(progress);
-    scene.see({ quad: pageAt() }, 1500);
+    scene.see({ quad: pageAt() }, 2500);
     expect(scene.captures()).toEqual([]);
     expect(scene.scanner().autoCapture.progress).toBe(0);
   });
@@ -271,11 +271,47 @@ describe('automatic capture', () => {
     expect(irregular.captures()).toHaveLength(1);
 
     const slow = createRunningScene();
-    slow.see({ quad: pageAt() }, 900);
-    slow.see({ quad: pageAt() }, 900);
+    // As slow as the first phone was while it collected frames.
+    slow.see({ quad: pageAt() }, 1400);
     expect(slow.captures()).toEqual([]);
-    slow.see({ quad: pageAt() }, 900);
+    slow.see({ quad: pageAt() }, 1400);
     expect(slow.captures()).toHaveLength(1);
+  });
+
+  it.each([
+    [150, 600],
+    [300, 900],
+  ])(
+    'with %i ms per detection, a page that comes to rest waits at most %i ms',
+    (interval, limit) => {
+      const scene = createRunningScene();
+      let still = 0;
+      // The phone stops right after a detection, which is the worst moment.
+      scene.hold((i) => ({ quad: pageAt(0.5 + i * 0.05) }), 6);
+      while (scene.captures().length === 0) {
+        scene.see({ quad: jitter(pageAt(), 0.002, still) }, interval);
+        still++;
+      }
+      // The last detection has to end, too.
+      expect((still + 1) * interval).toBeLessThanOrEqual(limit);
+      expect(scene.captures()).toMatchObject([
+        { stillSince: 1000 + 6 * INTERVAL + interval },
+      ]);
+    },
+  );
+
+  it('says to hold longer while a capture needs several frames', () => {
+    const scene = createRunningScene();
+    scene.send({ type: 'noise-measured', isNoisy: true });
+    scene.see({ quad: pageAt() });
+    expect(scene.scanner().hint).toBe('hold-still');
+    scene.hold({ quad: pageAt() }, 3);
+    expect(scene.scanner()).toMatchObject({
+      status: 'capturing',
+      hint: 'hold-longer',
+    });
+    scene.takePicture();
+    expect(scene.scanner().hint).toBeUndefined();
   });
 
   it('ignores observations that arrive out of order', () => {

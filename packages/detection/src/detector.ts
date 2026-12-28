@@ -14,6 +14,9 @@ import {
   describeError,
   fetchBytes,
   loadRuntime,
+  WASM_BYTES,
+  type Download,
+  type DownloadProgress,
 } from './onnx-runtime';
 import { frameToInput } from './preprocess';
 
@@ -27,10 +30,29 @@ export interface DetectorOptions {
   readonly wasmUrl: string;
   /** Stops loading. */
   readonly signal?: AbortSignal;
+  /**
+   * How much of both files is here, 0 to 1. Nothing when their size is not
+   * known. After the download, starting the model still takes a while.
+   */
+  readonly onProgress?: (share: number | undefined) => void;
+}
+
+/** Where the time of loading went. All times are in milliseconds. */
+export interface LoadTimings {
+  /** The two files load at the same time. */
+  readonly modelFile: Download;
+  readonly wasmFile: Download;
+  /** The browser compiles the runtime. */
+  readonly compile: number;
+  /** The runtime reads the model. */
+  readonly session: number;
+  /** The first run is slow and happens before any picture. */
+  readonly firstRun: number;
 }
 
 /** A loaded model. */
 export interface Detector {
+  readonly timings: LoadTimings;
   readonly detect: DetectStage;
   /** Frees the model once running detections are done. Later ones fail with `detection-failed`. */
   readonly dispose: () => Promise<void>;
@@ -44,6 +66,41 @@ interface RawOutput {
 /** Lets messages in, above all an abort, before the next long step. */
 const nextTask = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve));
+
+/** Adds up both downloads and tells every new percent. */
+const createProgress = (
+  onProgress: DetectorOptions['onProgress'],
+  modelBytes: number | undefined,
+): Readonly<
+  Record<'model' | 'runtime', (progress: DownloadProgress) => void>
+> => {
+  const files: Record<'model' | 'runtime', DownloadProgress> = {
+    model: {
+      received: 0,
+      ...(modelBytes !== undefined && { total: modelBytes }),
+    },
+    runtime: { received: 0, total: WASM_BYTES },
+  };
+  let last: number | undefined;
+  const update =
+    (name: keyof typeof files) =>
+    (progress: DownloadProgress): void => {
+      files[name] = progress;
+      const { model, runtime } = files;
+      const share =
+        model.total === undefined || runtime.total === undefined
+          ? undefined
+          : Math.floor(
+              (100 * (model.received + runtime.received)) /
+                (model.total + runtime.total),
+            ) / 100;
+      if (share !== last) {
+        last = share;
+        onProgress?.(share);
+      }
+    };
+  return { model: update('model'), runtime: update('runtime') };
+};
 
 /** Answers `aborted` at once, although the promise itself goes on. */
 const untilAborted = <T>(
@@ -152,13 +209,26 @@ export const createDetector = async ({
   model,
   wasmUrl,
   signal,
+  onProgress,
 }: DetectorOptions): Promise<
   Result<Detector, 'model-load-failed' | 'aborted'>
 > => {
-  const [runtime, file] = await Promise.all([
-    untilAborted(loadRuntime(wasmUrl), signal),
-    fetchBytes(model.url, signal),
-  ]);
+  const progress = createProgress(onProgress, model.byteSize);
+  const loadingRuntime = untilAborted(
+    loadRuntime(wasmUrl, progress.runtime),
+    signal,
+  );
+  const loadingFile = fetchBytes(model.url, {
+    ...(signal && { signal }),
+    ...(model.byteSize !== undefined && { byteSize: model.byteSize }),
+    onProgress: progress.model,
+  });
+  // The first one that fails says so at once. The other download may go on: the next attempt can use it.
+  const first = await Promise.race([loadingRuntime, loadingFile]);
+  if (!first.success) {
+    return signal?.aborted ? fail('aborted') : first;
+  }
+  const [runtime, file] = await Promise.all([loadingRuntime, loadingFile]);
   if (signal?.aborted) {
     return fail('aborted');
   }
@@ -170,13 +240,24 @@ export const createDetector = async ({
   }
 
   let session: ort.InferenceSession | undefined;
+  let timings: LoadTimings;
   let run: ReturnType<typeof bindModel>;
   try {
-    session = await createSession(file.value);
+    const start = performance.now();
+    const started = await createSession(file.value.data);
+    session = started.session;
+    const ready = performance.now();
     run = bindModel(session, model);
     // Shows whether the shapes fit, and takes the slow first run out of the
     // way of the first frame.
     await run(emptyInput(model.input));
+    timings = {
+      modelFile: file.value.download,
+      wasmFile: runtime.value,
+      compile: started.compile,
+      session: ready - start - started.compile,
+      firstRun: performance.now() - ready,
+    };
   } catch (error) {
     await session?.release();
     return fail('model-load-failed', `${model.url}: ${describeError(error)}`);
@@ -216,6 +297,7 @@ export const createDetector = async ({
   };
 
   return succeed({
+    timings,
     detect: async ({ frame }, context) => {
       if (context.signal.aborted) {
         return fail('aborted');

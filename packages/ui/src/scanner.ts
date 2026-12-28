@@ -48,6 +48,14 @@ const FINAL_ERRORS: readonly ErrorCode[] = [
   'graphics-unavailable',
 ];
 
+/** Whether the person asked the browser to load as little as possible. Not every browser tells. */
+const isSavingData = (): boolean =>
+  (
+    navigator as Navigator & {
+      readonly connection?: { readonly saveData?: boolean };
+    }
+  ).connection?.saveData === true;
+
 /** Drawing of the start screen: frames still moving, and the page at rest. */
 const startDrawing = svg`<svg class="drawing" viewBox="0 0 200 210" fill="none" aria-hidden="true">
   <g stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
@@ -84,12 +92,20 @@ export class StillscanScanner extends StillscanElement {
   static override properties: PropertyDeclarations = {
     exportOptions: { attribute: false },
     isAutoStarted: { attribute: 'autostart', type: Boolean },
+    preload: {},
   };
 
   /** File format of the finished pages. The SDK's defaults when left out. */
   declare exportOptions?: Partial<ExportOptions>;
   /** Skips the start screen and asks for the camera at once. */
   declare isAutoStarted: boolean;
+  /**
+   * When to load what finds pages, about 6 MB compressed. `auto`, the default,
+   * begins once the element can be seen, so that it is there when the camera
+   * starts; not when the browser is set to save data. `none` waits for the
+   * camera.
+   */
+  declare preload: 'auto' | 'none';
 
   #screen: Screen = { name: 'start' };
   #notice?: ScannerError;
@@ -102,10 +118,20 @@ export class StillscanScanner extends StillscanElement {
   #hasAutoStarted = false;
   #hasInteracted = false;
   #shouldMoveFocus = false;
+  #isSeen = false;
+  /** The scanner that was asked to load early. Once is enough, also when it fails. */
+  #preloaded?: Scanner;
+  readonly #visibility = globalThis.IntersectionObserver
+    ? new IntersectionObserver((entries) => {
+        this.#isSeen = entries.some(({ isIntersecting }) => isIntersecting);
+        this.#preload();
+      })
+    : undefined;
 
   constructor() {
     super();
     this.isAutoStarted = false;
+    this.preload = 'auto';
     const markInteraction = (): void => {
       this.#hasInteracted = true;
     };
@@ -129,8 +155,15 @@ export class StillscanScanner extends StillscanElement {
     this.#show({ name: 'start' });
   }
 
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.#visibility?.observe(this);
+  }
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#visibility?.disconnect();
+    this.#isSeen = false;
     this.scanner?.stop();
     if (this.#screen.name === 'camera') {
       this.#screen = { name: 'start' };
@@ -176,6 +209,7 @@ export class StillscanScanner extends StillscanElement {
   }
 
   protected override updated(): void {
+    this.#preload();
     if (this.isAutoStarted && this.scanner && !this.#hasAutoStarted) {
       this.#hasAutoStarted = true;
       void this.start();
@@ -186,6 +220,24 @@ export class StillscanScanner extends StillscanElement {
         this.renderRoot.querySelector<HTMLElement>('[data-current]');
       // The part draws itself first.
       requestAnimationFrame(() => target?.focus({ preventScroll: true }));
+    }
+  }
+
+  #preload(): void {
+    const { scanner } = this;
+    if (
+      !scanner ||
+      scanner === this.#preloaded ||
+      !this.#isSeen ||
+      this.preload === 'none' ||
+      isSavingData()
+    ) {
+      return;
+    }
+    this.#preloaded = scanner;
+    if (scanner.snapshot.pageFinding.status === 'not-loaded') {
+      // The start tries again and says what is wrong.
+      void scanner.preload();
     }
   }
 
@@ -691,9 +743,12 @@ export class StillscanScanner extends StillscanElement {
     if (error.code === 'aborted') {
       return;
     }
+    // The viewfinder says so itself, as long as it lasts.
+    const isTold =
+      error.code === 'model-load-failed' && this.#screen.name === 'camera';
     if (isScreen) {
       this.#show({ name: 'error', error });
-    } else {
+    } else if (!isTold) {
       this.#notice = error;
       this.requestUpdate();
     }

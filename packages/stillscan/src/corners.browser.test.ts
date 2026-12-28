@@ -2,12 +2,16 @@ import {
   createFrame,
   distance,
   mapQuad,
-  quadToPoints,
   type Quad,
+  quadToPoints,
+  type Result,
+  succeed,
 } from '@stillscan/core';
+import { serveOperations } from '@stillscan/runtime';
 import { canScan, valueOf } from './bench.testing';
 import { loadModel, wasmUrl } from './model.testing';
 import { createScene, type Scene } from './simulated-camera.testing';
+import { clock } from './worker/clock';
 import { createOperations } from './worker/operations';
 
 const context = { signal: new AbortController().signal };
@@ -34,9 +38,23 @@ describe.runIf(canScan)('the corners of a captured page', () => {
 
   beforeAll(async () => {
     const channel = new MessageChannel();
+    // One worker plays both roles here, so it answers itself.
+    const ignore = async (): Promise<Result<undefined>> => succeed(undefined);
+    serveOperations(
+      {
+        findPage: operations.find,
+        loading: ignore,
+        progress: ignore,
+        taken: ignore,
+        problem: ignore,
+      },
+      channel.port2,
+    );
+    channel.port2.start();
     await operations.connect({
       port: channel.port1,
       replaced: [],
+      now: clock(),
       capture: { strategy: 'sharpest', timeLimit: 1 },
     });
     const model = await loadModel();
@@ -82,7 +100,13 @@ describe.runIf(canScan)('the corners of a captured page', () => {
       await operations.collect({ collectionId, frame, quad: live });
       const page = valueOf(
         await operations.capture(
-          { collectionId, quad: live, steps: [] },
+          {
+            collectionId,
+            quad: live,
+            steps: [],
+            shutter: clock(),
+            isTaken: true,
+          },
           context,
         ),
       );

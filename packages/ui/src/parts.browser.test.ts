@@ -90,6 +90,64 @@ describe('stillscan-viewfinder', () => {
   });
 });
 
+describe('stillscan-viewfinder before pages can be found', () => {
+  const PREPARING = 'Getting ready to find pages';
+
+  it('says so, with how far it is, and goes on to the hints', async () => {
+    const scanner = createStillScanner();
+    const element = await mount('stillscan-viewfinder', { scanner });
+    scanner.show({ quad: PAGE_IN_VIEW, hint: 'hold-still' });
+    scanner.showPageFinding({ status: 'loading' });
+    await element.start();
+    await findText(PREPARING);
+    const line = (): string | undefined =>
+      element.shadowRoot
+        ?.querySelector<HTMLElement>('.quality')
+        ?.style.getPropertyValue('transform');
+    expect(line()).toBeUndefined();
+    expect(element.shadowRoot?.querySelector('.spinner')).not.toBeNull();
+    scanner.showPageFinding({ status: 'loading', progress: 0.4 });
+    await eventually(() => expect(line()).toBe('scaleX(0.4)'));
+    await eventually(() => expect(spoken(element)).toBe(PREPARING));
+    scanner.showPageFinding({ status: 'ready' });
+    await findText('Hold still');
+    expect(
+      element.shadowRoot?.querySelector('.hint')?.textContent,
+    ).not.toContain(PREPARING);
+  });
+
+  it('says nothing when it takes no time', async () => {
+    const scanner = createStillScanner();
+    const element = await mount('stillscan-viewfinder', { scanner });
+    scanner.showPageFinding({ status: 'loading' });
+    await element.start();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(visibleText()).not.toContain(PREPARING);
+    scanner.showPageFinding({ status: 'ready' });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(visibleText()).not.toContain(PREPARING);
+  });
+
+  it('says when it failed, still takes pictures, and tries again', async () => {
+    const scanner = createStillScanner();
+    const element = await mount('stillscan-viewfinder', { scanner });
+    scanner.show({ quad: PAGE_IN_VIEW, hint: 'ready' });
+    scanner.showPageFinding({
+      status: 'failed',
+      error: { code: 'model-load-failed' },
+    });
+    await element.start();
+    await findText('The button takes the whole picture');
+    await click('Take picture');
+    await eventually(() =>
+      expect(scanner.snapshot.pages).toMatchObject([{ isDetected: false }]),
+    );
+    await click('Try again');
+    await findText('Ready');
+    expect(queryButton('Try again')).toBeUndefined();
+  });
+});
+
 describe('stillscan-viewfinder while a page is captured', () => {
   type Viewfinder = HTMLElementTagNameMap['stillscan-viewfinder'];
 
@@ -143,6 +201,9 @@ describe('stillscan-viewfinder while a page is captured', () => {
     expect(Number(ring?.style.strokeDashoffset)).toBeCloseTo(40, 3);
     expect(isOutlined(element)).toBe(true);
     expect(isShown(find(element, 'canvas'))).toBe(false);
+    // Dim light takes longer, so it says why.
+    scanner.show({ quad: PAGE_IN_VIEW, hint: 'hold-longer' });
+    await findText('Little light. Hold still a bit longer');
   });
 
   it('says that the picture is taken, and freezes it until the page is ready', async () => {

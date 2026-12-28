@@ -57,6 +57,11 @@ export interface ModelDefinition {
   readonly format: 'onnx';
   /** Absolute, or relative to the page (not to the worker). */
   readonly url: string;
+  /**
+   * Size of the file in bytes, before any compression. With it the progress of
+   * loading can be told: a compressed response does not say how much is coming.
+   */
+  readonly byteSize?: number;
   /** Licence of the weights. */
   readonly licence: ModelLicence;
   /** How a picture becomes the model's input. */

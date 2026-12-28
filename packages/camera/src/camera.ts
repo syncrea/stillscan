@@ -13,7 +13,13 @@ import {
   type OpenFailureCode,
 } from './failures';
 import type { PictureSource } from './picture-source';
-import { applyTorch, keepFocusing, supportsTorch } from './track';
+import {
+  applyTorch,
+  keepFocusing,
+  readExposure,
+  supportsTorch,
+  type Exposure,
+} from './track';
 import { createVideoSource, videoSize } from './video-source';
 
 /**
@@ -81,6 +87,8 @@ export interface Camera extends PictureSource {
   setTorch(
     isOn: boolean,
   ): Promise<Result<boolean, 'not-running' | 'camera-unsupported'>>;
+  /** Sensitivity and exposure time of the running camera. Empty where the browser does not tell. */
+  exposure(): Exposure;
   /** Releases the camera. Calling it again does nothing. */
   stop(): void;
 }
@@ -321,6 +329,10 @@ export const createCamera = ({
     setTorch: async (isOn) => {
       const track = liveTrack();
       return track ? applyTorch(track, isOn) : fail('not-running');
+    },
+    exposure: () => {
+      const track = liveTrack();
+      return track ? readExposure(track) : {};
     },
     stop: () => endRun('aborted'),
   };

@@ -11,6 +11,7 @@ export const HINT_CODES = [
   'too-far',
   'too-tilted',
   'page-cut-off',
+  'hold-longer',
   'hold-still',
   'ready',
 ] as const;

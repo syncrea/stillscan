@@ -8,12 +8,18 @@ import { pageAreaShare, pageEdgeDistance, pageTilt } from './page-shape';
 import type { HintSettings, Threshold } from './settings';
 
 /** What can be wrong with a page that was found. */
-export type PageProblem = Exclude<HintCode, 'no-page' | 'hold-still' | 'ready'>;
+export type PageProblem = Exclude<
+  HintCode,
+  'no-page' | 'hold-longer' | 'hold-still' | 'ready'
+>;
 
 /** In the order of `HINT_CODES`, which is their priority. */
 const PAGE_PROBLEMS = HINT_CODES.filter(
   (code): code is PageProblem =>
-    code !== 'no-page' && code !== 'hold-still' && code !== 'ready',
+    code !== 'no-page' &&
+    code !== 'hold-longer' &&
+    code !== 'hold-still' &&
+    code !== 'ready',
 );
 
 /** A page that was found, with what the hints judge it by. */

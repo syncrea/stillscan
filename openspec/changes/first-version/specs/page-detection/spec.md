@@ -37,6 +37,33 @@ The SDK SHALL run any model that comes with a valid model definition, and load i
 - **THEN** the scanner reports the code `model-load-failed`
 - **AND** the camera still runs, so that a person can take the picture by hand and set the corners
 
+### Requirement: Tell whether pages can be found yet
+
+The SDK SHALL tell in every snapshot whether finding pages is not loaded, loading, ready or failed. While loading it SHALL give the share that is downloaded, but only when it knows the uncompressed size. It SHALL give no hint before the first look at a picture. An app SHALL be able to load the model before the camera starts, and to try again after a failure.
+
+#### Scenario: Slow network
+
+- **WHEN** the camera runs and the model is still loading
+- **THEN** the snapshot says `loading`, also while the model is being started after the download
+- **AND** there is no hint that no page is in view
+
+#### Scenario: Compressed file of unknown size
+
+- **WHEN** the server sends a file compressed and nobody told its real size
+- **THEN** no progress is given
+
+#### Scenario: Download stalls
+
+- **WHEN** nothing arrives for 20 seconds, or the connection breaks
+- **THEN** the snapshot says `failed`
+- **AND** loading can be tried again without starting the camera anew
+
+#### Scenario: Picture before the model is there
+
+- **WHEN** a person takes a picture while the model is loading
+- **THEN** the picture is taken at once, and its page is found when the model is there
+- **AND** after 15 seconds, or when loading fails, the page is the whole picture
+
 ### Requirement: Right corners on the finished page
 
 The SDK SHALL look for the corners again in the captured picture and place them on the paper's edges. It SHALL NOT accept a corner that is far from where the live picture showed it.

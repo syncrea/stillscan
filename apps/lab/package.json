@@ -61,7 +61,10 @@
   },
   "dependencies": {
     "@stillscan/core": "workspace:*",
+    "@stillscan/detection": "workspace:*",
+    "@stillscan/fusion": "workspace:*",
     "@stillscan/graphics": "workspace:*",
+    "@stillscan/imaging": "workspace:*",
     "@stillscan/runtime": "workspace:*",
     "onnxruntime-web": "1.31.1",
     "@syncrea/stillscan": "workspace:*",

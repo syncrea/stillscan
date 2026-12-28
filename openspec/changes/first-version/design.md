@@ -28,9 +28,13 @@ The internal `@stillscan/*` packages are bundled into `@syncrea/stillscan`, as i
 
 `ModelDefinition` describes a model: URL, input size and channel order, how to decode the output, licence. `docaligner()` returns one, and `docaligner({ url })` points at a copy the app hosts. The SDK contains no weights and names no host.
 
-### D4 Heavy work runs in one worker
+Added on 2026-12-28: on the phone the camera was there up to 11 seconds before the model, and nothing said so. Now the snapshot tells how far loading is, and the scanner element loads the model as soon as it can be seen. That downloads about 6 MB before anybody taps Start, so an app can switch it off, and data saving in the browser does. A picture taken too early is not refused: it is taken at once and waits for the model, because the person has the page in front of them now.
 
-Detection, scoring, alignment and WebGL2 run in a worker with an `OffscreenCanvas`. The page only shows the video and hands over frames through `requestVideoFrameCallback`, the one path that iOS Safari and Chrome share. Detection takes the newest frame when it is free and skips the rest, about 6 times a second on the measured phone. The outline is smoothed in between. Sharpness is scored on the CPU from a sample of the page, because reading a result back from the GPU costs more. The worker is inlined, so it works with any bundler. `workerUrl` serves apps whose content security policy forbids `blob:` workers. WASM threads are not used, because they would force cross-origin isolation headers on every app.
+### D4 Heavy work runs in two workers
+
+Changed on 2026-12-28 after the first scans on the phone. One worker did everything, and every step of a capture waited behind a detection of half a second.
+
+The same worker file is started twice. One finds pages and holds the model, the other one scores, aligns, merges and makes pages, with WebGL2 on an `OffscreenCanvas`. The model is loaded once. The second worker costs a JavaScript heap and a thread, but no second model or GPU context. Each worker keeps one copy of the camera's planes, 19 MB at most. The page only shows the video and hands over frames through `requestVideoFrameCallback`, the one path that iOS Safari and Chrome share. Detection takes the newest frame when it is free and skips the rest, about 6 times a second on the measured phone. The outline is smoothed in between. Sharpness, noise and the small picture for the model are read from the camera's own planes with `VideoFrame.copyTo`, which took 37 ms on the measured phone against 252 ms through a canvas. Browsers without such planes use the canvas. The worker file is inlined, so it works with any bundler. `workerUrl` serves apps whose content security policy forbids `blob:` workers. WASM threads are not used, because they would force cross-origin isolation headers on every app.
 
 ### D5 The camera asks for its largest picture and accepts 1080p
 
@@ -50,6 +54,8 @@ Only picking good frames has to keep up with the camera. Everything after that i
 
 - **Collecting starts early.** Frames count from the moment a page is held in view, not from the shutter. An automatic or manual capture then only waits for what is still missing. If the page changes or leaves, the stack is thrown away.
 - **The reference can change.** A few of the best frames stay in reserve. When a clearly sharper frame arrives, the stack starts again from it and takes the reserve in first.
+- **The measured noise decides** (changed on 2026-12-28 at the owner's request, who had to hold still for too long). The first frames tell how noisy one frame is. Clean enough, and the sharpest of the few at hand is the picture, at once. Noisy, and only as many are merged as the noise target needs. Only then may a capture take longer than half a second after the shutter, up to 1.5 s, and it says so with the hint `hold-longer`.
+- **A merge never makes people wait.** The picture counts as taken when the frames for it are at hand. Merging the rest takes up to 1.5 s more, in which nobody holds still. When the time per merge on this device says that a stack cannot be ready, the best frame is taken at once.
 - **More frames remove noise, not blur.** Four times the frames halve the noise. The target is therefore a noise level, never "sharp enough".
 - **Memory** is the running result, the queue and the reserve, within the limit of 305 MB, whatever the number of frames. That is what a page filling a 3072 x 4080 picture needs; the first limit of 225 MB was too small for it. Phones with less memory and iPhones still have to confirm it.
 
@@ -65,7 +71,7 @@ The presets `original`, `colour`, `grey` and `black-white` are lists of steps wi
 
 ### D9 Hints are codes with a priority
 
-One hint at a time: `no-page`, `too-dark`, `too-far`, `too-tilted`, `page-cut-off`, `hold-still`, `ready`. A hint has to last a moment before it replaces another, so the text does not flicker. Auto-capture fires after the corners have been steady for a set time. It can be turned off, and manual capture always works. Without a detected page, manual capture returns the whole picture, marked as such.
+One hint at a time: `no-page`, `too-dark`, `too-far`, `too-tilted`, `page-cut-off`, `hold-longer`, `hold-still`, `ready`. A hint has to last a moment before it replaces another, so the text does not flicker. Auto-capture fires after the corners have been steady for 0.3 s and two detections. It can be turned off, and manual capture always works. Without a detected page, manual capture returns the whole picture, marked as such.
 
 A capture has two parts, and people have to know which one it is. While frames are needed the status is `capturing`; once the picture is taken it is `processing`. On the first phone the page appeared only 3 to 4 seconds after the ring was full, and nothing said that the picture was there. Nothing is detected or collected then, because that shares the worker with the page being made. The live picture freezes and says that it is taken, so nobody holds the phone still for nothing. The gap without observations counts as a pause, not as the page being away.
 

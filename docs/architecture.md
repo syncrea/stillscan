@@ -4,7 +4,7 @@ How stillscan is built, for people who change it. How to use it is on the docume
 
 ## In one paragraph
 
-The page shows the camera and hands over frames. One worker does everything that takes time: it finds the page, keeps merging good frames into one picture, straightens it and enhances it. A pure reducer decides what happens next. Every step between a frame and a finished page is a function with a typed contract, so each one can be replaced and tested alone.
+The page shows the camera and hands over frames. Two workers do everything that takes time: one finds the page, the other merges good frames into one picture where that pays, straightens it and enhances it. A pure reducer decides what happens next. Every step between a frame and a finished page is a function with a typed contract, so each one can be replaced and tested alone.
 
 ## Packages
 
@@ -63,7 +63,7 @@ Two rules keep this simple:
 
 `apps/lab`, the device lab, measures the internal packages directly and is not in the picture.
 
-## Page and worker
+## Page and workers
 
 ```mermaid
 flowchart LR
@@ -74,8 +74,10 @@ flowchart LR
     outline["outline smoothing"]
     snapshot["snapshot for subscribers"]
   end
-  subgraph worker ["Worker (one per scanner)"]
+  subgraph finder ["Finder (worker)"]
     detect["detect<br/>model in WebAssembly"]
+  end
+  subgraph maker ["Maker (worker)"]
     collect["score, align, fuse<br/>the running stack"]
     make["rectify, enhance, export"]
   end
@@ -89,13 +91,20 @@ flowchart LR
   session --> snapshot
   session -- "capture" --> collect
   collect -- "one picture" --> make
+  make -. "corners of the finished picture" .-> detect
   make -- "page pictures" --> session
 ```
 
-- **The page stays light.** It opens the camera, runs the reducer and tells subscribers. Pixels are the worker's business.
-- **One worker, one thread.** WebAssembly threads would force cross-origin isolation headers on every app. Long work gives way between steps (`breathe` in `fusion`), so that detection and new frames get their turn.
+- **The page stays light.** It opens the camera, runs the reducer and tells subscribers. Pixels are the workers' business.
+- **Two workers from one file.** The _finder_ holds the model and looks for pages. The _maker_ collects frames and makes pages. With one worker for both, a detection of about half a second stood between every two steps of a capture on the measured phone. Both run the same file, so an app hosts one file at most, and each loads only what its role needs: the model is loaded once. When the maker needs the corners of a finished picture, it asks the page, which asks the finder.
+- **Each worker can break alone.** The page starts a new one for that role. A broken finder costs live detection for a moment, not the capture that is running.
+- **One thread each.** WebAssembly threads would force cross-origin isolation headers on every app. Long work gives way between steps (`breathe` in `fusion`), so that new frames and the shutter get their turn.
+- **Ready before the first page.** While the model loads, the maker runs its shaders and its code once on a made-up page.
+- **Loading is a state of its own.** `pageFinding` in the snapshot goes from `not-loaded` through `loading` to `ready` or `failed`. The finder counts the bytes of both files against their known, uncompressed sizes, because a compressed response only gives the compressed one. A picture taken meanwhile waits up to 15 seconds for the finder. A download fails when nothing arrives for 20 seconds, and `preload()` tries again.
+- **One clock.** Each worker gets the page's time when it starts. `performance.timeOrigin` cannot be used for that: a phone's sleep shifts it.
+- **No work without use.** Nothing is detected during a capture. Once the frames at hand make a good picture, only one frame a second is still looked at, in case it is much sharper.
 - **Slow steps skip frames.** Work on live frames runs one at a time and takes the newest frame. Frames in between are closed. No queue builds up.
-- **The worker is inlined as text** and started from a `blob:` address, so it needs no help from a bundler. For apps whose content security policy forbids that, `workerUrl` names a hosted file.
+- **The worker file is inlined as text** and started from a `blob:` address, so it needs no help from a bundler. For apps whose content security policy forbids that, `workerUrl` names a hosted file.
 - **Addresses are resolved on the page.** Inside a `blob:` worker, relative addresses do not work.
 
 ### Calls to the worker
@@ -108,24 +117,31 @@ flowchart LR
 sequenceDiagram
   participant C as Camera
   participant P as Page (session)
-  participant W as Worker
+  participant F as Finder
+  participant W as Maker
   participant A as App
 
-  C->>W: newest frame
-  W->>P: corners, brightness
+  C->>F: newest frame
+  F->>P: corners, brightness
   P->>A: snapshot: hint, outline
   Note over P: page held in view
   loop until good enough
     C->>W: frame
-    W->>W: crop, score, align, merge
+    W->>W: crop, score sharpness and noise
+    opt noisy light
+      W->>W: align, merge
+    end
     W->>P: progress
   end
   Note over P: steady long enough, or capture()
   P->>W: finish the capture
-  W->>P: picture taken
+  W->>P: picture taken: enough frames, or time up
   P->>A: snapshot: processing
   Note over C,W: no live frames until the page is ready
-  W->>W: find corners, straighten, enhance
+  W->>W: merge what is left, read the picture
+  W->>F: find the corners in it
+  F->>W: corners
+  W->>W: straighten, enhance
   W->>P: source, straightened page, image
   P->>A: snapshot: new page
   A->>P: exportPage()
@@ -137,7 +153,7 @@ sequenceDiagram
 2. **Detect.** The frame is shrunk to the model's input. Four heatmaps come out, one per corner, and are decoded to positions finer than a pixel of the heatmap.
 3. **Decide.** The session takes in each observation with its time. It picks one hint, tracks how steady the page is and returns _effects_ such as `capture`. It never reads a clock and never touches a frame, so tests can play hours of scanning in milliseconds.
 4. **Collect.** See [the running stack](#the-running-stack).
-   When the collector is finished, the worker says so and the status changes from `capturing` to `processing`. Nothing after this point needs the camera, so the phone may move. The page side sends no live frames until the page is ready: they would only take time from the worker, and outlines of whatever the phone points at confuse people. The session treats this gap like a pause.
+   As soon as the frames at hand are enough, or the time is up, the status changes from `capturing` to `processing`. Merging the last of them, reading the picture and comparing its sharpness come after that. Nothing there needs the camera, so the phone may move. The page keeps the time limit with a clock of its own, so a busy worker cannot make people wait. The page side sends no live frames until the page is ready: they would only take time from the worker, and outlines of whatever the phone points at confuse people. The session treats this gap like a pause.
 5. **Find the corners again.** The hand has moved since the last live detection, so the model looks at the finished picture too. A corner more than 8 % of the page away from the live one is put back, and each side moves onto the paper's edge right next to it ([`corners.ts`](../packages/stillscan/src/worker/corners.ts), [`refine.ts`](../packages/detection/src/refine.ts)).
 6. **Rectify.** The true proportions come from the corners and the camera's focal length, then snap to A4/A5 or Letter when they are close.
 7. **Enhance.** A look is a list of steps with parameters. It always starts from the straightened page.
@@ -171,12 +187,14 @@ stateDiagram-v2
 
 ## The running stack
 
-[`createCollector`](../packages/fusion/src/collector.ts) turns the frames of one page into one picture. It starts when a page is held in view, not at the shutter, so a capture only waits for what is still missing. When the page changes or leaves, everything is thrown away.
+[`createCollector`](../packages/fusion/src/collector.ts) turns the frames of one page into one picture. It starts when a page is seen, not at the shutter, so a capture only waits for what is still missing. When the page changes or leaves, everything is thrown away.
 
 ```mermaid
 flowchart TD
-  frame[Frame] --> crop[Crop to the page and score it]
-  crop --> sharp{Sharp enough?}
+  frame[Frame] --> crop[Crop to the page,<br/>score sharpness and noise]
+  crop --> clean{Is one frame<br/>clean enough?}
+  clean -- "yes, after 3 frames" --> single[The sharpest frame at once]
+  clean -- no --> sharp{Sharp enough?}
   sharp -- no --> close1[Close]
   sharp -- yes --> queue[Short queue]
   queue --> better{Clearly sharper<br/>than the reference?}
@@ -193,12 +211,13 @@ flowchart TD
   check -- no --> sharpest[The sharpest frame,<br/>with the reason]
 ```
 
-- **Score.** Sharpness is measured on the CPU, only on the page. A frame below 85 % of the best one is dropped.
+- **Score.** Sharpness and noise are measured on the CPU, only on the page, and directly on the brightness plane that the camera delivers ([`planes.ts`](../packages/core/src/planes.ts)). A canvas took seven times as long on the measured phone and is only the way out for browsers without such planes. A frame is copied only when it is kept. A frame below 85 % of the best one is dropped. Noise is measured on blank paper, relative to its brightness, on the same scale as the noise of a stack.
+- **Decide.** One number, `noiseTarget`, answers two questions. A single frame with no more noise than that is the picture: no GPU work and no waiting. A noisier one is merged with others until the stack is that clean, which takes (noise of one / target)² frames. [The benchmark](benchmark.md) says where that number comes from.
 - **Align.** Corner features, Lucas-Kanade tracking and a homography found with RANSAC, all in TypeScript.
 - **Merge.** A sum on the GPU, in half floats. Its memory does not grow with the number of frames. Where a frame disagrees with the others, such as at a finger or a moving shadow, its part does not count. If that only turns out later, the covered part is taken from frames that are still at hand.
-- **Stop.** At least eight frames are looked at, so that a sharper one has a chance. The target is a noise level, never "sharp enough", because more frames remove noise and not blur. It also ends at 25 frames, where one more would remove less than 2 % of the noise, and after `timeLimit`.
+- **Stop.** Frames at hand count as soon as they fit into 1.5 s of merging after the shutter, by the time that merges took on this device. The target is a noise level, never "sharp enough", because more frames remove noise and not blur. People hold still for `timeLimit` at most, and in noisy light for `noisyTimeLimit`, with the hint `hold-longer`. When a stack cannot be ready in that time, the capture ends at once with the best frame.
 - **Fall back.** With too few frames, or when the stack loses too much of the best frame's edge sharpness, the best frame is the result. `CaptureOrigin` says which one it was and why. A stack may lose 15 %, or 45 % when single frames are noisy, because it then wins far more than it loses.
-- **Memory.** `memoryLimit` covers the running picture and all frames at hand. A tight limit means fewer frames at hand, never smaller ones.
+- **Memory.** `memoryLimit` covers the running picture and all frames at hand. On top come the camera's planes, one copy per worker (19 MB each at 3072 x 4080 at most), and up to 10 MB of small copies. A tight limit means fewer frames at hand, never smaller ones.
 
 The defaults are in [`capture.ts`](../packages/core/src/capture.ts), each with its unit.
 

@@ -1,5 +1,5 @@
 import type { Size } from '@stillscan/core';
-import { luminance, type LinearColour } from './colour';
+import type { LinearColour } from './colour';
 import {
   fillDarkDetails,
   findRegions,
@@ -50,6 +50,32 @@ const DARKEST = 1e-3;
 const mean = (values: readonly number[]): number =>
   values.reduce((sum, v) => sum + v, 0) / values.length;
 
+/** The value that would be at this place if the values were sorted. Much faster than sorting. Changes their order. */
+const nthSmallest = (values: Float32Array, n: number): number => {
+  let [low, high] = [0, values.length - 1];
+  while (low < high) {
+    const pivot = values[(low + high) >> 1];
+    let [i, j] = [low, high];
+    while (i <= j) {
+      while (values[i] < pivot) i++;
+      while (values[j] > pivot) j--;
+      if (i <= j) {
+        const swapped = values[i];
+        values[i++] = values[j];
+        values[j--] = swapped;
+      }
+    }
+    if (n <= j) {
+      high = j;
+    } else if (n >= i) {
+      low = i;
+    } else {
+      break;
+    }
+  }
+  return values[n];
+};
+
 /** The regions that show the light, each with its brightness compared to blank paper. */
 interface LitRegions {
   readonly isPaper: ReadonlySet<number>;
@@ -95,43 +121,89 @@ const findLitRegions = (
   return undefined;
 };
 
+/** The light where it can be seen directly, and the weight of every pixel: 1 there, else 0. */
+const litPart = (
+  { width, height, channels }: Planes,
+  labels: Int32Array,
+  regionCount: number,
+  { offsets }: LitRegions,
+): readonly [light: Planes, weights: Float32Array] => {
+  const isLit = new Uint8Array(regionCount);
+  offsets.forEach((_, region) => (isLit[region] = 1));
+  const weights = new Float32Array(labels.length);
+  for (let i = 0; i < labels.length; i++) {
+    // An edge has the label -1.
+    weights[i] = labels[i] >= 0 ? isLit[labels[i]] : 0;
+  }
+  return [
+    {
+      width,
+      height,
+      channels: channels.map((plane, c) => {
+        const steps = new Float64Array(regionCount);
+        offsets.forEach((offset, region) => (steps[region] = offset[c]));
+        const light = new Float32Array(plane.length);
+        for (let i = 0; i < plane.length; i++) {
+          light[i] = plane[i] - (labels[i] >= 0 ? steps[labels[i]] : 0);
+        }
+        return light;
+      }),
+    },
+    weights,
+  ];
+};
+
 /** Mean colour of the well-lit paper: close to the brightest, without outliers. */
 const wellLitColour = (
-  planes: Planes,
-  isPaper: (pixel: number) => boolean,
+  { channels: [r, g, b] }: Planes,
+  isPaper: Uint8Array,
 ): LinearColour => {
-  const [r, g, b] = planes.channels;
-  const brightness = Float32Array.from(r, (_, i) => r[i] + g[i] + b[i]);
-  const sorted = brightness.filter((_, i) => isPaper(i)).sort();
-  const low = sorted[Math.floor(0.85 * (sorted.length - 1))];
-  const high = sorted[Math.floor(0.97 * (sorted.length - 1))];
-  const sums = [0, 0, 0];
-  let count = 0;
-  brightness.forEach((value, i) => {
-    if (isPaper(i) && value >= low && value <= high) {
-      planes.channels.forEach((plane, c) => (sums[c] += plane[i]));
+  const brightness = new Float32Array(isPaper.length);
+  let paperCount = 0;
+  for (let i = 0; i < isPaper.length; i++) {
+    if (isPaper[i]) {
+      brightness[paperCount++] = r[i] + g[i] + b[i];
+    }
+  }
+  const values = brightness.subarray(0, paperCount);
+  const low = nthSmallest(values, Math.floor(0.85 * (paperCount - 1)));
+  const high = nthSmallest(values, Math.floor(0.97 * (paperCount - 1)));
+  let [red, green, blue, count] = [0, 0, 0, 0];
+  for (let i = 0; i < isPaper.length; i++) {
+    const value = Math.fround(r[i] + g[i] + b[i]);
+    if (isPaper[i] && value >= low && value <= high) {
+      red += r[i];
+      green += g[i];
+      blue += b[i];
       count++;
     }
-  });
-  const level = (c: number): number => Math.exp(sums[c] / count);
-  return [level(0), level(1), level(2)];
+  }
+  return [
+    Math.exp(red / count),
+    Math.exp(green / count),
+    Math.exp(blue / count),
+  ];
 };
 
 const findInk = (
   { width, height, data }: PageThumbnail,
-  light: Planes,
+  { channels: [r, g, b] }: Planes,
 ): number => {
-  const [r, g, b] = light.channels;
   const [left, top] = [Math.ceil(width * BORDER), Math.ceil(height * BORDER)];
-  const shares: number[] = [];
+  const [columns, rows] = [width - 2 * left, height - 2 * top];
+  if (columns <= 0 || rows <= 0) {
+    return 1;
+  }
+  const shares = new Float32Array(columns * rows);
+  let count = 0;
   for (let y = top; y < height - top; y++) {
     for (let x = left; x < width - left; x++) {
       const i = y * width + x;
-      shares.push(data[i * 4 + 3] / luminance([r[i], g[i], b[i]]));
+      shares[count++] =
+        data[i * 4 + 3] / (0.2126 * r[i] + 0.7152 * g[i] + 0.0722 * b[i]);
     }
   }
-  const sorted = Float32Array.from(shares).sort();
-  return Math.min(sorted[Math.floor(0.002 * sorted.length)] ?? 1, 1);
+  return Math.min(nthSmallest(shares, Math.floor(0.002 * count)), 1);
 };
 
 /**
@@ -154,42 +226,38 @@ export const analysePaper = (
   const planes: Planes = {
     width,
     height,
-    channels: [0, 1, 2].map((c) =>
-      Float32Array.from({ length: width * height }, (_, i) =>
-        Math.log(Math.max(data[i * 4 + c], DARKEST)),
-      ),
-    ),
+    channels: [0, 1, 2].map((c) => {
+      const plane = new Float32Array(width * height);
+      for (let i = 0; i < plane.length; i++) {
+        plane[i] = Math.log(Math.max(data[i * 4 + c], DARKEST));
+      }
+      return plane;
+    }),
   };
   const filled = fillDarkDetails(planes, DETAIL_RADIUS);
   const regions = findRegions(filled, EDGE);
   const lit = findLitRegions(filled, regions);
-  const isPaper = (pixel: number): boolean =>
-    !lit || lit.isPaper.has(regions.labels[pixel]);
+  const { labels, areas } = regions;
+  const isPaper = new Uint8Array(labels.length);
+  for (let i = 0; i < labels.length; i++) {
+    isPaper[i] = !lit || lit.isPaper.has(labels[i]) ? 1 : 0;
+  }
   const paper = wellLitColour(filled, isPaper);
   // Without any blank paper there is nothing to go by, so the light counts as even.
   const logLight = lit
-    ? blur(
-        fillGaps(
-          {
-            width,
-            height,
-            channels: filled.channels.map((plane, c) =>
-              plane.map(
-                (v, i) => v - (lit.offsets.get(regions.labels[i])?.[c] ?? 0),
-              ),
-            ),
-          },
-          Float32Array.from(regions.labels, (label) =>
-            lit.offsets.has(label) ? 1 : 0,
-          ),
-        ),
-        smoothing,
-      ).channels
+    ? blur(fillGaps(...litPart(filled, labels, areas.length, lit)), smoothing)
+        .channels
     : paper.map((v) => new Float32Array(width * height).fill(Math.log(v)));
   const light: Planes = {
     width,
     height,
-    channels: logLight.map((plane) => plane.map(Math.exp)),
+    channels: logLight.map((plane) => {
+      const linear = new Float32Array(plane.length);
+      for (let i = 0; i < plane.length; i++) {
+        linear[i] = Math.exp(plane[i]);
+      }
+      return linear;
+    }),
   };
   return { light, paper, ink: findInk(thumbnail, light) };
 };

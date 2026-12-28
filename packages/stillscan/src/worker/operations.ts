@@ -1,9 +1,12 @@
 import {
+  createFrame,
   fail,
   frameArea,
+  IDENTITY_HOMOGRAPHY,
   mapQuad,
   moveFrame,
   quadFromSize,
+  shrinkPlanes,
   succeed,
   type CaptureOrigin,
   type CaptureSettings,
@@ -12,19 +15,14 @@ import {
   type ErrorCode,
   type ExportOptions,
   type Frame,
-  type ModelDefinition,
+  type FrameScore,
   type PageProportions,
   type Quad,
   type Result,
-  type Size,
   type StageContext,
   type Stages,
 } from '@stillscan/core';
-import {
-  createDetector,
-  refineQuad,
-  type Detector,
-} from '@stillscan/detection/worker';
+import { refineQuad } from '@stillscan/detection/worker';
 import {
   breathe,
   createAlignStage,
@@ -40,7 +38,6 @@ import {
   createRectifyStage,
 } from '@stillscan/imaging';
 import { connect, type WorkerClient } from '@stillscan/runtime';
-import { createPageSignature, type PageSignature } from '@stillscan/session';
 import type { CaptureStep, PictureTimings } from '../options';
 import type { PageOperations } from '../page-operations';
 import {
@@ -49,30 +46,14 @@ import {
   type StageName,
 } from './remote-stages';
 import { chooseCorners } from './corners';
+import { clock, setClock } from './clock';
+import { createFinder, scaleQuad } from './finder';
 import {
-  measureBrightness,
-  padPicture,
   shrinkFrame,
+  smallSize,
   toFrame,
   type SmallPicture,
 } from './small-picture';
-
-/**
- * Room that is made up around a picture before the model sees it, as a share
- * of the small copy's long side. The model is weak near the edge. On 200
- * simulated photos it found 98.5 % of the pages with an IoU above 0.9 instead
- * of 79.5 %, and 97.5 instead of 59.5 % where the picture ended close to the
- * page, with as many false finds.
- */
-const ROOM_AROUND = 0.15;
-
-export interface LiveDetection {
-  readonly detection: Detection;
-  readonly pictureSize: Size;
-  readonly brightness?: number;
-  readonly signature?: PageSignature;
-  readonly milliseconds: number;
-}
 
 /** What it takes to make a page from a picture. */
 interface PageRecipe {
@@ -96,10 +77,28 @@ export interface FinishedPicture extends PageImages {
   readonly isDetected: boolean;
 }
 
+/** Small copies that are kept, at 1.2 MB each. The picture is hardly ever older. */
+const MAX_SMALL_COPIES = 8;
+
 /** Steps that are remembered. A page that stays in view for minutes must not fill the memory. */
 const MAX_TIMELINE = 500;
 
 type Answer<T> = Promise<Result<T, ErrorCode>>;
+
+/** Paper with a few dark lines, in the size that the light of a real page is measured at. */
+const madeUpPage = (): Frame => {
+  const [width, height] = [362, 512];
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const isLine = Math.floor(i / width) % 12 < 3 && i % width > 40;
+    data.fill(isLine && i % 7 < 4 ? 60 : 220, i * 4, i * 4 + 3);
+    data[i * 4 + 3] = 255;
+  }
+  return createFrame({
+    type: 'pixels',
+    pixels: { format: 'rgba8', width, height, data },
+  });
+};
 
 const timed = async <T>(
   work: () => Promise<T>,
@@ -117,52 +116,64 @@ const withSecondChance = async <T>(work: () => Answer<T>): Answer<T> => {
     : first;
 };
 
-const scaleQuad = (quad: Quad, from: Size, to: Size): Quad =>
-  mapQuad(quad, ({ x, y }) => ({
-    x: (x * to.width) / from.width,
-    y: (y * to.height) / from.height,
-  }));
-
-/** Everything the scanner's worker can do. One worker has one set. */
+/**
+ * Everything the scanner's worker can do. The page starts the same file twice:
+ * the finder only gets `load`, `detect` and `find`, the maker all the rest. So
+ * the model never waits for a merge, nor a merge for the model.
+ */
 // The handlers' types are what the page's side is typed with.
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export const createOperations = () => {
   const graphics = createGraphicsProvider();
   const exportPicture = createExporter(graphics);
-  let detector: Detector | undefined;
   let page: WorkerClient<PageOperations> | undefined;
   let remote: RemoteStages | undefined;
-  let stages: Omit<Stages, 'detect'> & Partial<Pick<Stages, 'detect'>> = {
-    score: createScoreStage(),
+  const builtIn: Omit<Stages, 'detect'> = {
+    score: createScoreStage({
+      // While the camera's picture is in memory anyway, a small copy costs next to nothing.
+      onPlanes: ({ timestamp }, planes) => {
+        smallCopies = [
+          ...smallCopies.slice(1 - MAX_SMALL_COPIES),
+          { timestamp, picture: shrinkPlanes(planes, smallSize(planes)) },
+        ];
+      },
+    }),
     align: createAlignStage(),
     fuse: createFuseStage(graphics),
     rectify: createRectifyStage(graphics),
     enhance: createEnhanceStage(graphics),
   };
+  let stages: typeof builtIn & Partial<Pick<Stages, 'detect'>> = builtIn;
   let captureSettings: Partial<CaptureSettings> = {};
+  /** Of the page's part of the latest frames, for finding the corners in the finished picture. */
+  let smallCopies: readonly {
+    readonly timestamp: number;
+    readonly picture: SmallPicture;
+  }[] = [];
 
   /** Frames of the page in view. After it was finished it stays here, so that late frames are dropped. */
   let collection:
     | { readonly id: number; readonly collector: Collector; framesSeen: number }
     | undefined;
 
-  /** What was done since the collection began, by `performance.now()`. */
+  /** What was done since the collection began, by `clock`. */
   let timeline: readonly CaptureStep[] = [];
 
   /** Does a step and remembers how long it took. */
   const note = async <T>(
     step: CaptureStep['step'],
     work: () => Promise<T>,
-    describe?: (value: T) => Pick<CaptureStep, 'sharpness'>,
+    describe?: (value: T) => Partial<FrameScore>,
   ): Promise<T> => {
-    const start = performance.now();
+    const start = clock();
     const value = await work();
     timeline = [
       ...timeline.slice(1 - MAX_TIMELINE),
       {
         step,
+        worker: 'maker',
         start,
-        duration: performance.now() - start,
+        duration: clock() - start,
         ...describe?.(value),
       },
     ];
@@ -179,8 +190,7 @@ export const createOperations = () => {
       note(
         'score',
         () => score(input, context),
-        (scored) =>
-          scored.success ? { sharpness: scored.value.sharpness } : {},
+        (scored) => (scored.success ? scored.value : {}),
       ),
     align: (input, context) => note('align', () => align(input, context)),
     fuse: async (input, context) => {
@@ -206,14 +216,20 @@ export const createOperations = () => {
     if (collection?.id !== id) {
       endCollection();
       timeline = [];
+      smallCopies = [];
       const created = {
         id,
         framesSeen: 0,
         collector: createCollector({
           stages: notedStages(stages),
           settings: captureSettings,
-          onState: ({ progress }) =>
-            void page?.call('progress', { collectionId: id, progress }),
+          onState: ({ progress, isReady, isNoisy }) =>
+            void page?.call('progress', {
+              collectionId: id,
+              progress,
+              isReady,
+              isNoisy,
+            }),
           onProblem: (problem) => void page?.call('problem', problem),
         }),
       };
@@ -223,76 +239,47 @@ export const createOperations = () => {
     return collection;
   };
 
-  /** Finds the page with the model, on the small copy, or with the app's own stage, on the frame itself. */
-  const detectPage = async (
-    frame: Frame,
+  /** Asks the app's own stage, which gets the picture itself, or the finder, which gets the small copy. */
+  const search = async (
+    source: Frame,
     small: SmallPicture,
     context: StageContext,
   ): Answer<Detection> => {
     if (stages.detect) {
-      return stages.detect({ frame }, context);
+      return stages.detect({ frame: source }, context);
     }
-    if (!detector) {
-      return fail('detection-failed', 'no model is loaded');
-    }
-    const by = Math.round(Math.max(small.width, small.height) * ROOM_AROUND);
-    const found = await detector.detect(
-      { frame: toFrame(padPicture(small, by)) },
-      context,
+    const found = await page?.call(
+      'findPage',
+      { frame: toFrame(small) },
+      {
+        ...context,
+        // The edges are looked for in it afterwards.
+        keepFrames: true,
+      },
     );
-    if (!found.success || !found.value.found) {
-      return found;
+    if (!found) {
+      return fail('detection-failed', 'not connected');
     }
-    const { quad, confidence } = found.value;
-    return succeed({
-      found: true,
-      confidence,
-      quad: scaleQuad(
-        mapQuad(quad, ({ x, y }) => ({ x: x - by, y: y - by })),
-        small,
-        frame,
-      ),
-    });
-  };
-
-  /** Finds the page in a live frame, and what else the session wants to know about it. */
-  const look = async (
-    frame: Frame,
-    context: StageContext,
-  ): Answer<Omit<LiveDetection, 'milliseconds' | 'pictureSize'>> => {
-    const small = shrinkFrame(frame);
-    if (!small) {
-      return fail('detection-failed', 'no 2D canvas');
-    }
-    const found = await detectPage(frame, small, context);
-    if (!found.success) {
-      return found;
-    }
-    const detection = found.value;
-    if (!detection.found) {
-      return succeed({ detection });
-    }
-    const quad = scaleQuad(detection.quad, frame, small);
-    const brightness = measureBrightness(small, quad);
-    const signature = createPageSignature(small, quad);
-    return succeed({
-      detection,
-      ...(brightness !== undefined && { brightness }),
-      ...(signature && { signature }),
-    });
+    return found.success && found.value.found
+      ? succeed({
+          ...found.value,
+          quad: scaleQuad(found.value.quad, small, source),
+        })
+      : found;
   };
 
   /** Where the page is in a picture that is to become a page. Nothing when there is none. */
   const findCorners = async (
     source: Frame,
     expected: Quad | undefined,
+    known: SmallPicture | undefined,
     context: StageContext,
   ): Promise<Quad | undefined> => {
-    const small = shrinkFrame(source);
+    const small = known ?? shrinkFrame(source);
     if (!small) {
       return expected;
     }
-    const seen = await detectPage(source, small, context);
+    const seen = await search(source, small, context);
     const found =
       seen.success && seen.value.found ? seen.value.quad : undefined;
     const quad = found && expected ? chooseCorners(found, expected) : found;
@@ -374,6 +361,7 @@ export const createOperations = () => {
    *
    * @param source - Taken over: it is in the result, or closed.
    * @param expected - Where the page was last seen, in the source's pixels.
+   * @param known - A small copy of exactly this source, if there is one.
    */
   const finishPicture = async (
     source: Frame,
@@ -381,11 +369,11 @@ export const createOperations = () => {
     recipe: PageRecipe,
     frameCount: number,
     context: StageContext,
+    known?: SmallPicture,
   ): Answer<FinishedPicture> => {
     try {
-      const canDetect = stages.detect !== undefined || detector !== undefined;
-      const [quad, detect] = await timed(async () =>
-        canDetect ? await findCorners(source, expected, context) : expected,
+      const [quad, detect] = await timed(() =>
+        findCorners(source, expected, known, context),
       );
       await breathe();
       const made = await makePage(
@@ -408,7 +396,7 @@ export const createOperations = () => {
         source,
         quad: quad ?? quadFromSize(source),
         isDetected: quad !== undefined,
-        timings: { ...(canDetect && { detect }), ...made.value.timings },
+        timings: { detect, ...made.value.timings },
       });
     } catch (error) {
       source.close();
@@ -417,16 +405,28 @@ export const createOperations = () => {
   };
 
   return {
+    ...createFinder(
+      () => stages.detect,
+      (share) =>
+        void page?.call('loading', {
+          ...(share !== undefined && { progress: share }),
+        }),
+    ),
+
     /** Has to be the first call. */
     connect: async ({
       port,
       replaced,
       capture,
+      now,
     }: {
       readonly port: MessagePort;
       readonly replaced: readonly StageName[];
       readonly capture: Partial<CaptureSettings>;
+      /** The page's time, by `clock`. */
+      readonly now: number;
     }): Answer<undefined> => {
+      setClock(now);
       const { client } = connect<PageOperations>(port, () => port.close());
       port.start();
       page = client;
@@ -436,37 +436,60 @@ export const createOperations = () => {
       return succeed(undefined);
     },
 
-    load: async (
-      options: { readonly model: ModelDefinition; readonly wasmUrl: string },
-      { signal }: StageContext,
-    ): Answer<{ readonly milliseconds: number }> => {
-      const [loaded, milliseconds] = await timed(() =>
-        createDetector({ ...options, signal }),
-      );
-      if (!loaded.success) {
-        return loaded;
-      }
-      await detector?.dispose();
-      detector = loaded.value;
-      return succeed({ milliseconds });
-    },
-
-    /** Looks at a live frame. */
-    detect: async (
-      { frame }: { readonly frame: Frame },
+    /**
+     * Compiles the shaders and runs the code once, on a small made-up page.
+     * On the first phone that took 0.3 to 0.8 s of the first page. It is
+     * called while the model loads, when there is nothing else to do.
+     */
+    prepare: async (
+      { steps }: { readonly steps: readonly EnhancementStep[] },
       context: StageContext,
-    ): Answer<LiveDetection> => {
-      const { width, height } = frame;
-      const [seen, milliseconds] = await timed(() =>
-        note('detect', () => look(frame, context)),
-      );
-      return seen.success
-        ? succeed({
-            ...seen.value,
-            pictureSize: { width, height },
-            milliseconds,
-          })
-        : seen;
+    ): Answer<undefined> => {
+      const page = madeUpPage();
+      const quad = quadFromSize(page);
+      try {
+        if (stages.rectify === builtIn.rectify) {
+          const made = await stages.rectify({ frame: page, quad }, context);
+          if (made.success) {
+            made.value.frame.close();
+          }
+          await breathe();
+        }
+        if (stages.enhance === builtIn.enhance) {
+          const made = await stages.enhance(
+            { frame: page, steps, frameCount: 1 },
+            context,
+          );
+          if (made.success) {
+            made.value.close();
+          }
+          await breathe();
+        }
+        if (
+          stages.fuse === builtIn.fuse &&
+          captureSettings.strategy !== 'sharpest'
+        ) {
+          const opened = await stages.fuse({ reference: page, quad }, context);
+          if (opened.success) {
+            await opened.value.add(
+              {
+                frame: page,
+                referenceToFrame: IDENTITY_HOMOGRAPHY,
+                earlier: [],
+              },
+              context,
+            );
+            const read = await opened.value.read(context);
+            if (read.success) {
+              read.value.close();
+            }
+            opened.value.close();
+          }
+        }
+        return succeed(undefined);
+      } finally {
+        page.close();
+      }
     },
 
     /** Gives a live frame to a collection, which starts with its first frame. Answers when the frame was looked at. */
@@ -497,6 +520,10 @@ export const createOperations = () => {
         readonly collectionId: number;
         /** Where the page was last seen, in the full picture's pixels. */
         readonly quad?: Quad;
+        /** When the shutter was, by `clock`. This thread may have been busy since. */
+        readonly shutter: number;
+        /** The page has decided already that no more frames come. */
+        readonly isTaken: boolean;
       },
       context: StageContext,
     ): Answer<
@@ -508,22 +535,28 @@ export const createOperations = () => {
       }
     > => {
       const target = collectorFor(input.collectionId);
-      const shutter = performance.now();
       const [captured, collectTime] = await timed(() =>
-        target.collector.finish(context),
+        target.collector.finish(context, {
+          ...(input.isTaken
+            ? { timeLimit: 0 }
+            : { waited: Math.max(clock() - input.shutter, 0) }),
+          // From here on the phone may move, and live frames would only take time from the page.
+          onTaken: () =>
+            void page?.call('taken', { collectionId: input.collectionId }),
+        }),
       );
       remote?.release();
-      const steps = timeline.map((entry) => ({
-        ...entry,
-        start: entry.start - shutter,
-      }));
+      const steps = timeline;
       if (!captured.success) {
         return captured;
       }
-      // From here on the phone may move, and live frames would only take time from the page.
-      void page?.call('taken', { collectionId: input.collectionId });
       const { frame, origin, quad } = captured.value;
       const { x: left, y: top } = frameArea(frame);
+      // A stack lies on the grid of its reference and has its time.
+      const small = smallCopies.find(
+        ({ timestamp }) => timestamp === frame.timestamp,
+      )?.picture;
+      smallCopies = [];
       const finished = await finishPicture(
         frame,
         // What came with the frame itself fits better than what was seen last.
@@ -533,6 +566,7 @@ export const createOperations = () => {
         input,
         origin.frameCount,
         context,
+        small,
       );
       return finished.success
         ? succeed({

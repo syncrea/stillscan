@@ -1,8 +1,8 @@
-import type { Frame, Quad } from '@stillscan/core';
+import { quadFromSize, type Frame, type Quad } from '@stillscan/core';
 import { createDetailBurst } from './scene.testing';
 import { createScoreStage } from './score';
 import { createLumaReader } from './luma';
-import { measureEdgeSharpness } from './sharpness';
+import { boundsInside, measureEdgeSharpness } from './sharpness';
 import { notAborted, paintFrame } from './frames.testing';
 
 const imageSize = { width: 640, height: 850 };
@@ -13,6 +13,33 @@ const sharpnessOf = async (frame: Frame, quad?: Quad): Promise<number> => {
     notAborted(),
   );
   return result.success ? result.value.sharpness : NaN;
+};
+
+/** Deviation from the clean picture on its brightest spots, which are paper, as a share of their brightness. */
+const trueNoise = (noisy: Frame, clean: Frame, quad?: Quad): number => {
+  const read = createLumaReader();
+  const { x, y, width, height } = boundsInside(
+    quad ?? quadFromSize(clean),
+    clean,
+  );
+  const [a, b] = [noisy, clean].map(
+    (frame) =>
+      read(frame, {
+        area: { x, y, width, height },
+        width,
+        height,
+        sampling: 'nearest',
+      }).data,
+  );
+  const paper = [...b].sort((p, q) => p - q)[Math.floor(b.length * 0.7)];
+  let [squares, count] = [0, 0];
+  b.forEach((value, i) => {
+    if (value > paper * 0.97) {
+      squares += ((a[i] - value) / value) ** 2;
+      count++;
+    }
+  });
+  return Math.sqrt(squares / count);
 };
 
 describe('createScoreStage', { timeout: 60_000 }, () => {
@@ -54,6 +81,29 @@ describe('createScoreStage', { timeout: 60_000 }, () => {
       (burst) => measureEdgeSharpness(read, burst.frame(0), quad).sharpness,
     );
     expect(careful[1] / careful[0]).toBeCloseTo(1, 1);
+  });
+
+  it('measures the noise on blank paper, whatever the light', async () => {
+    const options = { imageSize, tremor: 0, frameCount: 1 };
+    for (const [brightness, noise] of [
+      [1, 1],
+      [0.5, 1.5],
+      [0.25, 2],
+      [0.12, 3],
+    ]) {
+      const [clean, noisy] = [0, noise].map((amount) =>
+        createDetailBurst({ ...options, brightness, noise: amount }).frame(0),
+      );
+      const { quad } = createDetailBurst({ ...options, brightness }).truth[0];
+      const scored = await createScoreStage()(
+        { frame: noisy, ...(quad && { quad }) },
+        notAborted(),
+      );
+      const measured = (scored.success && scored.value.noise) || NaN;
+      const truth = trueNoise(noisy, clean, quad);
+      expect(measured / truth).toBeGreaterThan(0.8);
+      expect(measured / truth).toBeLessThan(1.2);
+    }
   });
 
   it('looks only at the page, and reports how bright it is', async () => {

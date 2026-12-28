@@ -286,9 +286,10 @@ describe.runIf(canScan)('the scanner element on the real SDK', () => {
       return camera.getUserMedia();
     });
     await tap('Start camera');
-    await sees('Finding pages is not available');
+    await sees(
+      'The page cannot be found automatically. The button takes the whole picture, please check it.',
+    );
     expect(scanner.snapshot.status).toBe('running');
-    await tap('Close message');
     await tap('Take picture');
     await tap('Keep page');
     expect(scanner.snapshot.pages).toMatchObject([{ isDetected: false }]);

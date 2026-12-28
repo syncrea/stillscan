@@ -14,25 +14,15 @@ export interface SceneOptions extends Omit<BurstOptions, 'page'> {
   readonly documentScale: number;
 }
 
-export type Condition = 'good light' | 'dim light' | 'shaky hand';
-
-const CONDITIONS: Readonly<Record<Condition, Partial<BurstOptions>>> = {
-  'good light': { brightness: 1, noise: 1, exposureTime: 1 / 100 },
-  // An evening lamp: a tenth of the light, a longer exposure and three times the noise.
-  'dim light': { brightness: 0.12, noise: 3, exposureTime: 1 / 30 },
-  // Indoors by day, with three times the usual tremor.
-  'shaky hand': {
-    brightness: 0.5,
-    noise: 1.5,
-    exposureTime: 1 / 60,
-    tremor: 0.3,
-  },
-};
+/** The light, and with it the hand's effect: the darker, the longer the exposure. */
+export type Light = Partial<
+  Pick<BurstOptions, 'brightness' | 'noise' | 'exposureTime' | 'tremor'>
+>;
 
 /** A page held in front of the camera, a little tilted, for a capture. */
 export const captureScene = (
   document: DocumentKind,
-  condition: Condition,
+  light: Light,
   imageSize: Size,
   seed: number,
   frameCount: number,
@@ -40,7 +30,7 @@ export const captureScene = (
   const random = createRandom(seed);
   return {
     tremor: 0.1,
-    ...CONDITIONS[condition],
+    ...light,
     seed,
     document,
     documentScale: Math.max(imageSize.width, imageSize.height) > 3000 ? 14 : 8,
