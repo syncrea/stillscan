@@ -54,6 +54,10 @@ app would:
   that showed the page at rest. `light` has the noise, the brightness, and the
   ISO and exposure time if the browser tells.
   **Save the numbers** saves once more, for example after a failed start.
+  `model-loaded` says where the time of loading went: the download of each file
+  with its size on the wire, compiling, and starting the model. The server sends
+  the files compressed and lets the browser keep them, so the second visit shows
+  the time without the network.
 - `/scan.html` is a bare page that shows every hint, code and timing while it
   scans, and lets you choose the resolution.
 
