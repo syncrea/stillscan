@@ -58,7 +58,7 @@ The SDK SHALL return the sharpest frame when stacking fails or its result is les
 
 ### Requirement: Limit memory
 
-Stacking SHALL stay within a memory limit, 225 MB by default, whatever the number of frames.
+Stacking SHALL stay within a memory limit, 305 MB by default, whatever the number of frames.
 
 #### Scenario: Large frames
 

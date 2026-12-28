@@ -51,7 +51,7 @@ export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
   noiseTarget: 0.003,
   timeLimit: 2000,
   minStacked: 3,
-  memoryLimit: 225_000_000,
+  memoryLimit: 305_000_000,
 };
 
 /** How a picture came about. */

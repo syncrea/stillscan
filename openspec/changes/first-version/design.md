@@ -30,7 +30,7 @@ The internal `@stillscan/*` packages are bundled into `@syncrea/stillscan`, as i
 
 ### D4 Heavy work runs in one worker
 
-Detection, scoring, alignment and WebGL2 run in a worker with an `OffscreenCanvas`. The page only shows the video and hands over frames through `requestVideoFrameCallback`, the one path that iOS Safari and Chrome share. Detection takes the newest frame when it is free and skips the rest, about 6 times a second on the measured phone. The outline is smoothed in between. Sharpness is scored on the CPU, which was about 7 times faster than the GPU for a single frame. The worker is inlined, so it works with any bundler. `workerUrl` serves apps whose content security policy forbids `blob:` workers. WASM threads are not used, because they would force cross-origin isolation headers on every app.
+Detection, scoring, alignment and WebGL2 run in a worker with an `OffscreenCanvas`. The page only shows the video and hands over frames through `requestVideoFrameCallback`, the one path that iOS Safari and Chrome share. Detection takes the newest frame when it is free and skips the rest, about 6 times a second on the measured phone. The outline is smoothed in between. Sharpness is scored on the CPU from a sample of the page, because reading a result back from the GPU costs more. The worker is inlined, so it works with any bundler. `workerUrl` serves apps whose content security policy forbids `blob:` workers. WASM threads are not used, because they would force cross-origin isolation headers on every app.
 
 ### D5 The camera asks for its largest picture and accepts 1080p
 
@@ -51,7 +51,7 @@ Only picking good frames has to keep up with the camera. Everything after that i
 - **Collecting starts early.** Frames count from the moment a page is held in view, not from the shutter. An automatic or manual capture then only waits for what is still missing. If the page changes or leaves, the stack is thrown away.
 - **The reference can change.** A few of the best frames stay in reserve. When a clearly sharper frame arrives, the stack starts again from it and takes the reserve in first.
 - **More frames remove noise, not blur.** Four times the frames halve the noise. The target is therefore a noise level, never "sharp enough".
-- **Memory** is the running result, the queue and the reserve, within the limit of 225 MB, whatever the number of frames.
+- **Memory** is the running result, the queue and the reserve, within the limit of 305 MB, whatever the number of frames. That is what a page filling a 3072 x 4080 picture needs; the first limit of 225 MB was too small for it. Phones with less memory and iPhones still have to confirm it.
 
 The result says which strategy produced it, how many frames went in, why it stopped, and why it fell back if it did. `strategy: 'sharpest'` turns stacking off.
 

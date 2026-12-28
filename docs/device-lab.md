@@ -22,7 +22,7 @@ What follows from it:
 
 - The full 4K burst is fast enough, so nothing needs a lower resolution.
 - Page detection runs about 6 times a second. The outline needs smoothing between detections.
-- Sharpness is scored on the CPU, because reading a result back from the GPU costs more than it saves.
+- Sharpness is scored on the CPU from a sample of the page. The CPU times in these tables were measured on a picture scaled down to 1024 pixels on its long side, the GPU times on the full one, so they do not compare the two directly.
 - Ten frames of 1728 x 3072 need 212 MB. The first limit of 150 MB would have kept only seven.
 - The camera also reports a maximum of 4080 x 3072, measured below.
 
