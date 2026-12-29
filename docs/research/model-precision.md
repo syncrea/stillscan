@@ -5,13 +5,18 @@ Tried in December 2026 with `page-detector-256-fp16.onnx` and onnxruntime-web
 
 ## Answer
 
-- **For the download: yes.** With weights in 8 bits the model is 1.08 instead of
-  2.09 MB (brotli). With 4 and 8 bits mixed it is 0.81 MB. Both find the same
-  pages as today, and the corners stay as exact.
+- **For the download: yes, after the next training.** With weights in 8 bits the
+  model is 1.08 instead of 2.09 MB (brotli). With 4 and 8 bits mixed it is
+  0.81 MB. On real photographs both get about 0.2 points fewer pages right,
+  nearly all of them white pages on white sheets.
 - **For speed: only a little.** Small weights alone change nothing. Computing
   18 suitable layers in 8 bits saved 12 to 13 % per run on a desktop. Computing
   everything in 8 bits is almost twice as slow and loses pages.
-- **All weights in 4 bits: no.** That loses pages and doubles the corner error.
+- **All weights in 4 bits: no.** That gets 91.2 instead of 98.0 % of the pages
+  right, and 22 instead of 83 % on white sheets. Do not confuse it with the mix
+  above, where only the six layers that suffer least have 4 bits.
+
+**Nothing has changed in the product yet.** The model ships in 16 bits.
 
 The table below is from simulated scenes. The variants were then scored on real
 photographs, see [SmartDoc](#smartdoc). **No phone was used.**
@@ -30,9 +35,14 @@ are drawn again, because frames of one clip resemble each other.
 | Computing 18 layers in 8 bits | 97.78 % | -0.20 (-0.45 to +0.04) | 80.3 %                    | 0.48 px             | 20.3       | 25          |
 | Weights in 4 bits             | 91.24 % | -6.74 (-9.31 to -4.38) | 22.3 %                    | 0.61 px             | n/m        | n/m         |
 
-- **The loss is small but real for `w8`,** and nearly all of it is on the pile
-  of white sheets, where the model is weakest already. On the other four
-  backgrounds nothing got worse by more than 0.01 points.
+- **The loss is small but real for `w8`,** and all of it is on the pile of white
+  sheets, where the model is weakest already. On each of the other four
+  backgrounds the three small variants got as many pages right as today, or a
+  few more.
+- **The three cannot be ranked.** They differ from each other by less than
+  chance does.
+- **Weights in 4 bits only work for some layers.** In the mix, six layers have
+  4 bits and hold half of all weights. The 48 that suffer most keep 8.
 - Pixels are those of the 256 x 256 input. The step that moves the corners onto
   the paper's edges was not part of this.
 - Times are medians of 300 runs in headless Chromium 161 on the desktop named
@@ -237,18 +247,22 @@ hide any saving in the model, and turning on compression helps most.
 
 ## Recommendation
 
-1. **Ship the weights in 8 bits (`w8`)**, once it is scored on SmartDoc next to
-   the 16 bit file and finds as many pages. It is the simplest step: the same
-   opset, the same speed, no choice of layers, 1 MB less.
-2. Take `w4-w8` instead only if the further 0.27 MB matter. Its choice of layers
-   belongs to this one training run and has to be made again after the next.
+1. **Train first, then make it smaller.** The next training should improve white
+   pages on white sheets, by more than small weights cost there. Until then the
+   model stays in 16 bits.
+2. **Then make both `w8` and `w4-w8` from the new model** and score them on
+   SmartDoc next to the 16 bit file. Take the mix if it holds up again: it is
+   61 % smaller than today, `w8` 48 %. Its choice of layers belongs to one
+   training run and has to be made again. It needs opset 21, so other programs
+   that load the file may need a newer ONNX Runtime. `w8` needs neither and is
+   the safe choice, for 0.27 MB more.
 3. Do not compute in 8 bits now. Measure the variant with 18 layers in the
    device lab first. It is worth it only if phones gain clearly more than 12 %.
 4. Look at a reduced runtime as separate work if the download matters more.
 
 ## Not tested
 
-- Real photographs. SmartDoc is the test that decides.
+- Real photographs other than SmartDoc, which has only five backgrounds.
 - Any phone, any ARM processor, more than one thread, memory and battery.
 - WebGPU, relaxed SIMD and a reduced runtime.
 - `MatMulNBits` in place of 1 x 1 layers, and rounding that is optimised layer by
@@ -275,6 +289,12 @@ node quality.mjs /tmp/precision                             # four minutes
 node speed.mjs /tmp/precision chromium 150 fp16 w8 w4-w8 q8-percentile-75-small
 /tmp/precision/venv/bin/python kernels.py /tmp/precision
 node profile.mjs /tmp/precision fp16 w8 w8-dequantize q8-percentile
+
+# SmartDoc: 1 GB from the address in training/src/stillscan_training/fetch.py, unpacked to /tmp/smartdoc
+/tmp/precision/venv/bin/pip install opencv-python-headless shapely
+/tmp/precision/venv/bin/python -I smartdoc.py ../../../training/src /tmp/smartdoc \
+  /tmp/precision/models /tmp/precision/smartdoc.json fp16 w8 w4-w8 q8-percentile-75-small w4
+/tmp/precision/venv/bin/python -I smartdoc-summary.py /tmp/precision/smartdoc.json
 ```
 
 "18 layers in 8 bits" is `q8-percentile-75-small`, "26 layers" is
