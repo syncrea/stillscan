@@ -5,6 +5,7 @@
  * engines are told to stay away.
  */
 import sdk from '@syncrea/stillscan/package.json';
+import detector from '@syncrea/stillscan-model/package.json';
 
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { LOCAL_ONLY_POLICY } from '../lib/policy';
@@ -17,7 +18,7 @@ import { LOCAL_ONLY_POLICY } from '../lib/policy';
   policy={LOCAL_ONLY_POLICY}
   isHidden
 >
-  <main id="main" class="collect" data-collect data-sdk-version={sdk.version}>
+  <main id="main" class="collect" data-collect data-sdk-version={sdk.version} data-model-version={detector.version}>
     <section data-screen="start">
       <h1 tabindex="-1">Help the scanner find pages</h1>
       <p class="lead">Scan a page, check its four corners, confirm. Then the next one. About ten seconds each.</p>
@@ -25,7 +26,7 @@ import { LOCAL_ONLY_POLICY } from '../lib/policy';
 
       <div class="note">
         <h2>Nothing private, please</h2>
-        <p>Do not use letters, bills, or anything with a name, an address or a face. Recipes, manuals and printed web pages are good. The photos are small, but headings and logos can still be read.</p>
+        <p>Do not use letters, bills, or anything with a name, an address or a face. Recipes, manuals and printed web pages are good. <strong>The photos are small, but names, addresses and amounts can still be read.</strong></p>
       </div>
 
       <h2>Good photos</h2>
