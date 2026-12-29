@@ -1,3 +1,30 @@
+## 0.1.1 (2026-12-29)
+
+### 🚀 Features
+
+- **docs:** warn about private pages and report more in the phone test ([2a045ed](https://github.com/syncrea/stillscan/commit/2a045ed))
+- **lab:** compare phones by the files of the phone test ([fc17fb3](https://github.com/syncrea/stillscan/commit/fc17fb3))
+- **site:** add a phone test for people with other phones ([1fb76e2](https://github.com/syncrea/stillscan/commit/1fb76e2))
+- **stillscan:** tell how frames lie, which parts were aligned and how bright each picture is ([0bf837e](https://github.com/syncrea/stillscan/commit/0bf837e))
+
+### 🩹 Fixes
+
+- **camera:** turn the frames of iPhones upright ([dd35476](https://github.com/syncrea/stillscan/commit/dd35476))
+
+### 📖 Documentation
+
+- plan the phone test and note the release of 0.1.0 ([140562d](https://github.com/syncrea/stillscan/commit/140562d))
+- name the command that compares phone tests ([26119ab](https://github.com/syncrea/stillscan/commit/26119ab))
+- link to the source and drop the last note about development ([452f8c7](https://github.com/syncrea/stillscan/commit/452f8c7))
+- hand over the unfinished work for 0.1.x ([dfa0181](https://github.com/syncrea/stillscan/commit/dfa0181))
+- write down what the iPhones showed and how lost pictures are handled ([c4a6513](https://github.com/syncrea/stillscan/commit/c4a6513))
+- benchmark the moving hand again and bring the handoff up to date ([0973fa6](https://github.com/syncrea/stillscan/commit/0973fa6))
+
+### ❤️ Thank You
+
+- Gion @chartist-js
+- Gion Kunz @chartist-js
+
 ## 0.1.0 (2026-12-28)
 
 ### 🚀 Features
