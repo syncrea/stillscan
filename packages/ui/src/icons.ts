@@ -15,3 +15,7 @@ export const moreIcon = icon(
   svg`<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/>`,
 );
 export const closeIcon = icon(svg`<path d="m6 6 12 12M18 6 6 18"/>`);
+/** A sheet with a quarter turn clockwise, so that it does not read as "load again". */
+export const rotateIcon = icon(
+  svg`<path d="M2.5 9.5H12v11H2.5z"/><path d="M8 3.5h5a6 6 0 0 1 6 6v4"/><path d="m16 10.5 3 3 3-3"/>`,
+);

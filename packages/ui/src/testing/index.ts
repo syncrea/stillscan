@@ -112,3 +112,29 @@ export const openCamera = async (
   await click('Start camera');
   await eventually(() => expect(scanner.snapshot.status).toBe('running'));
 };
+
+/** What the live region of an element says. */
+export const spoken = (element: HTMLElement): string | undefined =>
+  element.shadowRoot?.querySelector('[role=status]')?.textContent?.trim();
+
+/** Everything the live region of an element says from now on. */
+export const recordSpoken = (element: HTMLElement): readonly string[] => {
+  const texts: string[] = [];
+  const region = element.shadowRoot?.querySelector('[role=status]') as Node;
+  new MutationObserver(() => texts.push(spoken(element) ?? '')).observe(
+    region,
+    { characterData: true, childList: true, subtree: true },
+  );
+  return texts;
+};
+
+/** A scanner with pages and no element attached to it. */
+export const scanPages = async (count: number): Promise<SimulatedScanner> => {
+  const scanner = createStillScanner();
+  scanner.show({ quad: PAGE_IN_VIEW });
+  await scanner.start(document.createElement('video'));
+  for (let i = 0; i < count; i++) {
+    await scanner.capture();
+  }
+  return scanner;
+};
