@@ -101,6 +101,30 @@ describe('watch', () => {
     expect(times[3] - times[2]).toBeCloseTo(40);
   });
 
+  it('counts the time itself when the browser tells 0 for every picture', async () => {
+    const { video, source, frames, burst } = setUp();
+    video.isTimeless = true;
+    const now = vi.spyOn(performance, 'now');
+    const showAt = async (time: number): Promise<void> => {
+      now.mockReturnValue(time);
+      await video.show();
+    };
+    const stop = source.watch({ onFrame: (frame) => frames.push(frame) });
+    await showAt(1000);
+    await showAt(1033);
+    await showAt(1066);
+    stop();
+    const taken = burst({ count: 2 });
+    await showAt(1100);
+    await showAt(1133);
+    await taken;
+    now.mockRestore();
+    expect(frames.map(({ timestamp }) => timestamp)).toEqual([
+      0, 33, 66, 100, 133,
+    ]);
+    frames.forEach((frame) => frame.close());
+  });
+
   it('waits through a stopped camera and goes on afterwards', async () => {
     const { video, state, source, frames } = setUp();
     const { run } = state;

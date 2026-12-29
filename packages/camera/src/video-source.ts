@@ -74,9 +74,10 @@ export const createVideoSource = ({
   let latest: Readonly<Record<'told' | 'time' | 'at', number>> | undefined;
 
   /**
-   * The time of a picture in milliseconds. It never goes back: a camera that
-   * was opened again, by us or by the browser, counts from 0 once more, and
-   * whoever waits for a time to pass would wait for ever.
+   * The time of a picture in milliseconds. It always moves on, because whoever
+   * waits for a time to pass would wait for ever. The browser's own time does
+   * not: a camera that was opened again counts from 0 once more, and for a live
+   * camera a browser may tell 0 for every picture. Then our clock counts.
    */
   const timeOf = (mediaTime: number): number => {
     const told = mediaTime * 1000;
@@ -84,7 +85,7 @@ export const createVideoSource = ({
     const time = !latest
       ? told
       : latest.time +
-        (told < latest.told ? at - latest.at : told - latest.told);
+        (told > latest.told ? told - latest.told : at - latest.at);
     latest = { told, time, at };
     return time;
   };
@@ -239,7 +240,7 @@ export const createVideoSource = ({
           isBusy = true;
           clearTimeout(stall);
           try {
-            await take(mediaTime * 1000);
+            await take(timeOf(mediaTime));
           } catch (error) {
             // Only the receiver throws here, which is a bug on its side.
             end(() => reject(error));
