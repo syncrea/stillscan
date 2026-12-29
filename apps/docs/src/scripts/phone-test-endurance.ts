@@ -49,6 +49,7 @@ export const runEndurance = async ({
     round = { ...round, ...changes };
     onChange(round);
   };
+  const captures: NonNullable<EnduranceRound['scans'][number]['steps']>[] = [];
   update({});
   const scanner = createScanner({
     model: pageDetector(),
@@ -60,7 +61,18 @@ export const runEndurance = async ({
       } else if (diagnostic.type === 'camera-restarted') {
         update({ cameraRestarts: round.cameraRestarts + 1 });
       } else if (diagnostic.type === 'memory') {
-        update({ pageBytes: diagnostic.pageBytes });
+        update({
+          pageBytes: diagnostic.pageBytes,
+          scans: round.scans.map((scan, i) =>
+            i === round.scans.length - 1
+              ? { ...scan, pageBytes: diagnostic.pageBytes }
+              : scan,
+          ),
+        });
+      } else if (diagnostic.type === 'capture') {
+        captures.push(diagnostic.steps);
+      } else if (diagnostic.type === 'slow-phone') {
+        update({ isSlowPhone: true });
       }
     },
   });
@@ -95,6 +107,7 @@ export const runEndurance = async ({
       }
       const start = performance.now();
       const page = await scanner.capture();
+      const steps = captures.at(-1);
       const milliseconds = Math.round(performance.now() - start);
       if (signal.aborted) {
         break;
@@ -103,7 +116,11 @@ export const runEndurance = async ({
         scans: [
           ...round.scans,
           page.success
-            ? { milliseconds, isDetected: page.value.isDetected }
+            ? {
+                milliseconds,
+                isDetected: page.value.isDetected,
+                ...(steps && { steps }),
+              }
             : { milliseconds, error: page.error.code },
         ],
       });

@@ -23,6 +23,12 @@ import type { LiveDetection } from './worker/finder';
  */
 const PAUSE_WHEN_DONE = 250;
 
+/**
+ * Pause between two looks of a slow phone while nobody holds still for a
+ * picture, in milliseconds. It leaves the phone time for the live picture.
+ */
+const PAUSE_WHEN_SLOW = 120;
+
 /** Pause after a failed detection, so that a permanent failure does not run hot. */
 const PAUSE_AFTER_FAILURE = 1000;
 
@@ -44,6 +50,8 @@ export interface LiveOptions {
   /** For how long frames are exposed now, in milliseconds, if the scanner has set it. */
   readonly exposureTime: () => number | undefined;
   readonly session: () => SessionState;
+  /** Whether looking for the page and collecting frames have to take turns. */
+  readonly isSlow: () => boolean;
   readonly onDetection: (
     observation: Observation,
     seen: LiveDetection,
@@ -132,6 +140,7 @@ export const createLive = ({
   framesFrom,
   exposureTime,
   session,
+  isSlow,
   onDetection,
   onFailure,
   onProgress,
@@ -145,6 +154,8 @@ export const createLive = ({
   let isMaking = false;
   let isLooking = false;
   let isOffering = false;
+  /** On a slow phone: whose turn it is when both want the next frame. */
+  let isFramesTurn = false;
   let notBefore = 0;
   let lastOffer = -Infinity;
   let collection: Collection | undefined;
@@ -157,10 +168,13 @@ export const createLive = ({
     // Where the page is, is known. Now only the picture counts.
     !collection?.isCapturing &&
     !isLooking &&
+    !(isSlow() && isOffering) &&
     performance.now() >= notBefore;
   const wantsFrames = (): boolean =>
     collection !== undefined &&
     !isOffering &&
+    // Somebody who pressed the shutter does not wait for a look.
+    !(isSlow() && isLooking && !collection.isCapturing) &&
     performance.now() >= framesFrom() &&
     (!collection.isDone || performance.now() - lastOffer >= PAUSE_WHEN_DONE);
 
@@ -187,6 +201,10 @@ export const createLive = ({
       return;
     }
     isLooking = false;
+    isFramesTurn = true;
+    if (isSlow() && (!collection || collection.isDone)) {
+      pause(PAUSE_WHEN_SLOW);
+    }
     if (!result.success) {
       const { code, detail } = result.error;
       pause(PAUSE_AFTER_FAILURE);
@@ -237,6 +255,7 @@ export const createLive = ({
     }
     if (!signal.aborted) {
       isOffering = false;
+      isFramesTurn = false;
     }
   };
 
@@ -284,8 +303,9 @@ export const createLive = ({
     isReady: () => wantsDetection() || wantsFrames(),
     onFrame: (frame) => {
       const target = wantsFrames() ? collection : undefined;
-      if (wantsDetection()) {
-        const second = target && cloneLiveFrame(frame);
+      const isTaken = target !== undefined && isSlow() && isFramesTurn;
+      if (wantsDetection() && !isTaken) {
+        const second = target && !isSlow() ? cloneLiveFrame(frame) : undefined;
         void detect(frame);
         if (target && second) {
           void collect(second, target);

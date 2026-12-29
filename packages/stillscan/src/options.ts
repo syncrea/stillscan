@@ -234,6 +234,11 @@ export type ScannerDiagnostic =
       /** The same for the next best way. The clearer it is, the larger. */
       readonly otherDifference: number;
     }
+  /**
+   * Looking for the page takes this phone long. From now on the scanner works
+   * as with `ScannerOptions.memory` set to `low`, and looks less often.
+   */
+  | { readonly type: 'slow-phone' }
   /** Memory the pages take, after the pages that are not in use were packed. */
   | { readonly type: 'memory'; readonly pageBytes: number }
   /** Something failed and the scanner found a way around it, or returned the code elsewhere. */
@@ -289,12 +294,15 @@ export interface ScannerOptions {
   /**
    * How careful to be with the phone's memory. `auto` saves nothing until the
    * phone takes the graphics context away, which is how one shows that it has
-   * too little. From then on, and with `low` from the start, the scanner asks
-   * for pictures of about 5 megapixels, merges no frames, holds two of them at
-   * most, and packs every page soon after it was made.
+   * too little, or until it turns out to be slow. From then on, and with `low`
+   * from the start, the scanner asks for pictures of about 5 megapixels,
+   * merges no frames, holds two of them at most, and packs every page soon
+   * after it was made. A camera that is open keeps its size until it is opened
+   * again. With `high` a slow phone is treated like a fast one; only a lost
+   * graphics context still counts.
    * @defaultValue `'auto'`
    */
-  readonly memory?: 'auto' | 'low';
+  readonly memory?: 'auto' | 'low' | 'high';
   /** When hints show and when a capture starts by itself. */
   readonly session?: SessionSettingsOverrides;
   /**

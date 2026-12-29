@@ -263,6 +263,8 @@ const captureOnce = async (
   let measured: CaptureOutcome['measured'] | undefined;
   const scanner = createScanner({
     model,
+    // The results must not depend on how fast this computer is.
+    memory: 'high',
     isAutoCaptureEnabled: shutter === 'by-itself',
     capture: settings,
     onDiagnostic: (diagnostic) => {

@@ -111,6 +111,9 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.23 Collect photos at `/collect-photos/`, hidden like the phone test: scan, correct the corners, confirm; one HTML file with small photos and corners, unpacked by `stillscan-training import-photos`
 - [x] 11.25 Save memory after a lost graphics context, and with `memory: 'low'`; a long test of 20 pages in the phone test
 - [x] 11.27 Count the time of pictures ourselves when the browser tells the same one again and again
+- [x] 11.29 Notice slow phones, let them do one thing at a time and save memory
+- [ ] 11.30 Repeat the phone test on the Galaxy S22 and the Pixel 10 Pro XL: page ready in under 3 s and 20 pages on the first, no change on the second
+- [ ] 11.31 Find out why finished pages of the Galaxy S22 have wrong edges, from a report with pictures
 - [ ] 11.28 Confirm on an iPhone that hints show and the shutter goes off by itself
 - [ ] 11.26 Let iPhones do the long test, and decide from it whether Safari should save memory from the start
 - [ ] 11.24 Collect about 200 photos on several phones and score the detector on them
