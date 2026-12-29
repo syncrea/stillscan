@@ -1,6 +1,6 @@
 ---
 title: Pages and corrections
-description: Scan several pages, sort and replace them, import photos and correct the corners.
+description: Scan several pages, sort and replace them, import photos, rotate them and correct the corners.
 group: Pages and quality
 order: 2
 ---
@@ -50,6 +50,17 @@ The photo goes through the same steps as a camera picture, except for stacking. 
 
 The model is loaded for the first photo. If that fails, you still get a page: the whole photo, with `isDetected` set to `false`. `lastError` says `model-load-failed`. Let the person set the corners then.
 
+## Rotate a page
+
+A page can come out sideways or upside down, for example when the paper lies crosswise. Give people a button for that:
+
+<Sample file="pages" region="rotate" />
+
+- **The rotation is absolute,** clockwise, and one of 0, 90, 180 and 270. It does not count from the last one, so 0 always brings the original back. Another number fails with `export-failed`.
+- **It costs no quality.** Rotate as often as you like. The scanner remembers the rotation and applies it when it writes the file.
+- **`exportPage` returns the rotated picture.** The pixels are rotated, so it looks right everywhere. `size` and `proportions` fit it.
+- **The rotation stays** with other corners, another look and another place in the list. A page that is taken again starts at 0.
+
 ## Correct the corners
 
 After a picture was taken, the page is searched for again in that very picture, and its corners are moved onto the edges of the paper. If one of them is far from where the live picture showed it, the scanner puts it back.
@@ -61,6 +72,7 @@ The scanner keeps the picture from before straightening. If the corners are wron
 <Sample file="pages" region="corners" />
 
 - **Mind the scale.** Corners are in pixels of `page.sourceSize`. If you show a smaller picture, as above, convert them.
+- **The rotation does not matter here.** The kept picture is never rotated, and `page.quad` fits it as it is. So the editor shows the photo as it was taken.
 - **There is a little room.** The kept picture of a camera page ends about 5 % beside the page. Corners cannot be moved out further.
 - **Impossible corners are refused.** If they cross or lie on one line, you get `invalid-corners` and the page stays as it was.
 - **The page is made again from the kept picture,** not from the straightened one. Nothing gets worse with a second correction.
@@ -70,3 +82,5 @@ The scanner keeps the picture from before straightening. If the corners are wron
 ## Proportions
 
 A straightened page gets its true proportions, computed from the corners and the geometry of the camera. If they are close to A4, A5 or US Letter, they snap to it. `proportions.format` tells which one it was: `a-series`, `letter` or `custom`. A4 and A5 have the same proportions, so a picture cannot say which of the two it shows.
+
+`proportions.aspectRatio` is the width divided by the height of the page image. It is above 1 for a page that is wider than high, also when you rotated it that way.
