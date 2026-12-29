@@ -1,11 +1,11 @@
 import {
   createFrame,
-  type ExportOptions,
   type Frame,
+  type PageRotation,
   type PixelImage,
 } from '@stillscan/core';
 import { createGraphicsProvider, toHalfFloat } from '@stillscan/graphics';
-import { canExport, createExporter } from './export';
+import { canExport, createExporter, type WriteOptions } from './export';
 import { context, ok } from './scenes.testing';
 
 const [WIDTH, HEIGHT] = [300, 200];
@@ -36,13 +36,49 @@ const read = async (blob: Blob): Promise<ImageData> => {
   return canvasContext.getImageData(0, 0, bitmap.width, bitmap.height);
 };
 
+/** What a file has to show, worked out one pixel after the other. */
+const rotated = (
+  { data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>,
+  rotation: PageRotation,
+): Pick<ImageData, 'data' | 'width' | 'height'> => {
+  const isSwapped = rotation === 90 || rotation === 270;
+  const [across, down] = isSwapped ? [height, width] : [width, height];
+  const result = new Uint8ClampedArray(data.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const [toX, toY] = {
+        0: [x, y],
+        90: [height - 1 - y, x],
+        180: [width - 1 - x, height - 1 - y],
+        270: [y, width - 1 - x],
+      }[rotation];
+      const from = (y * width + x) * 4;
+      result.set(data.subarray(from, from + 4), (toY * across + toX) * 4);
+    }
+  }
+  return { data: result, width: across, height: down };
+};
+
+const largestDifference = (
+  a: ImageData,
+  b: typeof picture | ReturnType<typeof rotated>,
+): number => {
+  expect([a.width, a.height]).toEqual([b.width, b.height]);
+  return a.data.reduce(
+    (max, v, i) => Math.max(max, Math.abs(v - b.data[i])),
+    0,
+  );
+};
+
+const ROTATIONS: readonly PageRotation[] = [0, 90, 180, 270];
+
 describe('export', () => {
   const graphics = createGraphicsProvider();
   const frame = createFrame({ type: 'pixels', pixels: picture });
   afterAll(() => graphics.dispose());
 
   const write = async (
-    options: ExportOptions,
+    options: WriteOptions,
     source: Frame = frame,
   ): Promise<Blob> =>
     ok(await createExporter(graphics)(source, options, context));
@@ -95,6 +131,69 @@ describe('export', () => {
     expect(Math.abs(small.data[at + 1] - 127)).toBeLessThan(3);
     const same = await read(await write({ format: 'png', maxLongSide: 900 }));
     expect([same.width, same.height]).toEqual([WIDTH, HEIGHT]);
+  });
+
+  it.each(ROTATIONS)(
+    'rotates pixels by %i degrees, exactly',
+    async (rotation) => {
+      const file = await read(await write({ format: 'png', rotation }));
+      expect(largestDifference(file, rotated(picture, rotation))).toBe(0);
+    },
+  );
+
+  it.each(ROTATIONS)(
+    'rotates a bitmap by %i degrees, exactly',
+    async (rotation) => {
+      const bitmap = createFrame({
+        type: 'bitmap',
+        bitmap: await createImageBitmap(
+          new ImageData(new Uint8ClampedArray(picture.data), WIDTH, HEIGHT),
+        ),
+      });
+      const file = await read(await write({ format: 'png', rotation }, bitmap));
+      expect(largestDifference(file, rotated(picture, rotation))).toBe(0);
+      expect(bitmap.isClosed).toBe(false);
+      bitmap.close();
+    },
+  );
+
+  it('rotates on top of the turn that a camera frame has', async () => {
+    const canvas = new OffscreenCanvas(WIDTH, HEIGHT);
+    canvas
+      .getContext('2d')
+      ?.putImageData(
+        new ImageData(new Uint8ClampedArray(picture.data), WIDTH, HEIGHT),
+        0,
+        0,
+      );
+    const camera = createFrame({
+      type: 'video-frame',
+      videoFrame: new VideoFrame(canvas, { timestamp: 0 }),
+      turn: 90,
+    });
+    const file = await read(
+      await write({ format: 'png', rotation: 180 }, camera),
+    );
+    camera.close();
+    expect(largestDifference(file, rotated(picture, 270))).toBeLessThan(4);
+  });
+
+  it.each(ROTATIONS)(
+    'scales down before it rotates by %i degrees',
+    async (rotation) => {
+      const options = { format: 'png', maxLongSide: 100 } as const;
+      const upright = await read(await write(options));
+      const file = await read(await write({ ...options, rotation }));
+      expect(Math.max(file.width, file.height)).toBe(100);
+      expect(largestDifference(file, rotated(upright, rotation))).toBe(0);
+    },
+  );
+
+  it('writes no note about the rotation into the file', async () => {
+    const blob = await write({ format: 'jpeg', rotation: 90 });
+    expect(await blob.text()).not.toContain('Exif');
+    const file = await createImageBitmap(blob, { imageOrientation: 'none' });
+    expect([file.width, file.height]).toEqual([HEIGHT, WIDTH]);
   });
 
   it('averages fine detail when scaling down', async () => {
