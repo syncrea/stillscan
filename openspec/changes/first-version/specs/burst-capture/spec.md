@@ -140,7 +140,8 @@ The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the 
 #### Scenario: Memory is short
 
 - **WHEN** the context was lost before, the phone turned out to be slow, or `memory` is `low`
-- **THEN** the scanner asks the camera for about 5 megapixels, merges no frames, and packs every page soon after it was made
+- **THEN** the scanner merges no frames, and packs every page soon after it was made
+- **AND** it asks the camera for about 5 megapixels, unless the phone is only slow
 
 ### Requirement: Relieve slow phones
 

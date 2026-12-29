@@ -28,6 +28,6 @@ The components calculate their colours from your brand colour. That needs Safari
 
 ## Memory
 
-The scanner saves memory by itself once a phone has shown that it has too little or that it is slow, which is when looking for the page takes more than 0.35 s. On a slow phone it also looks for the page and collects frames in turns, so that the live picture stays smooth. Other phones keep the full quality. `memory: 'high'` keeps it on slow phones, too. For phones that you know to be short of memory, `createScanner({ memory: 'low' })` does it from the start: smaller pictures of about 5 megapixels, no merging, and every page packed right after it was made.
+The scanner saves memory by itself once a phone has shown that it has too little or that it is slow, which is when looking for the page takes more than 0.35 s. On a slow phone it also looks for the page and collects frames in turns, so that the live picture stays smooth, and the camera picture keeps its full size. `memory: 'high'` treats a slow phone like any other. For phones that you know to be short of memory, `createScanner({ memory: 'low' })` does it from the start: smaller pictures of about 5 megapixels, no merging, and every page packed right after it was made.
 
 A stack of large frames takes up to 305 MB while a picture is taken. You can [lower the limit](/guide/image-quality/#change-the-settings) with `memoryLimit`, in bytes. The scanner then keeps fewer frames at hand and never scales them down.
