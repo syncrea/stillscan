@@ -1,6 +1,6 @@
 {
   "name": "@syncrea/stillscan-model-docaligner",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Page detection model for @syncrea/stillscan: DocAligner LCNet100.",
   "keywords": [
     "document-scanner",

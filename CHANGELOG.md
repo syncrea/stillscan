@@ -1,3 +1,27 @@
+## 0.1.3 (2026-12-29)
+
+### 🚀 Features
+
+- **docs:** collect photos with the corners of the page for testing the detector ([01120a7](https://github.com/syncrea/stillscan/commit/01120a7))
+- **docs:** long phone test that shows whether a phone has enough memory ([6600311](https://github.com/syncrea/stillscan/commit/6600311))
+- **stillscan:** save memory where a phone has too little ([fec3aaa](https://github.com/syncrea/stillscan/commit/fec3aaa))
+
+### 🩹 Fixes
+
+- **docs:** say plainly that print can be read in collected photos ([c25bb46](https://github.com/syncrea/stillscan/commit/c25bb46))
+- **docs:** let the scanner finish its last frame between two rounds ([3dfb551](https://github.com/syncrea/stillscan/commit/3dfb551))
+- **stillscan:** notice a captured corner that is only a little off ([86ea1eb](https://github.com/syncrea/stillscan/commit/86ea1eb))
+
+### 📖 Documentation
+
+- evaluate the page detection model in 8 and 4 bits ([c2fa1b6](https://github.com/syncrea/stillscan/commit/c2fa1b6))
+- **research:** score the smaller models on SmartDoc ([e17ac8d](https://github.com/syncrea/stillscan/commit/e17ac8d))
+- **research:** recommend smaller weights after the next training ([d940406](https://github.com/syncrea/stillscan/commit/d940406))
+
+### ❤️ Thank You
+
+- Gion @chartist-js
+
 ## 0.1.2 (2026-12-29)
 
 ### 🚀 Features
