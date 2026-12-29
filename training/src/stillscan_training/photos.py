@@ -12,6 +12,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 LABELS = "labels.json"
 IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 MIN_SHORT_SIDE = 1080
+MIN_COLLECTED_SHORT_SIDE = 256  # the website makes them small on purpose
 MIN_AREA = 0.05
 TEST_SHARE = 0.3
 GPS_TAG = 0x8825
@@ -84,9 +85,11 @@ def check_scene(folder: Path, hashes: dict[str, str]) -> Iterator[Problem]:
             continue
         if located:
             yield Problem(where, "contains the place it was taken; remove the location data")
-        if min(width, height) < MIN_SHORT_SIDE:
-            yield Problem(where, f"is only {width} x {height}; the short side needs 1080")
         label = labels.get(name)
+        is_collected = isinstance(label, dict) and label.get("collected") is True
+        smallest = MIN_COLLECTED_SHORT_SIDE if is_collected else MIN_SHORT_SIDE
+        if min(width, height) < smallest:
+            yield Problem(where, f"is only {width} x {height}; the short side needs {smallest}")
         if label is None:
             if labels:
                 yield Problem(where, "has no label yet")
@@ -100,6 +103,15 @@ def check_scene(folder: Path, hashes: dict[str, str]) -> Iterator[Problem]:
 
 
 def _device(path: Path) -> str:
+    """From the photo itself. Collected ones have it in their label."""
+    labels = path.parent / LABELS
+    if labels.exists():
+        try:
+            label = json.loads(labels.read_text(encoding="utf-8"))["photos"][path.name]
+            if label.get("device"):
+                return str(label["device"])
+        except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
+            pass
     try:
         with Image.open(path) as image:
             return str(image.getexif().get(MODEL_TAG) or "unknown device").strip()
