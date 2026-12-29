@@ -290,3 +290,15 @@ Version 0.1.2 through `/phone-test/`, one visit. iOS 18.7, Safari 27.2, picture 
 - **The limit of 8 megapixels after a loss did nothing,** because the pages had 6.6 to 7.6.
 
 What was changed is in D6c of the design. **It has not been tried on an iPhone yet.** The phone test has a long test for it: ten pages in a row as usual, then ten with `memory: 'low'`.
+
+## iPhone 17 and iPhone 13 Pro, 2026-12-29, evening
+
+Versions 0.1.3 through `/phone-test/`, one visit each: iPhone 17 (iOS 27.2.1, Chrome) and iPhone 13 Pro (Safari 27.2). Both 3024 x 4032 at first.
+
+- **The shutter never went off by itself, on either.** In the step with the moving hand the iPhone 17 saw the page in 398 of 457 looks over 33 s, and neither a hint nor a picture came. In the reports of 2026-12-28 it is the same.
+- **Most likely cause: the browser tells the same time for every picture of the camera.** The specification of `requestVideoFrameCallback` allows 0 for live streams. An observation that is not newer than the last one is ignored, so everything stopped after the first look. A test that holds the time still in Chromium shows the same: no picture. The reports do not hold the times themselves; from now on they do ("times" in the row "Frames").
+- **It cost sharpness as well.** Without a steady page nothing is collected before the shutter, so the page came from the first two frames after the tap instead of the sharpest one of many.
+- **The iPhone 13 Pro lost its graphics once,** in dim light. The page was made again, and it did not crash. After that, both rounds of the long test made 10 of 10 pages in 0.6 to 0.9 s without a loss. Both ran with the smaller camera picture, because the loss came before. So they say nothing about memory at full size.
+- **Not explained: wrong edges** on the iPhone 17, and one step on the iPhone 13 Pro in dim light. These reports hold no pictures.
+
+What was changed is in D6d of the design. **It has not been tried on an iPhone yet.** With it iPhones collect frames before the shutter for the first time, which takes more memory than before.

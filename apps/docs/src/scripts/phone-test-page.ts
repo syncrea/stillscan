@@ -39,6 +39,7 @@ import {
   findVideo,
   readCamera,
   readFrameFacts,
+  readFrameTimes,
   readHeap,
   readPhone,
   readSupport,
@@ -432,7 +433,11 @@ export const initPhoneTest = (scriptUrl: string): void => {
   const noteCamera = (shown: HTMLVideoElement | undefined): void => {
     const camera = shown && readCamera(shown);
     if (camera && !state.frame) {
-      update({ camera, frame: readFrameFacts(shown) });
+      const frame = readFrameFacts(shown);
+      update({ camera, frame });
+      void readFrameTimes(shown).then((times) =>
+        update({ frame: { ...frame, times } }),
+      );
     }
   };
 

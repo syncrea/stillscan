@@ -193,6 +193,19 @@ export const readFrameFacts = (video: HTMLVideoElement): FrameFacts => {
   };
 };
 
+/** The times the browser tells for the next three pictures. */
+export const readFrameTimes = async (
+  video: HTMLVideoElement,
+): Promise<readonly number[]> => {
+  const next = (): Promise<number> =>
+    new Promise((resolve) => {
+      video.requestVideoFrameCallback((_, { mediaTime }) =>
+        resolve(Math.round(mediaTime * 1000)),
+      );
+    });
+  return [await next(), await next(), await next()];
+};
+
 /** JavaScript's own memory. Only Chromium tells, and pictures are not in it. */
 export const readHeap = (): number | undefined => {
   const { memory } = performance as {
