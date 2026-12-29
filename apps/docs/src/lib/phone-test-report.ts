@@ -145,6 +145,8 @@ export interface FrameFacts {
     /** Left out by browsers that do not tell. */
     readonly rotation?: number;
   };
+  /** The time the browser told for a few pictures in a row, in milliseconds. Some tell 0 for all of a live camera. */
+  readonly times?: readonly number[];
 }
 
 export interface PhoneFacts {
@@ -383,7 +385,7 @@ const describeFrame = (facts: FrameFacts | undefined): string => {
   if (!facts) {
     return NOTHING;
   }
-  const { video, frame, screenAngle } = facts;
+  const { video, frame, screenAngle, times } = facts;
   return [
     `video ${pixels(video)}`,
     ...(frame
@@ -396,6 +398,7 @@ const describeFrame = (facts: FrameFacts | undefined): string => {
         ]
       : ['no frame']),
     ...(screenAngle === undefined ? [] : [`screen ${screenAngle}°`]),
+    ...(times ? [`times ${times.join(' ')} ms`] : []),
   ].join(', ');
 };
 

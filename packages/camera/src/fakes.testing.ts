@@ -19,6 +19,8 @@ export class FakeVideo extends EventTarget {
   readonly callbacks = new Map<number, FrameCallback>();
   #handles = 0;
   #time = 0;
+  /** Tells the time 0 for every picture, as a browser may do for a live camera. */
+  isTimeless = false;
 
   async play(): Promise<void> {
     this.plays++;
@@ -47,7 +49,7 @@ export class FakeVideo extends EventTarget {
   async show(): Promise<void> {
     const callbacks = [...this.callbacks.values()];
     this.callbacks.clear();
-    this.#time += 0.04;
+    this.#time += this.isTimeless ? 0 : 0.04;
     callbacks.forEach((callback) => callback(0, { mediaTime: this.#time }));
     await settle();
   }

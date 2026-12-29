@@ -98,6 +98,10 @@ Added on 2026-12-28, after three iPhones ran the phone test ([First iPhones](../
 
 That iOS runs out of memory is an assumption. The estimates are 195 MB for a stack and 48 MB for every 12 megapixel bitmap.
 
+### D6d The time of a picture always moves on
+
+Added on 2026-12-29, after no iPhone had ever taken a picture by itself ([iPhone 17 and iPhone 13 Pro](../../../docs/device-lab.md#iphone-17-and-iphone-13-pro-2026-12-29-evening)). The time of a frame is the browser's as long as that moves on, because it says when the picture was taken. When it stands still or goes back, `performance.now()` counts instead. Phones whose browser tells the time notice nothing.
+
 ### D7 The page keeps its true proportions
 
 The aspect ratio is computed from the four corners and the camera geometry, not from their bounding box. A ratio close to A4, A5 or Letter snaps to it. Otherwise the computed ratio stays. The uncropped source is kept with each page until it is released, so corners can be corrected later without a new photo.

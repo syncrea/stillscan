@@ -207,6 +207,7 @@ it('says how the frames lie, and what was lost and opened again', () => {
       frame: {
         video: { width: 3024, height: 4032 },
         screenAngle: 0,
+        times: [0, 0, 0],
         frame: { coded: size, display: size, format: 'NV12' },
       },
       steps: [
@@ -228,7 +229,7 @@ it('says how the frames lie, and what was lost and opened again', () => {
     }),
   ).toMatchObject({
     Frames:
-      'video 3024 × 4032, frame 4032 × 3024, NV12, rotation not told, screen 0°',
+      'video 3024 × 4032, frame 4032 × 3024, NV12, rotation not told, screen 0°, times 0 0 0 ms',
     'Turn found': '90° (0.4 against 31.0)',
     'Graphics lost': '1',
     'Camera restarts': '1: black-pictures',
