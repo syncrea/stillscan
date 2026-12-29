@@ -98,6 +98,8 @@ uv run stillscan-training check-photos data/photos
 - `labels.json` also keeps what the detector had suggested and with which version. Where the two differ,
   it was wrong, or somebody confirmed too quickly. Look at those.
 - Corners outside the photo cannot be set there. For pages that are cut off, use `label.html`.
+- **Print can still be read at this size,** names, addresses and amounts included. The rules below apply
+  here as well.
 - The files hold other people's photos. Like `data`, they never go into the repository.
 
 ## Checking

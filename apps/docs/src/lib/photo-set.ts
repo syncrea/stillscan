@@ -17,8 +17,9 @@ export const PHOTO_SET_VERSION = 1;
 
 /**
  * Longest side of a photo in the file, in pixels. The model looks at 256 x 256,
- * and training needs some room to crop and turn. Normal print on an A4 page
- * cannot be read any more, headings can.
+ * and training needs some room to crop and turn. This is no protection: the
+ * print of a page that fills the photo can still be read, names and amounts
+ * as well.
  */
 export const PHOTO_LONG_SIDE = 512;
 

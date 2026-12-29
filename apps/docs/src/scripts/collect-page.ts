@@ -295,7 +295,7 @@ export const initCollecting = (): void => {
     tools ??= import('./collect-scanner');
     try {
       const loaded = await tools;
-      model = loaded.describeModel();
+      model = loaded.describeModel(root.dataset['modelVersion'] ?? 'unknown');
       return loaded;
     } catch (error) {
       // Without this, the next try would get the same failure again.

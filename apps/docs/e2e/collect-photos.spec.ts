@@ -122,6 +122,7 @@ test('scan, correct, confirm, next, and one file at the end', async ({
     expect(y / right.height).toBeCloseTo(expected[i].y / SAMPLE.height, 2);
   });
   expect(right.corners).toEqual(right.suggested);
+  expect(right.model).toMatch(/^stillscan-page-detector (?!0\.0\.0)\d/);
   const moved =
     (corrected.corners?.[0][0] ?? 0) - (corrected.suggested?.[0][0] ?? 0);
   expect(moved).toBeCloseTo(512 / 40, 0);

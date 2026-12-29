@@ -10,10 +10,9 @@ import { pageDetector } from '@syncrea/stillscan-model';
 
 import { PHOTO_LONG_SIDE } from '../lib/photo-set';
 
-export const describeModel = (): string => {
-  const { name, version } = pageDetector();
-  return `${name} ${version}`;
-};
+/** With the version of its package: the one in the definition stays the same. */
+export const describeModel = (version: string): string =>
+  `${pageDetector().name} ${version}`;
 
 /** Long enough to place corners exactly, small enough for the memory of an old phone. */
 const GRAB_LONG_SIDE = 2048;
