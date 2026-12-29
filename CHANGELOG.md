@@ -1,3 +1,14 @@
+## 0.1.5 (2026-12-29)
+
+### 🚀 Features
+
+- **docs:** note steps and memory of every page in the long phone test ([4d11ec3](https://github.com/syncrea/stillscan/commit/4d11ec3))
+- **stillscan:** relieve slow phones ([9d192af](https://github.com/syncrea/stillscan/commit/9d192af))
+
+### ❤️ Thank You
+
+- Gion @chartist-js
+
 ## 0.1.4 (2026-12-29)
 
 ### 🚀 Features
