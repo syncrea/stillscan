@@ -84,7 +84,8 @@ export interface StepReport {
     readonly after: number;
     readonly hint: HintCode | 'none';
   }[];
-  readonly page?: Omit<PageInfo, 'id'> & {
+  /** Nobody can rotate a page in the test. */
+  readonly page?: Omit<PageInfo, 'id' | 'rotation'> & {
     /** Of the file an app would get. Left out when it could not be written. */
     readonly byteSize?: number;
   };

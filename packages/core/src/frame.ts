@@ -15,7 +15,10 @@ export type PixelImage =
       readonly data: Uint16Array<ArrayBuffer>;
     });
 
-/** Degrees that a picture has to be turned clockwise until it is upright. */
+/**
+ * Degrees that a picture has to be turned clockwise until it is upright. A page
+ * that somebody rotates has a `PageRotation` instead.
+ */
 export type QuarterTurn = 90 | 180 | 270;
 
 /** What a frame can be made of. All three are sRGB-encoded and opaque. */
