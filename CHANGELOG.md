@@ -1,3 +1,29 @@
+## 0.1.2 (2026-12-29)
+
+### 🚀 Features
+
+- **core:** describe how a page is rotated ([21f6e85](https://github.com/syncrea/stillscan/commit/21f6e85))
+- **imaging:** rotate a picture when it is written ([fb1b2c9](https://github.com/syncrea/stillscan/commit/fb1b2c9))
+- **stillscan:** rotate pages with setRotation ([1c1d11d](https://github.com/syncrea/stillscan/commit/1c1d11d))
+- **ui:** rotate pages in the simulated scanner ([f89661d](https://github.com/syncrea/stillscan/commit/f89661d))
+- **ui:** rotate a page in the review ([b3d877a](https://github.com/syncrea/stillscan/commit/b3d877a))
+
+### 🩹 Fixes
+
+- **session:** wait for the first look at a picture before the shutter goes off by itself ([040a584](https://github.com/syncrea/stillscan/commit/040a584))
+
+### 📖 Documentation
+
+- explain how a page is rotated ([0f02a0b](https://github.com/syncrea/stillscan/commit/0f02a0b))
+- describe the rotate button of the review ([e871ff1](https://github.com/syncrea/stillscan/commit/e871ff1))
+- **model:** prepare the model card and a Python example for Hugging Face ([bab2eb1](https://github.com/syncrea/stillscan/commit/bab2eb1))
+- **model:** link the model on Hugging Face ([e6cb5d8](https://github.com/syncrea/stillscan/commit/e6cb5d8))
+- **openspec:** plan the rotation of pages ([e3c4d9a](https://github.com/syncrea/stillscan/commit/e3c4d9a))
+
+### ❤️ Thank You
+
+- Gion @chartist-js
+
 ## 0.1.1 (2026-12-29)
 
 ### 🚀 Features
