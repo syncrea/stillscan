@@ -169,6 +169,34 @@ describe.runIf(canScan)('how long a person holds still', () => {
     expect(lastCapture().origin).not.toHaveProperty('isLikelyBlurred');
   }, 60_000);
 
+  it('does not fire before the first frame was looked at, as on a slow phone', async () => {
+    let isScored = false;
+    let wasEarly = false;
+    await start(
+      {
+        score: async () => {
+          await wait(700);
+          isScored = true;
+          return succeed({
+            sharpness: 1,
+            brightness: 0.7,
+            noise: 0.004,
+            blur: 0,
+          });
+        },
+      },
+      {
+        isAutoCaptureEnabled: true,
+        session: { autoCapture: { movementLimit: 600_000 } },
+      },
+    );
+    bench.scanner.subscribe(({ status }) => {
+      wasEarly ||= status === 'capturing' && !isScored;
+    });
+    await bench.until(({ pages }) => pages.length === 1);
+    expect(wasEarly).toBe(false);
+  }, 60_000);
+
   it('takes a page that never rests all the same, and says so', async () => {
     await start(
       {

@@ -26,6 +26,12 @@ The SDK SHALL capture by itself once the page has been steady for a set time, if
 - **THEN** nothing is captured, and the hint is `hold-still`
 - **AND** after 1 s at most it is captured all the same
 
+#### Scenario: No picture was looked at yet
+
+- **WHEN** a page counts as steady before anybody knows whether it moves in the pictures, as on a slow phone
+- **THEN** nothing is captured by itself until that is known, or until 1 s has passed
+- **AND** a tap on the shutter takes the picture at once
+
 #### Scenario: Slow detection
 
 - **WHEN** a detection takes 0.3 s

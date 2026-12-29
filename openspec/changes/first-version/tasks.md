@@ -103,6 +103,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.15 Phone test at `/phone-test/` for friends with other phones: three scans, the merging test, one result file; `pnpm phone-tests` compares the files
 - [ ] 11.16 Send the address of the phone test to people with other phones, iPhones first, and write what comes back into `docs/device-lab.md`
 - [x] 11.17 Keep looking at frames until the shutter, wait for the page to rest, mark pages that never did (seventh visit)
+- [x] 11.22 Wait for the first look at a picture before the shutter goes off by itself: "not measured yet" counted as "does not move" in 0.1.1
 - [ ] 11.18 Try 11.17 on a phone: a moving hand at 3072 x 4080, and how long a steady hand waits
 - [x] 11.19 Survive lost graphics contexts and black frames, turn the frames of iPhones upright (D6c)
 - [x] 11.20 Phone test: a clear warning about private pages, and a report with the turn, the frames, the parts that were merged and the brightness on the way

@@ -111,13 +111,13 @@ const NEW_FRAMING = 5;
 /**
  * Takes in one observation.
  *
- * @param isMoving - Whether the best picture so far is from while the page moved.
+ * @param isMoving - Whether the best picture so far is from while the page moved. `undefined` when nobody knows yet.
  */
 export const trackObservation = (
   tracking: Tracking,
   { time, detection, pictureSize, brightness, signature }: Observation,
   settings: SessionSettings,
-  isMoving = false,
+  isMoving: boolean | undefined,
 ): Tracking => {
   if (time <= tracking.time) {
     return tracking;
@@ -188,14 +188,14 @@ export const trackObservation = (
     still: problems.length > 0 ? undefined : isStill ? still : sighting,
     waiting: isSameFraming
       ? waiting
-      : isSteady && isMoving
+      : isSteady && isMoving !== false
         ? sighting
         : undefined,
     hint: advanceHint(tracking.hint, hint, time, hints),
   };
 };
 
-/** Whether a page that moves in the pictures still has to wait for a better one. */
+/** Whether a page that moves in the pictures, or of which there is none yet, still has to wait for a better one. */
 export const isHeldByMovement = (
   { time, waiting }: Tracking,
   { autoCapture }: SessionSettings,

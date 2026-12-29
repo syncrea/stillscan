@@ -87,8 +87,13 @@ export interface SessionState {
   readonly isNoisy: boolean;
   /** The brightness of the picture is changing, so nothing is captured by itself. */
   readonly isLightChanging: boolean;
-  /** The best picture so far is from while the page moved. A better one is worth a short wait. */
-  readonly isMoving: boolean;
+  /**
+   * The best picture so far is from while the page moved. A better one is
+   * worth a short wait. `undefined` as long as nobody has measured it, which
+   * is worth the same wait: a slow phone needs longer for its first pictures
+   * than a page needs to count as steady.
+   */
+  readonly isMoving: boolean | undefined;
 }
 
 export type SessionEvent =
@@ -116,8 +121,11 @@ export type SessionEvent =
   | { readonly type: 'resumed'; readonly time: number }
   /** Whether single frames have too much noise, as far as anybody knows. While that is so, a capture says `hold-longer`. */
   | { readonly type: 'noise-measured'; readonly isNoisy: boolean }
-  /** Whether the page moved in the best picture so far. While that is so, a steady page waits up to `movementLimit`. */
-  | { readonly type: 'movement-measured'; readonly isMoving: boolean }
+  /** Whether the page moved in the best picture so far, `undefined` when there is none yet. Unless it did not, a steady page waits up to `movementLimit`. */
+  | {
+      readonly type: 'movement-measured';
+      readonly isMoving: boolean | undefined;
+    }
   /** Whether the camera is on its way to another exposure. A picture taken then would be too dark or too bright. */
   | { readonly type: 'light-changing'; readonly isChanging: boolean }
   /** What is in view may be captured again, for example for a retake. */
@@ -194,7 +202,7 @@ export const createSessionState = ({
   captureCount: 0,
   isNoisy: false,
   isLightChanging: false,
-  isMoving: false,
+  isMoving: undefined,
 });
 
 /** Applies changes, but returns the same object when nothing differs, so subscribers are only told news. */
@@ -205,7 +213,7 @@ const patch = <T extends object>(target: T, changes: Partial<T>): T =>
     ? { ...target, ...changes }
     : target;
 
-/** Progress of a page that is steady while the light still changes or the picture still moves. */
+/** Progress of a page that is steady while the light still changes, or the picture still moves or was not measured yet. */
 const ALMOST = 0.9;
 
 /** Whether the live picture is looked at. */
@@ -239,7 +247,7 @@ const refresh = (
           ? Math.min(
               steadyProgress(tracking.steadyRun, settings.autoCapture),
               // Full means that the picture is being taken.
-              state.isLightChanging || state.isMoving ? ALMOST : 1,
+              state.isLightChanging || state.isMoving !== false ? ALMOST : 1,
             )
           : 0,
       }),
@@ -364,7 +372,7 @@ const step = (
         scanner.autoCapture.isEnabled &&
         !tracked.captured &&
         !state.isLightChanging &&
-        !(state.isMoving && isHeldByMovement(tracked, settings)) &&
+        !(state.isMoving !== false && isHeldByMovement(tracked, settings)) &&
         tracked.lastSeen === event.time &&
         tracked !== tracking &&
         steadyProgress(tracked.steadyRun, settings.autoCapture) === 1;

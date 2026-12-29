@@ -52,7 +52,7 @@ None of these is an error. The page is usable in every case.
 
 ## When the page moves
 
-A moving hand smears the print. The scanner compares where the page is from one frame to the next, and takes no picture by itself while the page moves faster than about 1 cm per second. Meanwhile the hint is `hold-still`. A steady hand does not notice any of this.
+A moving hand smears the print. The scanner compares where the page is from one frame to the next, and takes no picture by itself while the page moves faster than about 1 cm per second. Meanwhile the hint is `hold-still`. It also waits until it has compared the first frames, which takes a slow phone a moment longer. A steady hand does not notice any of this.
 
 It does not wait forever. After one second it takes the picture all the same, waits up to `timeLimit` for a better frame, and then uses the sharpest one it has. If the page never rested, the result says so with `isLikelyBlurred`, so you can suggest a retake:
 
