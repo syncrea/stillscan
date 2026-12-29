@@ -59,7 +59,7 @@ describe.runIf(canScan).each(['own', 'docaligner'] as const)(
         replaced: [],
         now: clock(),
         capture: { strategy: 'sharpest', timeLimit: 1 },
-        wasGraphicsLost: false,
+        isMemoryLow: false,
         mayMergeFrames: true,
       });
       const model = await loadModel(name);

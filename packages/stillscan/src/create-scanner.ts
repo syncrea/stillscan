@@ -1,5 +1,6 @@
 import {
   createCamera,
+  DEFAULT_IDEAL_SIZE,
   type Camera,
   type CameraExposure,
   type CameraInfo,
@@ -20,6 +21,7 @@ import {
   type PageInfo,
   type Result,
   type ScannerError,
+  type Size,
 } from '@stillscan/core';
 import { enhancementSteps } from '@stillscan/imaging';
 import {
@@ -35,6 +37,7 @@ import {
   type ScannerState,
   type SessionState,
 } from '@stillscan/session';
+import { isAppleEngine, wasGraphicsLost } from './graphics-losses';
 import { createLens, type Lens } from './lens';
 import { createLive } from './live';
 import type {
@@ -85,6 +88,12 @@ interface RunningCapture {
 
 /** A live picture with less brightness than this is not dark but empty. */
 const BLACK_PICTURE = 0.002;
+
+/** What the camera is asked for when memory is short: about 5 megapixels, 200 dpi on A4. */
+const LOW_MEMORY_SIZE: Size = { width: 2560, height: 1920 };
+
+/** Milliseconds from a finished page until it is packed as well, where memory is short. */
+const PACKING_DELAY = 1000;
 
 /** Milliseconds of black pictures after which the camera is opened again. */
 const BLACK_PATIENCE = 1000;
@@ -143,6 +152,7 @@ export const createScanner = ({
   workerUrl,
   camera: cameraSettings,
   capture: captureSettings = {},
+  memory = 'auto',
   session: sessionOverrides,
   enhancement: defaultEnhancement = { preset: DEFAULT_ENHANCEMENT_PRESET },
   isAutoCaptureEnabled = true,
@@ -150,6 +160,7 @@ export const createScanner = ({
   onDiagnostic,
 }: ScannerOptions): Scanner => {
   const settings = createSessionSettings(sessionOverrides);
+  const isMemoryLow = (): boolean => memory === 'low' || wasGraphicsLost();
   const listeners = new Set<(snapshot: ScannerSnapshot) => void>();
   let session: SessionState = createSessionState({ isAutoCaptureEnabled });
   /** What subscribers see besides the session. */
@@ -260,6 +271,7 @@ export const createScanner = ({
     ...(wasmUrl !== undefined && { wasmUrl }),
     ...(workerUrl !== undefined && { workerUrl }),
     capture: captureSettings,
+    isMemoryLow,
     stages,
     onProgress: (progress) => live.takeProgress(progress),
     onTaken: ({ collectionId }) => {
@@ -311,7 +323,10 @@ export const createScanner = ({
       }
     },
   });
-  const store = createPageStore({ codec: createPictureCodec(link) });
+  const store = createPageStore({
+    codec: createPictureCodec(link),
+    maxRawPages: () => (packsAll() ? 0 : 1),
+  });
 
   const outline = createOutline({
     onChange: (next) =>
@@ -641,7 +656,20 @@ export const createScanner = ({
     return findPage(session.scanner.pages, id);
   };
 
+  /**
+   * The latest page takes about 100 MB as pixels while the next one is made.
+   * iPhones do not say how much they have, so there it never stays.
+   */
+  const packsAll = (): boolean => isMemoryLow() || isAppleEngine();
+
   const compact = async (): Promise<void> => {
+    if (packsAll()) {
+      // What an app does right after a page, like showing it, comes first.
+      await new Promise((resolve) => setTimeout(resolve, PACKING_DELAY));
+      if (isDisposed) {
+        return;
+      }
+    }
     const compacted = await store.compact();
     if (!isDisposed) {
       if (!compacted.success) {
@@ -818,6 +846,13 @@ export const createScanner = ({
     const created = createCamera({
       video,
       ...cameraSettings,
+      // Asked again whenever the camera is opened.
+      idealSize: () => {
+        const wanted = cameraSettings?.idealSize ?? DEFAULT_IDEAL_SIZE;
+        return isMemoryLow() && wanted.width > LOW_MEMORY_SIZE.width
+          ? LOW_MEMORY_SIZE
+          : wanted;
+      },
       onExposure,
       onEnded: () => {
         endLive('camera-ended');

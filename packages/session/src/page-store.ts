@@ -31,7 +31,7 @@ export interface PageStoreOptions {
   /** Without it, every picture stays in memory as pixels. */
   readonly codec?: PictureCodec;
   /** How many of the pages used last keep their pixels when the store is compacted. */
-  readonly maxRawPages?: number;
+  readonly maxRawPages?: number | (() => number);
 }
 
 /**
@@ -233,7 +233,16 @@ export const createPageStore = ({
         const ids = [...pages.keys()];
         return compactNow(
           codec,
-          ids.slice(0, Math.max(0, ids.length - maxRawPages)),
+          ids.slice(
+            0,
+            Math.max(
+              0,
+              ids.length -
+                (typeof maxRawPages === 'function'
+                  ? maxRawPages()
+                  : maxRawPages),
+            ),
+          ),
         );
       })();
       compacting = run;

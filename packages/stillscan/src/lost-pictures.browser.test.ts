@@ -119,6 +119,42 @@ describe.runIf(canScan)('pictures that get lost', () => {
     );
   }, 60_000);
 
+  it('saves memory only when asked to, or after a loss', async () => {
+    const askedFor = (): number =>
+      (
+        vi.mocked(navigator.mediaDevices.getUserMedia).mock.lastCall?.[0]
+          ?.video as { readonly width: { readonly ideal: number } }
+      ).width.ideal;
+    const packed = async (): Promise<number> => {
+      const before = only(bench, 'memory').length;
+      const page = valueOf(await bench.scanner.capture());
+      await vi.waitFor(
+        () => expect(only(bench, 'memory').length).toBeGreaterThan(before),
+        { timeout: 10_000 },
+      );
+      expect(await lookOf(page.id)).toBeGreaterThan(0.85);
+      return only(bench, 'memory').at(-1)?.pageBytes ?? 0;
+    };
+    // A phone that copes notices nothing.
+    await setUp();
+    expect(askedFor()).toBe(4096);
+    expect(await packed()).toBeGreaterThan(4_000_000);
+    bench.dispose();
+
+    await setUp({ memory: 'low' });
+    expect(askedFor()).toBe(2560);
+    expect(await packed()).toBeLessThan(1_500_000);
+    bench.dispose();
+
+    await setUp();
+    expect(askedFor()).toBe(4096);
+    send('stillscan-lose-gpu', 0);
+    expect(await packed()).toBeLessThan(1_500_000);
+    bench.scanner.stop();
+    valueOf(await bench.scanner.start(bench.video));
+    expect(askedFor()).toBe(2560);
+  }, 90_000);
+
   it('does not merge in Safari', async () => {
     holdFrames(() => ({ turn: 90 }));
     await setUp({ capture: { noiseTarget: 0 } });

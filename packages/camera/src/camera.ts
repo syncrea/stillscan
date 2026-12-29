@@ -61,7 +61,7 @@ export interface CameraOptions {
   /** Shows the live picture. The camera sets its `srcObject`, `muted` and `playsInline`. */
   readonly video: HTMLVideoElement;
   /** Size to ask for, as the sensor lies: width is the long side, also on an upright phone. */
-  readonly idealSize?: Size;
+  readonly idealSize?: Size | (() => Size);
   readonly minShortSide?: number;
   /**
    * The longest exposure of a frame, in milliseconds, so that a moving hand
@@ -292,7 +292,10 @@ export const createCamera = ({
       try {
         const stream = await mediaDevices.getUserMedia({
           audio: false,
-          video: videoConstraints(idealSize, deviceId),
+          video: videoConstraints(
+            typeof idealSize === 'function' ? idealSize() : idealSize,
+            deviceId,
+          ),
         });
         if (signal.aborted) {
           release(stream);

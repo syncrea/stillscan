@@ -18,7 +18,7 @@ import {
   startWorker,
   type WorkerClient,
 } from '@stillscan/runtime';
-import { rememberGraphicsLoss, wasGraphicsLost } from './graphics-losses';
+import { isAppleEngine, rememberGraphicsLoss } from './graphics-losses';
 import {
   createPageOperations,
   type PageOperationsOptions,
@@ -44,7 +44,7 @@ export type WorkerRole = 'finder' | 'maker';
  * and with it every picture at hand. All iPhones so far had less noise in one
  * frame than merging aims for. To be taken back when merging is proven there.
  */
-const mergesSafely = (): boolean => !navigator.vendor.startsWith('Apple');
+const mergesSafely = (): boolean => !isAppleEngine();
 
 /** What the finder does. Everything else is the maker's. */
 const FINDER_CALLS: ReadonlySet<string> = new Set<keyof ScannerOperations>([
@@ -67,6 +67,8 @@ export interface WorkerLinkOptions extends Omit<
   readonly wasmUrl?: string | URL;
   readonly workerUrl?: string | URL;
   readonly capture: Partial<CaptureSettings>;
+  /** Whether a worker that starts now has to get by with less memory. */
+  readonly isMemoryLow: () => boolean;
   /** A worker broke. The next call starts a new one, without what the old one held. The other one goes on. */
   readonly onBroken: (role: WorkerRole, detail: string | undefined) => void;
   readonly onModelLoaded: (
@@ -111,8 +113,10 @@ const createStation = (
   {
     workerUrl,
     capture,
+    isMemoryLow,
     ...pageOptions
-  }: Pick<WorkerLinkOptions, 'workerUrl' | 'capture'> & PageOperationsOptions,
+  }: Pick<WorkerLinkOptions, 'workerUrl' | 'capture' | 'isMemoryLow'> &
+    PageOperationsOptions,
   onBroken: (detail: string | undefined) => void,
 ): Station => {
   let current: Promise<Result<Running>> | undefined;
@@ -149,7 +153,7 @@ const createStation = (
       replaced,
       capture,
       now: clock(),
-      wasGraphicsLost: wasGraphicsLost(),
+      isMemoryLow: isMemoryLow(),
       mayMergeFrames: mergesSafely(),
     });
     if (!connected.success) {
