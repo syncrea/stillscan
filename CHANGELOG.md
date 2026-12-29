@@ -1,3 +1,13 @@
+## 0.1.6 (2026-12-29)
+
+### 🩹 Fixes
+
+- **stillscan:** keep the full camera picture on slow phones ([8793f48](https://github.com/syncrea/stillscan/commit/8793f48))
+
+### ❤️ Thank You
+
+- Gion @chartist-js
+
 ## 0.1.5 (2026-12-29)
 
 ### 🚀 Features
