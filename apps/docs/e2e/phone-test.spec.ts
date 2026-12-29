@@ -141,6 +141,25 @@ test('leads through all steps and hands over one file', async ({
     expect(full.html).toContain(preview);
   }
 
+  await button(page, 'Start the long test').click();
+  await expect(page.getByText(/^Picture 2 of 20/)).toBeVisible(PATIENCE);
+  await expect(page.getByText('The long test is done.')).toBeVisible({
+    timeout: 200_000,
+  });
+  await expect(button(page, 'Start the long test')).toBeHidden();
+  const long = await saveFile(page);
+  expect(
+    long.report.endurance?.map(({ memory, outcome, scans, graphicsLost }) => [
+      memory,
+      outcome,
+      scans.filter(({ isDetected }) => isDetected).length,
+      graphicsLost,
+    ]),
+  ).toEqual([
+    ['auto', 'done', 10, 0],
+    ['low', 'done', 10, 0],
+  ]);
+
   expect(foreign).toEqual([]);
   expect(writes).toEqual([]);
   expect(errors).toEqual([]);
@@ -227,6 +246,52 @@ for (const [name, code] of [
       'skipped',
     ]);
   });
+
+test('goes on with the second round of the long test after a crash', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(!isMobile, 'runs once');
+  await openFirstStep(page);
+  await expect(heading(page, 'Your page')).toBeFocused(PATIENCE);
+  await page.evaluate(() => {
+    const key = 'stillscan-phone-test-1';
+    const state = JSON.parse(sessionStorage.getItem(key) ?? '{}');
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        ...state,
+        position: 4,
+        endurance: [
+          {
+            memory: 'auto',
+            outcome: 'running',
+            scans: [{ milliseconds: 900, isDetected: true }],
+            graphicsLost: 1,
+            cameraRestarts: 0,
+          },
+        ],
+      }),
+    );
+  });
+  await page.reload();
+  await button(page, 'Go on').click();
+  await expect(heading(page, 'Thank you!')).toBeFocused();
+  await page.screenshot({
+    path: testInfo.outputPath('file.png'),
+    fullPage: true,
+  });
+  await button(page, 'Start the long test').click();
+  await expect(page.getByText(/^Picture 12 of 20/)).toBeVisible(PATIENCE);
+  await page.screenshot({ path: testInfo.outputPath('running.png') });
+  await button(page, 'Stop').click();
+  await expect(page.getByText(/^Stopped\./)).toBeVisible();
+  const { report } = await saveFile(page);
+  expect(report.endurance).toMatchObject([
+    { memory: 'auto', outcome: 'page-crashed', graphicsLost: 1 },
+    { memory: 'low', outcome: 'stopped' },
+  ]);
+});
 
 test('can be skipped when the model does not load', async ({
   page,

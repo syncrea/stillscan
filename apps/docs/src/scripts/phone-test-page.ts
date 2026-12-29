@@ -22,8 +22,11 @@ import {
 import {
   REPORT_FORMAT,
   REPORT_VERSION,
+  SCANS_PER_ROUND,
   STEP_IDS,
   type Answer,
+  type EnduranceMemory,
+  type EnduranceRound,
   type PhoneTestReport,
   type StepError,
   type StepId,
@@ -144,15 +147,29 @@ const resumeState = (state: TestState): TestState => {
         }
       : step,
   );
+  const endurance = state.endurance?.map((round) =>
+    round.outcome === 'running'
+      ? {
+          ...round,
+          outcome: hasLeft
+            ? ('page-reloaded' as const)
+            : ('page-crashed' as const),
+        }
+      : round,
+  );
   const isOver = (steps[position]?.outcome ?? 'open') !== 'open';
   return {
     ...state,
     steps,
+    ...(endurance && { endurance }),
     position: isOver ? position + 1 : position,
     isRunning: false,
     hasLeft: false,
   };
 };
+
+/** The normal setting first: the other one has to be compared with a fresh phone, not the other way round. */
+const ENDURANCE: readonly EnduranceMemory[] = ['auto', 'low'];
 
 /** The part of a script's address that changes with every build. */
 const buildOf = (scriptUrl: string): string =>
@@ -198,6 +215,8 @@ export const initPhoneTest = (scriptUrl: string): void => {
   let model = 'not loaded';
   let scanner: Scanner | undefined;
   let attempt: Attempt | undefined;
+  /** Stops the long test while it runs. */
+  let enduring: AbortController | undefined;
   let pictures: readonly StepPictures[] = [];
 
   const update = (changes: Partial<TestState>): void => {
@@ -520,11 +539,18 @@ export const initPhoneTest = (scriptUrl: string): void => {
   });
   // Escape, or the back gesture.
   dialog.addEventListener('close', () => {
+    enduring?.abort();
     if (attempt && !dialog.open) {
       giveUpAttempt();
     }
   });
-  stripSkip.addEventListener('click', skipStep);
+  stripSkip.addEventListener('click', () => {
+    if (enduring) {
+      dialog.close();
+    } else {
+      skipStep();
+    }
+  });
   part('skip').addEventListener('click', skipStep);
   part('to-file').addEventListener('click', () => goOn(STEP_IDS.length));
   part('open').addEventListener('click', () => void openCamera());
@@ -559,6 +585,69 @@ export const initPhoneTest = (scriptUrl: string): void => {
   );
   part('next').addEventListener('click', () => goOn());
 
+  // --- the long test ----------------------------------------------------------
+
+  const roundsLeft = (): readonly EnduranceMemory[] =>
+    ENDURANCE.slice(state.endurance?.length ?? 0);
+
+  const endure = async (): Promise<void> => {
+    if (attempt || enduring) {
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    enduring = controller;
+    // Two scanners at once would need twice the memory.
+    scanner?.dispose();
+    scanner = undefined;
+    view.scanner = undefined;
+    view.hidden = true;
+    video.hidden = false;
+    part('cover').hidden = true;
+    stripSkip.textContent = 'Stop';
+    stripSkip.removeAttribute('data-waiting');
+    stripText.textContent = 'One moment.';
+    update({ hasLeft: false });
+    dialog.showModal();
+    let result = 'Stopped. You can send the file as it is.';
+    try {
+      const { runEndurance } = await import('./phone-test-endurance');
+      for (const memory of roundsLeft()) {
+        if (signal.aborted) {
+          break;
+        }
+        const before = state.endurance ?? [];
+        await runEndurance({
+          memory,
+          video,
+          signal,
+          onChange: (round: EnduranceRound) => {
+            update({ endurance: [...before, round] });
+            if (round.outcome === 'running') {
+              const count =
+                ENDURANCE.indexOf(memory) * SCANS_PER_ROUND +
+                round.scans.length +
+                1;
+              stripText.textContent = `Picture ${count} of ${ENDURANCE.length * SCANS_PER_ROUND}. Stay above the page.`;
+            }
+          },
+        });
+      }
+      if (!signal.aborted) {
+        result = 'The long test is done. Thank you!';
+      }
+    } catch (error) {
+      noteUnexpected(messageOf(error));
+      result = 'That did not work. You can send the file as it is.';
+    }
+    enduring = undefined;
+    stripSkip.textContent = 'Skip this step';
+    dialog.close();
+    showFile();
+    outcome.textContent = result;
+  };
+  part('endure').addEventListener('click', () => void endure());
+
   // --- the file ---------------------------------------------------------------
 
   const createReport = (now: Date): PhoneTestReport => {
@@ -588,6 +677,7 @@ export const initPhoneTest = (scriptUrl: string): void => {
       ...(state.camera && { camera: state.camera }),
       ...(state.frame && { frame: state.frame }),
       steps: state.steps,
+      ...(state.endurance && { endurance: state.endurance }),
       diagnostics: state.diagnostics,
       ...(remarks && { remarks }),
       hasPictures: false,
@@ -639,6 +729,9 @@ export const initPhoneTest = (scriptUrl: string): void => {
       ),
     );
     outcome.textContent = '';
+    // Where the camera does not work, the long test cannot either.
+    part('endurance').hidden =
+      roundsLeft().length === 0 || !state.steps.some(({ page }) => page);
     refreshFile();
     show('file');
   };
@@ -723,7 +816,7 @@ export const initPhoneTest = (scriptUrl: string): void => {
   );
 
   addEventListener('pagehide', () => {
-    if (attempt) {
+    if (attempt || enduring) {
       update({ hasLeft: true });
     }
   });

@@ -4,6 +4,7 @@
  */
 import type {
   CameraFacts,
+  EnduranceRound,
   FrameFacts,
   LoggedDiagnostic,
   StepReport,
@@ -27,6 +28,8 @@ export interface TestState {
   readonly diagnostics: readonly LoggedDiagnostic[];
   readonly camera?: CameraFacts;
   readonly frame?: FrameFacts;
+  /** The rounds of the long test, the running one last. */
+  readonly endurance?: readonly EnduranceRound[];
   readonly typedModel: string;
   readonly remarks: string;
 }

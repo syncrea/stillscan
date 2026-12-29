@@ -95,6 +95,32 @@ export interface StepReport {
   readonly diagnostics: readonly LoggedDiagnostic[];
 }
 
+/** How many pages the long test takes with each setting. */
+export const SCANS_PER_ROUND = 10;
+
+export type EnduranceMemory = 'auto' | 'low';
+
+/** One round of the long test: many pages in a row with one setting for the memory. */
+export interface EnduranceRound {
+  readonly memory: EnduranceMemory;
+  readonly outcome:
+    'running' | 'done' | 'stopped' | 'page-reloaded' | 'page-crashed';
+  /** Size of the live picture when the round began, or after the camera was started again. */
+  readonly granted?: Size;
+  readonly scans: readonly {
+    /** From the shutter to the finished page, or to the failure. */
+    readonly milliseconds: number;
+    readonly isDetected?: boolean;
+    readonly error?: ErrorCode;
+  }[];
+  readonly graphicsLost: number;
+  readonly cameraRestarts: number;
+  /** What all pages took at last. An estimate from their sizes. */
+  readonly pageBytes?: number;
+  /** Why the camera did not start. */
+  readonly error?: ErrorCode;
+}
+
 /** What the camera says about itself, without its name and id. */
 export interface CameraFacts {
   readonly settings: Readonly<Record<string, unknown>>;
@@ -171,6 +197,8 @@ export interface PhoneTestReport {
   readonly camera?: CameraFacts;
   readonly frame?: FrameFacts;
   readonly steps: readonly StepReport[];
+  /** The long test, for those who did it. */
+  readonly endurance?: readonly EnduranceRound[];
   /** What the scanner reported before the first step, such as loading its model. */
   readonly diagnostics: readonly LoggedDiagnostic[];
   readonly remarks?: string;
@@ -319,6 +347,38 @@ export const describeStep = (step: StepReport): Row => {
   };
 };
 
+/** How many pages came out, how fast at the start and at the end, and what went wrong. */
+export const describeEndurance = (
+  rounds: readonly EnduranceRound[] | undefined,
+  memory: EnduranceMemory,
+): string => {
+  const round = rounds?.find((one) => one.memory === memory);
+  if (!round) {
+    return 'not done';
+  }
+  const { scans, outcome, graphicsLost, cameraRestarts, pageBytes } = round;
+  const good = scans.filter(({ error }) => !error);
+  const failed = scans.flatMap(({ error }, i) => (error ? [i + 1] : []));
+  const [first, last] = [good.at(0), good.at(-1)];
+  return [
+    `${good.length} of ${scans.length} pages`,
+    ...(outcome === 'done' ? [] : [`${outcome} after ${scans.length}`]),
+    ...(round.error ? [round.error] : []),
+    ...(failed.length > 0 ? [`failed: ${failed.join(', ')}`] : []),
+    ...(first && last
+      ? [
+          `${milliseconds(first.milliseconds)} → ${milliseconds(last.milliseconds)}`,
+        ]
+      : []),
+    `graphics lost ${graphicsLost}`,
+    ...(cameraRestarts > 0 ? [`camera restarts ${cameraRestarts}`] : []),
+    ...(round.granted ? [`camera ${pixels(round.granted)}`] : []),
+    ...(pageBytes === undefined
+      ? []
+      : [`pages ${Math.round(pageBytes / 1_000_000)} MB`]),
+  ].join(', ');
+};
+
 const describeFrame = (facts: FrameFacts | undefined): string => {
   if (!facts) {
     return NOTHING;
@@ -347,6 +407,7 @@ export const describePhone = ({
   frame,
   steps,
   diagnostics,
+  endurance,
   site,
   duration,
 }: PhoneTestReport): Row => {
@@ -401,6 +462,8 @@ export const describePhone = ({
           .filter(({ id }) => id === 'merging')
           .flatMap((step) => captureOf(step)?.timeline ?? []),
       ) ?? 'not tried',
+    'Long test': describeEndurance(endurance, 'auto'),
+    'Long test, saving memory': describeEndurance(endurance, 'low'),
     'Exposure by hand': !camera
       ? 'unknown'
       : Array.isArray(modes) && modes.includes('manual')
