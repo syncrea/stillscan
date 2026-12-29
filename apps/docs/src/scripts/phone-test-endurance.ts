@@ -16,6 +16,8 @@ import {
 const PAUSE = 1500;
 /** After a failure. The browser needs a moment to give the graphics back. */
 const RECOVERY = 3000;
+/** Between the end of the camera and the end of the scanner. */
+const SETTLING = 700;
 /** How long a page is looked for before the picture is taken anyway. */
 const PATIENCE = 5000;
 
@@ -112,6 +114,9 @@ export const runEndurance = async ({
     }
     update({ outcome: signal.aborted ? 'stopped' : 'done' });
   } finally {
+    // The worker lets go of its last frames, before the next round needs the room.
+    scanner.stop();
+    await wait(SETTLING);
     scanner.dispose();
   }
 };
