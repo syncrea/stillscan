@@ -11,24 +11,12 @@ import {
   openCamera,
   PAGE_IN_VIEW,
   queryButton,
+  scanPages,
+  spoken,
   visibleText,
 } from './testing';
 import type { PageRotation } from '@syncrea/stillscan';
 import type { SimulatedScanner } from './simulated';
-
-const spoken = (element: HTMLElement): string | undefined =>
-  element.shadowRoot?.querySelector('[role=status]')?.textContent?.trim();
-
-/** A scanner with pages and no element attached to it. */
-const scanPages = async (count: number): Promise<SimulatedScanner> => {
-  const scanner = createStillScanner();
-  scanner.show({ quad: PAGE_IN_VIEW });
-  await scanner.start(document.createElement('video'));
-  for (let i = 0; i < count; i++) {
-    await scanner.capture();
-  }
-  return scanner;
-};
 
 describe('labels', () => {
   it('takes one own text and keeps the others in English', async () => {

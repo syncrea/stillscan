@@ -56,6 +56,44 @@ The review SHALL show a note when the page is marked as likely blurred. The app 
 - **WHEN** a page marked as likely blurred is reviewed
 - **THEN** a note suggests to take it again if small print is hard to read
 
+### Requirement: Rotate a page
+
+The review SHALL have a button that rotates the page by a quarter clockwise. Every tap SHALL count, also while an earlier one is under way. The page SHALL NOT be kept before the last tap took effect. The app SHALL be able to replace the button's name and the spoken text.
+
+#### Scenario: Fast taps
+
+- **WHEN** a person taps the button three times quickly on a page that is not rotated
+- **THEN** the page ends at 270 degrees
+- **AND** the button that keeps the page is disabled until then
+
+#### Scenario: Screen reader and keyboard
+
+- **WHEN** the page was rotated
+- **THEN** a screen reader hears once how the page is rotated now, also after several fast taps
+- **AND** the focus stays on the button
+
+#### Scenario: Rotation fails
+
+- **WHEN** the last rotation fails
+- **THEN** the error is shown as for a look that fails, and the page stays as it is
+- **AND** the next tap counts from the rotation the page has
+
+#### Scenario: Another page meanwhile
+
+- **WHEN** another page is shown or the page is removed while a rotation is under way
+- **THEN** nothing is announced for the old page, and the new page can be kept
+
+#### Scenario: Corners of a rotated page
+
+- **WHEN** a person corrects the corners of a rotated page
+- **THEN** the corner editor shows the photo as it was taken
+- **AND** the page is rotated as before afterwards
+
+#### Scenario: Labels from before
+
+- **WHEN** an app sets a complete set of labels without the new ones
+- **THEN** the button and the spoken text are in English
+
 ### Requirement: Take on the app's look
 
 Every colour, radius, space and font of the components SHALL come from a documented design token.

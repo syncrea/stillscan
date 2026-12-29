@@ -15,9 +15,10 @@ export interface LabelGroup {
 
 type LabelFunction = (...args: readonly unknown[]) => string;
 
-/** Example values for the functions that take something else than numbers. */
+/** Example values for the functions that take something else than a position or a count. */
 const EXAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   'cornerEditor.position': ['Top left corner', 12, 8],
+  'review.rotated': [90],
   'common.grantedResolution': [{ width: 1280, height: 720 }],
 };
 

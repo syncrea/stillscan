@@ -14,7 +14,7 @@ import type { StillscanEventMap } from './events';
 import {
   resolveLabels,
   type LabelOverrides,
-  type ScannerLabels,
+  type ResolvedLabels,
 } from './labels';
 
 type DetailOf<TName extends keyof StillscanEventMap> =
@@ -41,7 +41,7 @@ export abstract class StillscanElement extends LitElement {
   /** Follows the system when left out. */
   declare theme?: 'light' | 'dark';
 
-  #texts: ScannerLabels = resolveLabels();
+  #texts: ResolvedLabels = resolveLabels();
   #announcement = '';
   #unsubscribe?: () => void;
   readonly #resizeObserver = globalThis.ResizeObserver
@@ -79,7 +79,7 @@ export abstract class StillscanElement extends LitElement {
   }
 
   /** The defaults with the app's own texts. */
-  protected get texts(): ScannerLabels {
+  protected get texts(): ResolvedLabels {
     return this.#texts;
   }
 

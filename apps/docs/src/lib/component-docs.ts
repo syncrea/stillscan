@@ -84,13 +84,15 @@ export const ELEMENT_DOCS: Readonly<
     },
   },
   'stillscan-review': {
-    description: 'One finished page and the choice of its look.',
+    description:
+      'One finished page: choose its look, rotate it, retake it or correct its corners.',
     properties: {
       pageId: 'The page to show. Also as the attribute `page-id`.',
     },
     methods: {},
     slots: {},
     parts: {
+      rotate: 'The button that rotates the page.',
       image: 'The page.',
       looks: 'The choice of looks.',
       keep: 'The main button.',
