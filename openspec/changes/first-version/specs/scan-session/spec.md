@@ -78,3 +78,8 @@ A session SHALL hold several pages that can be reordered, replaced and removed, 
 
 - **WHEN** the app replaces page 2 of 3
 - **THEN** the order stays and the old page's memory is released
+
+#### Scenario: Retake a rotated page
+
+- **WHEN** the app replaces a page that was rotated
+- **THEN** the new page has the rotation 0
