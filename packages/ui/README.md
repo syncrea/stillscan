@@ -131,6 +131,8 @@ Finding pages needs about 6 MB (compressed) that are loaded once. `<stillscan-sc
 
 A capture shows in two steps. While frames are needed, the hint asks to keep holding still, and the ring around the shutter shows how far the picture is. Once it is taken, the live picture freezes with a short flash and the hint says so, until the page is ready or the capture has failed. The words are `labels.camera.capturing` and `labels.camera.processing`.
 
+The review has a button that rotates the page by a quarter clockwise. Fast taps all count, and the main button waits until the last one is done. The rotation stays with another look and with other corners. The corner editor shows the photo as it was taken, not rotated. Your app gets the rotated image, and `info.rotation` tells by how much. The words are `labels.review.rotate` and `labels.review.rotated`.
+
 ## Events
 
 Events bubble but stay inside the shadow root they are sent in. `StillscanEventMap` has their types, and `addEventListener` knows them.
@@ -165,19 +167,19 @@ element.labels = {
 
 `ScannerLabels` is the type of a complete set, and `DEFAULT_LABELS` holds the defaults:
 
-| Group          | Texts                                                                 |
-| -------------- | --------------------------------------------------------------------- |
-| `hints`        | One per hint code: `no-page`, `too-dark`, `hold-still` and so on      |
-| `errors`       | `title` and `text` per error code, and for `insecure-page`            |
-| `looks`        | `original`, `colour`, `grey`, `black-white`                           |
-| `corners`      | Names of the four corners                                             |
-| `start`        | Start screen                                                          |
-| `camera`       | Buttons and states around the live picture                            |
-| `review`       | Checking a page, with the notes `notDetected` and `blurred`           |
-| `cornerEditor` | Correcting corners, with the spoken position                          |
-| `pages`        | List of pages, its menus and what is spoken after moving and deleting |
-| `discard`      | The question before pages are discarded                               |
-| `common`       | Cancel, back, try again, waiting                                      |
+| Group          | Texts                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hints`        | One per hint code: `no-page`, `too-dark`, `hold-still` and so on                                                                              |
+| `errors`       | `title` and `text` per error code, and for `insecure-page`                                                                                    |
+| `looks`        | `original`, `colour`, `grey`, `black-white`                                                                                                   |
+| `corners`      | Names of the four corners                                                                                                                     |
+| `start`        | Start screen                                                                                                                                  |
+| `camera`       | Buttons and states around the live picture                                                                                                    |
+| `review`       | Checking a page, with the notes `notDetected` and `blurred`, the name of the rotate button (`rotate`) and what is spoken after it (`rotated`) |
+| `cornerEditor` | Correcting corners, with the spoken position                                                                                                  |
+| `pages`        | List of pages, its menus and what is spoken after moving and deleting                                                                         |
+| `discard`      | The question before pages are discarded                                                                                                       |
+| `common`       | Cancel, back, try again, waiting                                                                                                              |
 
 Set `labels` to a new object to change it. Changing a property of the old one is not noticed.
 
@@ -271,7 +273,7 @@ For everything else, use `::part()`:
 | scanner       | `start`, `message`, `notice`, `viewfinder`, `review`, `corner-editor`, `pages` |
 | viewfinder    | `video`, `hint`, `bar`, `shutter`, `tool`                                      |
 | corner editor | `stage`, `handle`, `magnifier`, `apply`                                        |
-| review        | `image`, `looks`, `keep`                                                       |
+| review        | `rotate`, `image`, `looks`, `keep`                                             |
 | pages         | `page`, `image`, `menu`, `add`, `done`                                         |
 
 Parts inside the four building blocks are only reachable when you use those elements directly.
@@ -286,6 +288,7 @@ The components set a few inline `style` attributes. A strict `style-src 'self'` 
 - The focus moves to the title of each new step, but never away from another part of your app.
 - Hints are spoken only when they last, and never in quick succession.
 - "Picture taken" is spoken at once, and only once.
+- After a page was rotated, its rotation is spoken: once, also after several fast taps. The focus stays on the button.
 - With reduced motion there is no flash when a picture is taken, the frames around the page do not shake, transitions are off and the waiting sign turns slowly.
 - Colours reach a contrast of 4.5:1 with the default tokens. Check it again when you set single colours yourself.
 

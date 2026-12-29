@@ -61,6 +61,8 @@ A page can come out sideways or upside down, for example when the paper lies cro
 - **`exportPage` returns the rotated picture.** The pixels are rotated, so it looks right everywhere. `size` and `proportions` fit it.
 - **The rotation stays** with other corners, another look and another place in the list. A page that is taken again starts at 0.
 
+`<stillscan-review>` has this button, and so has the complete scanner. Fast taps all count, and the page cannot be kept before the last one is done. Its words are the labels `review.rotate` and `review.rotated`.
+
 ## Correct the corners
 
 After a picture was taken, the page is searched for again in that very picture, and its corners are moved onto the edges of the paper. If one of them is far from where the live picture showed it, the scanner puts it back.
