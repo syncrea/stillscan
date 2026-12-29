@@ -30,6 +30,17 @@ const lookOfPage = async (
   return page ? likeness(file, page) : 0;
 };
 
+/** Rotates a file back with a canvas, so that it can be compared. */
+const rotateBack = async (file: Blob, degrees: number): Promise<Blob> => {
+  const bitmap = await createImageBitmap(file);
+  const canvas = new OffscreenCanvas(bitmap.height, bitmap.width);
+  const context = canvas.getContext('2d');
+  context?.translate(canvas.width / 2, canvas.height / 2);
+  context?.rotate((-degrees * Math.PI) / 180);
+  context?.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+  return canvas.convertToBlob();
+};
+
 describe.runIf(canScan)('a browser that hides how its frames lie', () => {
   let model: ModelDefinition;
   let upright: Scene;
@@ -78,6 +89,47 @@ describe.runIf(canScan)('a browser that hides how its frames lie', () => {
           finished: expect.closeTo(0.9, 0),
         },
       });
+    },
+    90_000,
+  );
+
+  it.each([
+    [90, 90],
+    [90, 270],
+    [270, 90],
+  ] as const)(
+    'rotates a page by hand, frames that need %i degrees and a page by %i',
+    async (turn, rotation) => {
+      holdFrames(() => ({ turn }));
+      bench = setUpScanner(model, upright);
+      const { scanner, video, until } = bench;
+      valueOf(await scanner.start(video));
+      await until(({ pages }) => pages.length === 1);
+      const [page] = scanner.snapshot.pages;
+      expect(page.rotation).toBe(0);
+      const rotated = valueOf(await scanner.setRotation(page.id, rotation));
+      expect(rotated).toEqual({
+        ...page,
+        rotation,
+        size: { width: page.size.height, height: page.size.width },
+        proportions: {
+          format: page.proportions.format,
+          aspectRatio: expect.closeTo(1 / page.proportions.aspectRatio, 6),
+        },
+      });
+      const file = valueOf(await scanner.exportPage(page.id));
+      expect(
+        upright.page &&
+          (await likeness(await rotateBack(file, rotation), upright.page)),
+      ).toBeGreaterThan(0.9);
+
+      // The same paper again: the new picture knows nothing of the rotation.
+      await until(({ outline }) => outline !== undefined);
+      const again = valueOf(await scanner.capture({ replacePageId: page.id }));
+      expect(scanner.snapshot.pages).toEqual([again]);
+      expect(again.rotation).toBe(0);
+      expect(again.size.height).toBeGreaterThan(again.size.width);
+      expect(await lookOfPage(bench, upright)).toBeGreaterThan(0.9);
     },
     90_000,
   );
