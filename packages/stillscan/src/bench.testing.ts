@@ -49,6 +49,8 @@ export const setUpScanner = (
   const scanner = createScanner({
     model,
     wasmUrl,
+    // The tests must not depend on how fast this computer is.
+    memory: 'high',
     onDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
     ...options,
   });

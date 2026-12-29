@@ -47,6 +47,7 @@ import type {
   ScannerOptions,
 } from './options';
 import { createOutline } from './outline';
+import { isSlowPhone, measurePace } from './phone-pace';
 import { createPictureCodec, openPicture } from './picture-file';
 import type {
   CaptureOptions,
@@ -160,7 +161,9 @@ export const createScanner = ({
   onDiagnostic,
 }: ScannerOptions): Scanner => {
   const settings = createSessionSettings(sessionOverrides);
-  const isMemoryLow = (): boolean => memory === 'low' || wasGraphicsLost();
+  const isSlow = (): boolean => memory !== 'high' && isSlowPhone();
+  const isMemoryLow = (): boolean =>
+    memory === 'low' || wasGraphicsLost() || isSlow();
   const listeners = new Set<(snapshot: ScannerSnapshot) => void>();
   let session: SessionState = createSessionState({ isAutoCaptureEnabled });
   /** What subscribers see besides the session. */
@@ -331,6 +334,7 @@ export const createScanner = ({
   const outline = createOutline({
     onChange: (next) =>
       dispatch({ type: 'outline-changed', ...(next && { outline: next }) }),
+    isSlow,
   });
 
   const live = createLive({
@@ -339,6 +343,7 @@ export const createScanner = ({
     framesFrom: () => camera?.exposureValidFrom() ?? -Infinity,
     exposureTime: () => camera?.exposure().exposureTime,
     session: () => session,
+    isSlow,
     onDetection: (
       observation,
       { start, milliseconds, pictureBrightness },
@@ -370,6 +375,9 @@ export const createScanner = ({
         milliseconds,
         roundTrip,
       });
+      if (memory !== 'high' && measurePace(milliseconds)) {
+        relax();
+      }
       const isTrueLight = followLight(takenAt, observation, pictureBrightness);
       dispatch({
         type: 'observed',
@@ -401,6 +409,14 @@ export const createScanner = ({
       }
     },
   });
+
+  /** The phone turned out to be slow. The camera gives smaller pictures when it is opened the next time. */
+  function relax(): void {
+    tell({ type: 'slow-phone' });
+    void link.call('saveMemory', {});
+    // What was collected so far was meant to be merged.
+    live.dropFrames();
+  }
 
   /**
    * Notices when a camera that showed something shows nothing at all any more.

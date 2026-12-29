@@ -102,6 +102,18 @@ That iOS runs out of memory is an assumption. The estimates are 195 MB for a sta
 
 Added on 2026-12-29, after no iPhone had ever taken a picture by itself ([iPhone 17 and iPhone 13 Pro](../../../docs/device-lab.md#iphone-17-and-iphone-13-pro-2026-12-29-evening)). The time of a frame is the browser's as long as that moves on, because it says when the picture was taken. When it stands still or goes back, `performance.now()` counts instead. Phones whose browser tells the time notice nothing.
 
+### D6e Slow phones do one thing at a time
+
+Added on 2026-12-29, after a Galaxy S22 felt laggy ([Galaxy S22](../../../docs/device-lab.md#galaxy-s22-2026-12-29)).
+
+- **A phone is slow when the middle of five looks for the page takes more than 350 ms.** The Galaxy takes about 420, a Pixel 10 Pro XL 120, an iPhone 13 Pro 100. The first run of the model was considered as a sign, too. It comes once, so one hiccup could make a fast phone work with less, and the camera is open by then anyway. It stays slow until the web page is loaded again.
+- **Looking and collecting take turns.** Side by side they only slow each other down. While nobody holds still, 120 ms of pause follow each look. The shutter never waits for a look.
+- **It works as after a lost graphics context (D6c):** no merging, two frames at hand, every page packed, about 5 megapixels when the camera is opened the next time. An open camera keeps its size, because opening it again would interrupt people. One way of saving is enough.
+- **The outline glides for a third of the time between two looks,** at most 200 ms. With the usual 60 ms it went and stopped.
+- **`memory: 'high'` turns this off,** for apps that want the full quality, and for the tests and the benchmark, whose results must not depend on the computer.
+
+A computer limited to 0.4 of a core, where a look takes as long as on the Galaxy, one run each: a look took 179 instead of 430 ms, the page was looked for 2.6 instead of 2.4 times a second, and 58 instead of 46 pictures a second were drawn.
+
 ### D7 The page keeps its true proportions
 
 The aspect ratio is computed from the four corners and the camera geometry, not from their bounding box. A ratio close to A4, A5 or Letter snaps to it. Otherwise the computed ratio stays. The uncropped source is kept with each page until it is released, so corners can be corrected later without a new photo.

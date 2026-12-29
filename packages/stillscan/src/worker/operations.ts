@@ -148,7 +148,7 @@ const wait = (milliseconds: number): Promise<void> =>
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export const createOperations = () => {
   const graphics = createGraphicsProvider();
-  /** The page asks for it, or has seen a loss before, perhaps in another scanner. */
+  /** The page asks for it, has seen a loss before, perhaps in another scanner, or found the phone to be slow. */
   let wasLowBefore = false;
   /** Whether the built-in stage may merge frames in this browser. */
   let mayMerge = true;
@@ -614,7 +614,7 @@ export const createOperations = () => {
       readonly capture: Partial<CaptureSettings>;
       /** The page's time, by `clock`. */
       readonly now: number;
-      /** A worker of this page has lost its GPU before. */
+      /** A worker of this page has lost its GPU before, or the phone is slow. */
       readonly isMemoryLow: boolean;
       /** Whether merging is safe in this browser. */
       readonly mayMergeFrames: boolean;
@@ -628,6 +628,12 @@ export const createOperations = () => {
       captureSettings = capture;
       wasLowBefore = isMemoryLow;
       mayMerge = mayMergeFrames;
+      return succeed(undefined);
+    },
+
+    /** From the next collection on: the phone turned out to be slow. */
+    saveMemory: async (): Answer<undefined> => {
+      wasLowBefore = true;
       return succeed(undefined);
     },
 

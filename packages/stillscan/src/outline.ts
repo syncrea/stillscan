@@ -7,6 +7,7 @@ import {
 } from '@stillscan/core';
 import {
   cornersAt,
+  GLIDE_TIME,
   trackCorners,
   type CornerTrack,
 } from '@stillscan/detection';
@@ -18,9 +19,15 @@ const VISIBLE = 0.0005;
 /** Milliseconds after which the outline has arrived where the last detection put it. */
 const ARRIVAL = 400;
 
+/** Milliseconds a slow phone may take for 63 % of the way, and its share of the time between two looks. */
+const LONGEST_GLIDE = 200;
+const GLIDE_SHARE = 1 / 3;
+
 export interface OutlineOptions {
   /** Called at most once per picture on screen, and only while the outline moves. */
   readonly onChange: (outline: PageOutline | undefined) => void;
+  /** Whether looks are so far apart that the outline would jump from one to the next. */
+  readonly isSlow: () => boolean;
 }
 
 /** Turns a few detections a second into an outline that glides. */
@@ -30,7 +37,10 @@ export interface Outline {
   readonly clear: () => void;
 }
 
-export const createOutline = ({ onChange }: OutlineOptions): Outline => {
+export const createOutline = ({
+  onChange,
+  isSlow,
+}: OutlineOptions): Outline => {
   let track: CornerTrack | undefined;
   let size: Size | undefined;
   let shown: Quad | undefined;
@@ -59,7 +69,8 @@ export const createOutline = ({ onChange }: OutlineOptions): Outline => {
     request = undefined;
     const now = performance.now();
     show(track && cornersAt(track, now));
-    if (track && now - track.updatedAt < ARRIVAL) {
+    const arrival = (ARRIVAL * (track?.glideTime ?? GLIDE_TIME)) / GLIDE_TIME;
+    if (track && now - track.updatedAt < arrival) {
       request = requestAnimationFrame(draw);
     }
   };
@@ -84,7 +95,15 @@ export const createOutline = ({ onChange }: OutlineOptions): Outline => {
         clear();
         size = pictureSize;
       }
-      track = trackCorners(track, detection, performance.now());
+      const now = performance.now();
+      const glideTime =
+        track && isSlow()
+          ? Math.min(
+              Math.max((now - track.updatedAt) * GLIDE_SHARE, GLIDE_TIME),
+              LONGEST_GLIDE,
+            )
+          : GLIDE_TIME;
+      track = trackCorners(track, detection, now, glideTime);
       if (!track) {
         show(undefined);
       } else {

@@ -45,6 +45,17 @@ const simulate = (detections: readonly Detection[]) => {
 const isQuad = (quad: Quad | undefined): quad is Quad => quad !== undefined;
 
 describe('trackCorners', () => {
+  it('glides on until the next detection when they are far apart', () => {
+    const still = trackCorners(undefined, found(PAGE), 0);
+    const moving = trackCorners(still, found(shifted(300)), 500, 170);
+    const x = (time: number): number =>
+      moving ? cornersAt(moving, time).topLeft.x - 200 : 0;
+    expect(x(700)).toBeGreaterThan(150);
+    // With the usual glide it would have stopped long ago.
+    expect(x(900) - x(700)).toBeGreaterThan(50);
+    expect(x(2000)).toBeCloseTo(300, 0);
+  });
+
   it('stays calm while the detections jitter', () => {
     const random = createRandom(1);
     const jitter = PAGE_SIZE * 0.002;

@@ -302,3 +302,15 @@ Versions 0.1.3 through `/phone-test/`, one visit each: iPhone 17 (iOS 27.2.1, Ch
 - **Not explained: wrong edges** on the iPhone 17, and one step on the iPhone 13 Pro in dim light. These reports hold no pictures.
 
 What was changed is in D6d of the design. **It has not been tried on an iPhone yet.** With it iPhones collect frames before the shutter for the first time, which takes more memory than before.
+
+## Galaxy S22, 2026-12-29
+
+Version 0.1.3 through `/phone-test/`, one visit. SM-S901B with a Samsung Xclipse 920, Android 16, Chrome 159, 8 GB, picture of 3060 x 4080. It felt slow, and the outline jumped.
+
+- **One look for the page took about 420 ms,** three to four times as long as on the Pixel 10 Pro XL. Most of it is the model: the search in the finished picture, which copies nothing, took 315 to 440 ms.
+- **It tried to merge in every step and never did.** Noise was 0.030 to 0.047. Opening, aligning and merging took 1.4 to 3.5 s per page, and each came from a single frame (`too-few-sharp`).
+- **A page was ready after 4.8 to 6.8 s,** 2.0 to 2.4 s of it for the look of the page.
+- **The long test crashed the browser page after 7 pages.** The time per page rose from 5.2 to 19.9 s, and the pages took 203 MB. No graphics context was lost. Memory or heat are likely, neither is proven.
+- **The edges of the finished page were wrong in all three steps.** Those corners are looked for again in the finished picture, so slowness hardly explains it. The report holds no pictures.
+
+What was changed is in D6e of the design. **It has not been tried on a phone yet.** The long test now notes the steps and the memory of every page.

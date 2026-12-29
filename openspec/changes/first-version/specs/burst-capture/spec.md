@@ -119,7 +119,7 @@ The SDK SHALL return the sharpest frame when stacking fails or when its result l
 
 ### Requirement: Merge only where it is safe
 
-The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the graphics context was lost, until the web page is loaded again.
+The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the graphics context was lost or the phone turned out to be slow, until the web page is loaded again.
 
 #### Scenario: Noisy light on an iPhone
 
@@ -134,13 +134,28 @@ The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the 
 
 #### Scenario: A phone that copes
 
-- **WHEN** the graphics context was never lost and `memory` is `auto`
+- **WHEN** the graphics context was never lost, the phone is not slow and `memory` is `auto`
 - **THEN** the scanner asks for the full picture and merges as usual
 
 #### Scenario: Memory is short
 
-- **WHEN** the context was lost before, or `memory` is `low`
+- **WHEN** the context was lost before, the phone turned out to be slow, or `memory` is `low`
 - **THEN** the scanner asks the camera for about 5 megapixels, merges no frames, and packs every page soon after it was made
+
+### Requirement: Relieve slow phones
+
+The SDK SHALL notice a phone that takes long to look for the page, and SHALL then look and collect frames in turns instead of at the same time, unless `memory` is `high`.
+
+#### Scenario: A slow phone
+
+- **WHEN** the middle of five looks for the page takes more than 350 ms
+- **THEN** no frame is collected while the page is looked for, except after the shutter
+- **AND** the app receives the diagnostic `slow-phone`
+
+#### Scenario: A fast phone that is busy
+
+- **WHEN** single looks take longer than that
+- **THEN** nothing changes
 
 ### Requirement: Limit memory
 
