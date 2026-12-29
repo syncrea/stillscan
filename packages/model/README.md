@@ -25,6 +25,8 @@ const model = pageDetector({ url: '/page-detector-256-fp16.onnx' });
 
 The file can also be imported as `@syncrea/stillscan-model/page-detector-256-fp16.onnx`. The model is requested from that address only.
 
+For Python and other languages, the same file is on Hugging Face with an example: [syncrea/stillscan-page-detector](https://huggingface.co/syncrea/stillscan-page-detector). The scanner loads nothing from there.
+
 ## Where the weights come from
 
 |          |                                                                                                                                      |
