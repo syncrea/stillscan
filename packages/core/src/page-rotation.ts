@@ -1,15 +1,15 @@
 import type { Size } from './geometry';
 import type { PageProportions } from './page-size';
 
-const PAGE_ROTATIONS = [0, 90, 180, 270] as const;
-
 // Not the `turn` of a `FrameContent`: that one makes a camera frame upright
 // before anything else happens to it. Frames are turned, pages are rotated.
 /**
  * Degrees by which a page is rotated clockwise for the exported image. 0 is
  * the page as it was straightened.
  */
-export type PageRotation = (typeof PAGE_ROTATIONS)[number];
+export type PageRotation = 0 | 90 | 180 | 270;
+
+const PAGE_ROTATIONS: readonly PageRotation[] = [0, 90, 180, 270];
 
 /** What changes about a page's image when it is rotated. */
 interface PageShape {
