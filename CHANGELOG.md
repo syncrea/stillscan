@@ -1,3 +1,17 @@
+## 0.1.4 (2026-12-29)
+
+### 🚀 Features
+
+- **docs:** note the browser's picture times in the phone test ([3ee55b3](https://github.com/syncrea/stillscan/commit/3ee55b3))
+
+### 🩹 Fixes
+
+- **camera:** count the time of pictures when the browser tells the same one again ([d190ea9](https://github.com/syncrea/stillscan/commit/d190ea9))
+
+### ❤️ Thank You
+
+- Gion @chartist-js
+
 ## 0.1.3 (2026-12-29)
 
 ### 🚀 Features
