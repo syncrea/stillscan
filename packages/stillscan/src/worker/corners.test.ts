@@ -1,4 +1,4 @@
-import type { Quad } from '@stillscan/core';
+import { mapQuad, type Quad } from '@stillscan/core';
 import { chooseCorners } from './corners';
 
 const expected: Quad = {
@@ -26,6 +26,21 @@ describe('chooseCorners', () => {
     expect(chosen.topLeft).toEqual(moved.topLeft);
     expect(chosen.bottomRight.x).toBeCloseTo(862);
     expect(chosen.bottomRight.y).toBeCloseTo(1185);
+  });
+
+  it('notices a single corner that is only a little off', () => {
+    const wrong = { ...moved, bottomRight: { x: 864, y: 1225 } };
+    expect(chooseCorners(wrong, expected).bottomRight.y).toBeCloseTo(1185);
+  });
+
+  it('trusts the new corners when the phone was turned', () => {
+    // By 3 degrees around the top left: every corner moves differently.
+    const [cos, sin] = [Math.cos(0.052), Math.sin(0.052)];
+    const turned = mapQuad(expected, ({ x, y }) => ({
+      x: 50 + (x - 50) * cos - (y - 60) * sin,
+      y: 60 + (x - 50) * sin + (y - 60) * cos,
+    }));
+    expect(chooseCorners(turned, expected)).toBe(turned);
   });
 
   it('keeps the old corners when several are out of place', () => {
