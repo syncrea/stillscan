@@ -100,6 +100,19 @@ That iOS runs out of memory is an assumption. The estimates are 195 MB for a sta
 
 The aspect ratio is computed from the four corners and the camera geometry, not from their bounding box. A ratio close to A4, A5 or Letter snaps to it. Otherwise the computed ratio stays. The uncropped source is kept with each page until it is released, so corners can be corrected later without a new photo.
 
+### D7b The rotation is a property of the page, and applied when a file is written
+
+Added on 2026-12-29. A page can come out sideways or upside down, for example when the paper lies crosswise or a photo was imported. An app needs a button for that.
+
+- **Absolute, clockwise, in quarters.** `setRotation(id, 90)` twice is 90, not 180. So a repeated or late call does no harm, and 0 is always the way back.
+- **The kept pictures stay as they are.** Only `exportPage` rotates, after scaling down. So nothing is lost however often somebody taps, a tap answers at once, and it takes no graphics memory, which is what iPhones lack (D6c). The price is a slower export of a rotated page. Rotating the kept image instead would have to be repeated after every new look and new corners.
+- **Corners never rotate.** `quad`, `sourceSize`, `setCorners` and `exportSource` refer to the kept source picture. A corner editor works on that picture and need not know the rotation.
+- **`size` and `proportions` describe the exported image.** `aspectRatio` has always been width over height of the page image. If it stayed behind, an app that lays out a PDF page with it would squeeze the picture. The paper format is the same in both directions.
+- **A wrong number is a failure,** `export-failed`, as for a look that cannot be made. TypeScript refuses it anyway, so a new code would only cost every app a text for something people never see.
+- **It is not the turn of camera frames.** That one, `FrameContent.turn`, makes the frames of iPhones upright before anything else happens (D6c). In the code frames are turned and pages are rotated.
+
+Out of scope: finding the right direction automatically, and free angles.
+
 ### D8 Enhancement only redistributes what is there
 
 The presets `original`, `colour`, `grey` and `black-white` are lists of steps with parameters: even out the light, white balance, contrast, sharpen, adaptive threshold. Sharpening is stronger when more frames were stacked, because there is less noise to amplify. The default is `colour`.

@@ -41,6 +41,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 5.1 Straightening in WebGL2 with the true proportions
 - [x] 5.2 Enhancement steps and presets
 - [x] 5.3 Export with format, quality and maximum size
+- [x] 5.4 Rotate a page in quarters (D7b): `setRotation` in the SDK and in the simulated scanner, applied when a file is written
 
 ## 6. Session
 
@@ -69,6 +70,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 9.1 Tokens and the `labels` object with English defaults
 - [x] 9.2 Viewfinder, corner editor, review, pages, and the complete scanner
 - [x] 9.3 Keyboard, screen reader and reduced motion
+- [x] 9.4 A button in the review that rotates the page (after 5.4)
 
 ## 10. Docs site (brand and shell with 1; content after 8 and 9)
 

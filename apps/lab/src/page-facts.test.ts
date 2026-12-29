@@ -12,6 +12,7 @@ const page: Omit<PageInfo, 'source'> = {
   },
   sourceSize: { width: 2900, height: 4000 },
   proportions: { aspectRatio: 0.7071, format: 'a-series' },
+  rotation: 0,
   size: { width: 2800, height: 3960 },
   enhancement: { preset: 'colour' },
 };

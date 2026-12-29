@@ -36,6 +36,7 @@ const file = await exportPage(image.value, { format: 'jpeg' }, { signal });
   and stays.
 - A format the browser cannot write fails with `export-failed`. Ask
   `canExport(format)` first.
+- `rotation` in the options of an export moves pixels and blends none.
 
 To see what the presets do to simulated photos, draw the pictures into
 `tmp/gallery` (not in git):

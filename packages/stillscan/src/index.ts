@@ -46,6 +46,7 @@ export type {
   PageInfo,
   PagePresenceOutput,
   PageProportions,
+  PageRotation,
   PageSource,
   Point,
   Quad,

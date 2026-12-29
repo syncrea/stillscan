@@ -2,6 +2,7 @@ import type {
   Enhancement,
   ExportOptions,
   PageInfo,
+  PageRotation,
   Quad,
   Result,
   ScannerError,
@@ -146,12 +147,36 @@ export interface Scanner {
   /** Adds a page from an existing picture. Works without the camera. */
   importImage(image: Blob, options?: CaptureOptions): Promise<Result<PageInfo>>;
 
-  /** Straightens a page again with other corners, in pixels of its source picture. */
+  /**
+   * Straightens a page again with other corners, in pixels of its source
+   * picture. That picture is never rotated, so the corners are the same
+   * whatever the page's rotation is. The page keeps its rotation.
+   */
   setCorners(pageId: string, quad: Quad): Promise<Result<PageInfo>>;
   /** Gives a page another look. It is made from the straightened page, so changing it often costs no quality. */
   setEnhancement(
     pageId: string,
     enhancement: Enhancement,
+  ): Promise<Result<PageInfo>>;
+  /**
+   * Rotates a page clockwise, for example when it came out sideways or upside
+   * down. The value counts from the page as it was straightened and not from
+   * the last rotation, so 0 always brings the original back. `exportPage`
+   * writes the rotated page.
+   *
+   * It costs no quality, however often it is called, and new corners and
+   * another look keep it. A page that is taken again starts at 0. Any other
+   * number fails with `export-failed`, and the page stays as it was.
+   *
+   * @example
+   * ```ts
+   * const next = ((page.rotation + 90) % 360) as PageRotation;
+   * await scanner.setRotation(page.id, next);
+   * ```
+   */
+  setRotation(
+    pageId: string,
+    rotation: PageRotation,
   ): Promise<Result<PageInfo>>;
   /** Moves a page to another place in the list. The first one is 0. An unknown id changes nothing. */
   movePage(pageId: string, toIndex: number): void;
@@ -160,12 +185,12 @@ export interface Scanner {
   /** Removes all pages and releases their pictures. */
   clearPages(): void;
 
-  /** The finished page as a file. */
+  /** The finished page as a file, rotated as `setRotation` says. The pixels themselves are rotated, there is no note about it in the file. */
   exportPage(
     pageId: string,
     options?: Partial<ExportOptions>,
   ): Promise<Result<Blob>>;
-  /** The picture before straightening, for correcting the corners. */
+  /** The picture before straightening, for correcting the corners. It is never rotated, so `PageInfo.quad` fits it as it is. */
   exportSource(
     pageId: string,
     options?: Partial<ExportOptions>,

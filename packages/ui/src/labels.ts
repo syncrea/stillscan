@@ -2,6 +2,7 @@ import type {
   EnhancementPreset,
   ErrorCode,
   HintCode,
+  PageRotation,
   Quad,
   Size,
 } from '@syncrea/stillscan';
@@ -66,6 +67,10 @@ export interface ScannerLabels {
     readonly looks: string;
     readonly retake: string;
     readonly corners: string;
+    /** Names the button with the rotation icon. Without it, the English text shows. */
+    readonly rotate?: string;
+    /** Only spoken, with the clockwise rotation the page has now. Without it, the English text is spoken. */
+    readonly rotated?: (rotation: PageRotation) => string;
     readonly keep: string;
   };
   readonly cornerEditor: {
@@ -116,7 +121,8 @@ export interface ScannerLabels {
 export type LabelOverrides = PartialLabels<ScannerLabels>;
 
 type PartialLabels<T> = {
-  readonly [K in keyof T]?: T[K] extends string | ((...args: never[]) => string)
+  readonly [K in keyof T]?: NonNullable<T[K]> extends
+    string | ((...args: never[]) => string)
     ? T[K]
     : PartialLabels<T[K]>;
 };
@@ -194,7 +200,7 @@ export const DEFAULT_LABELS: ScannerLabels = {
       text: 'Choose a smaller one, or take the picture here.',
     },
     'export-failed': {
-      title: 'The page could not be saved',
+      title: 'The page could not be prepared',
       text: 'Try again. If it keeps failing, retake the page.',
     },
     'not-running': {
@@ -272,6 +278,11 @@ export const DEFAULT_LABELS: ScannerLabels = {
     looks: 'Look',
     retake: 'Retake',
     corners: 'Corners',
+    rotate: 'Rotate page',
+    rotated: (rotation) =>
+      rotation === 0
+        ? 'Page no longer rotated'
+        : `Page rotated by ${rotation} degrees`,
     keep: 'Keep page',
   },
   cornerEditor: {
@@ -329,6 +340,11 @@ const merge = (defaults: unknown, overrides: unknown): unknown =>
       : defaults
     : (overrides ?? defaults);
 
+/** All texts, also those an app may leave out of a complete set. */
+export type ResolvedLabels = ScannerLabels & {
+  readonly review: Required<ScannerLabels['review']>;
+};
+
 /** The defaults with an app's own texts. */
-export const resolveLabels = (overrides?: LabelOverrides): ScannerLabels =>
-  merge(DEFAULT_LABELS, overrides) as ScannerLabels;
+export const resolveLabels = (overrides?: LabelOverrides): ResolvedLabels =>
+  merge(DEFAULT_LABELS, overrides) as ResolvedLabels;

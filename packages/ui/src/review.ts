@@ -11,21 +11,29 @@ import {
   type TemplateResult,
 } from 'lit';
 import { StillscanElement } from './base-element';
+import { rotateIcon } from './icons';
 import { ImageLoader } from './image-loader';
+import {
+  rotateFurther,
+  rotationUnderWay,
+  type RotationUnderWay,
+} from './rotation';
 import { sharedStyles } from './styles';
 
 const PREVIEW_SIZE = 2000;
 
 /**
- * One page to check: pick a look, retake it, correct the corners, or keep it.
+ * One page to check: pick a look, rotate it, correct the corners, retake it,
+ * or keep it.
  *
+ * @csspart rotate - The button that rotates the page.
  * @csspart image - The page.
  * @csspart looks - The choice of looks.
  * @csspart keep - The main button.
  * @fires stillscan-keep - The page is fine.
  * @fires stillscan-retake - The person wants to take it again.
  * @fires stillscan-edit-corners - The person wants to correct the corners.
- * @fires stillscan-error - The page did not load or the look failed.
+ * @fires stillscan-error - The page did not load, or the look or the rotation failed.
  */
 export class StillscanReview extends StillscanElement {
   static override properties: PropertyDeclarations = {
@@ -37,6 +45,8 @@ export class StillscanReview extends StillscanElement {
 
   /** The look that is being applied. */
   #pendingLook?: EnhancementPreset;
+  /** The rotation that brings the main button back when it ends. */
+  #awaitedRotation?: RotationUnderWay;
   readonly #images = new ImageLoader(
     () => this.requestUpdate(),
     this.reportError,
@@ -68,6 +78,9 @@ export class StillscanReview extends StillscanElement {
       ),
     );
     const detail = { pageId: page.id };
+    const rotation = rotationUnderWay(scanner, page.id);
+    void this.#awaitRotation(rotation);
+    const isBusy = this.#pendingLook !== undefined || rotation !== undefined;
     return html`
       <div class="frame">
         <div class="top">
@@ -78,6 +91,14 @@ export class StillscanReview extends StillscanElement {
             ${review.retake}
           </button>
           <h2 class="spoken" tabindex="-1">${review.title(index + 1)}</h2>
+          <button
+            class="quiet rotate"
+            part="rotate"
+            aria-label=${review.rotate}
+            @click=${() => this.#rotate(page.id)}
+          >
+            ${rotateIcon}
+          </button>
           <button
             class="quiet"
             @click=${() => this.emit('stillscan-edit-corners', detail)}
@@ -111,8 +132,8 @@ export class StillscanReview extends StillscanElement {
           <button
             class="main"
             part="keep"
-            ?disabled=${this.#pendingLook !== undefined}
-            @click=${() => this.emit('stillscan-keep', detail)}
+            ?disabled=${isBusy}
+            @click=${() => this.#keep(page.id)}
           >
             ${review.keep}
           </button>
@@ -165,9 +186,53 @@ export class StillscanReview extends StillscanElement {
     }
   }
 
+  async #rotate(pageId: string): Promise<void> {
+    const { scanner } = this;
+    const rotating = this.track((current) => rotateFurther(current, pageId));
+    this.requestUpdate();
+    const result = await rotating;
+    if (result?.success) {
+      if (this.scanner === scanner && this.pageId === pageId) {
+        this.announce(this.texts.review.rotated(result.value.rotation));
+      }
+    } else if (
+      result &&
+      // Nobody waits for a page that was removed meanwhile.
+      scanner?.snapshot.pages.some(({ id }) => id === pageId)
+    ) {
+      this.reportError(result.error);
+    }
+  }
+
+  /** Draws again when the rotation ends, also one that an earlier review started. */
+  async #awaitRotation(rotation?: RotationUnderWay): Promise<void> {
+    if (rotation && rotation !== this.#awaitedRotation) {
+      this.#awaitedRotation = rotation;
+      await rotation.ended;
+      this.requestUpdate();
+    }
+  }
+
+  #keep(pageId: string): void {
+    // The button may not be drawn as disabled yet.
+    if (!this.scanner || !rotationUnderWay(this.scanner, pageId)) {
+      this.emit('stillscan-keep', { pageId });
+    }
+  }
+
   static override styles = [
     ...sharedStyles,
     css`
+      /* A second row when the words are long or enlarged. */
+      .top {
+        flex-wrap: wrap;
+        column-gap: 0;
+      }
+      .rotate {
+        display: grid;
+        flex: none;
+        place-items: center;
+      }
       .stage {
         display: grid;
         place-items: center;

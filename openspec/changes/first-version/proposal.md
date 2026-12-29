@@ -6,7 +6,7 @@ Web apps that ask people to photograph a document get poor pictures: one frame, 
 
 ## What Changes
 
-- A headless SDK, `@syncrea/stillscan`: camera, page detection, burst, straightening, enhancement, hints, auto-capture, corner correction, photo import and multi-page sessions.
+- A headless SDK, `@syncrea/stillscan`: camera, page detection, burst, straightening, enhancement, hints, auto-capture, corner correction, page rotation, photo import and multi-page sessions.
 - A web component package, `@syncrea/stillscan-ui`: a complete scanner themed through design tokens. It is also the example app.
 - A model package, `@syncrea/stillscan-model`: our own page detector, trained on material without licence questions. It is the default.
 - A second one, `@syncrea/stillscan-model-docaligner`: DocAligner LCNet100, the alternative.
@@ -19,7 +19,7 @@ Web apps that ask people to photograph a document get poor pictures: one frame, 
 - `camera`: permission, camera choice, resolution and errors.
 - `page-detection`: finding the page with a replaceable model.
 - `burst-capture`: choosing, aligning and stacking frames, with a fallback.
-- `page-image`: straightening, corner correction, enhancement and export.
+- `page-image`: straightening, corner correction, rotation, enhancement and export.
 - `scan-session`: hints, auto-capture, photo import and multiple pages.
 - `scanner-ui`: the themeable web components.
 - `detector-training`: our own model and how it earns its place.

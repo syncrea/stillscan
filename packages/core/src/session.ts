@@ -1,6 +1,7 @@
 import type { CaptureOrigin } from './capture';
 import type { Enhancement } from './enhancement';
 import type { Size } from './geometry';
+import type { PageRotation } from './page-rotation';
 import type { PageProportions } from './page-size';
 import type { Quad } from './quad';
 
@@ -34,13 +35,22 @@ export interface PageInfo {
   readonly source: PageSource;
   /** `false` when no page was found and the whole picture was taken. */
   readonly isDetected: boolean;
-  /** The corners in use, in pixels of the kept source picture. */
+  /**
+   * The corners in use, in pixels of the kept source picture. That picture is
+   * never rotated: draw the corners on what `exportSource` returns, whatever
+   * `rotation` says.
+   */
   readonly quad: Quad;
-  /** Size of the kept source picture. */
+  /** Size of the kept source picture. A rotation of the page does not change it. */
   readonly sourceSize: Size;
-  /** The proportions the page was straightened to. */
+  /** By how many degrees the page is rotated clockwise, see `setRotation`. 0 for a new page. */
+  readonly rotation: PageRotation;
+  /**
+   * The proportions of the page image. They fit `size`, so `aspectRatio` is
+   * the other way round while the page is rotated by 90 or 270 degrees.
+   */
   readonly proportions: PageProportions;
-  /** Size of the page image. */
+  /** Size of the page image as `exportPage` writes it. A rotation by 90 or 270 degrees swaps width and height. */
   readonly size: Size;
   /** The look in use. */
   readonly enhancement: Enhancement;
