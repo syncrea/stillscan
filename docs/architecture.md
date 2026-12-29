@@ -164,7 +164,9 @@ sequenceDiagram
 6. **Rectify.** The true proportions come from the corners and the camera's focal length, then snap to A4/A5 or Letter when they are close.
 7. **Enhance.** A look is a list of steps with parameters. It always starts from the straightened page.
 8. **Keep.** The page store holds three pictures per page: the `source` for new corners, the `straightened` page for another look, and the finished `image`. Pages that were not used last are packed into files to save memory.
-9. **Export.** The image is scaled down if asked and encoded.
+9. **Export.** The image is scaled down if asked, rotated if the page is, and encoded.
+
+**Rotating a page** (`setRotation`) changes only its entry in the page list. The three pictures stay as they are, and the maker rotates when it writes the `image` to a file ([`export.ts`](../packages/imaging/src/export.ts)). So it costs no quality and no GPU memory, and nothing has to be repeated after new corners or another look. `size` and `proportions` of a `PageInfo` describe the rotated image; `quad` and `sourceSize` belong to the `source`, which is never rotated. This has nothing to do with the turn of a camera frame in step 1: frames are turned before anything else happens, pages are rotated at the very end ([`page-rotation.ts`](../packages/core/src/page-rotation.ts)).
 
 Coordinates are in pixels of the picture they belong to. The origin is the outer corner of the top left pixel (see [`geometry.ts`](../packages/core/src/geometry.ts)). A cropped frame knows where it was cut out through its `origin`.
 

@@ -14,7 +14,6 @@ import {
   type Detection,
   type EnhancementStep,
   type ErrorCode,
-  type ExportOptions,
   type Frame,
   type FrameScore,
   type PageProportions,
@@ -39,6 +38,7 @@ import {
   createExporter,
   createRectifyStage,
   DEFAULT_MAX_PIXELS,
+  type WriteOptions,
 } from '@stillscan/imaging';
 import { connect, type WorkerClient } from '@stillscan/runtime';
 import type { CaptureStep, PageBrightness, PictureTimings } from '../options';
@@ -835,12 +835,12 @@ export const createOperations = () => {
       return succeed({ image: image.value, milliseconds });
     },
 
-    /** Writes a picture to a file. */
+    /** Writes a picture to a file. A page's rotation only happens here: its pictures are kept as they are. */
     write: (
       {
         frame,
         options,
-      }: { readonly frame: Frame; readonly options: ExportOptions },
+      }: { readonly frame: Frame; readonly options: WriteOptions },
       context: StageContext,
     ): Answer<Blob> =>
       withSecondChance(() => exportPicture(frame, options, context), context),

@@ -73,6 +73,7 @@ const pageInfo = (id: string): PageInfo => ({
   quad: pageAt(),
   sourceSize: PICTURE,
   proportions: { aspectRatio: Math.SQRT1_2, format: 'a-series' },
+  rotation: 0,
   size: { width: 1728, height: 2444 },
   enhancement: { preset: 'colour' },
 });

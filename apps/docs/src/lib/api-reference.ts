@@ -80,6 +80,7 @@ export const API_GROUPS: readonly ApiGroup[] = [
       'StopReason',
       'FallbackReason',
       'PageProportions',
+      'PageRotation',
       'Quad',
       'Point',
       'Rect',

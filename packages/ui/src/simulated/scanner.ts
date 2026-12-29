@@ -7,6 +7,7 @@ import type {
   PageInfo,
   Point,
   PageOutline,
+  PageRotation,
   Quad,
   Result,
   Scanner,
@@ -20,6 +21,7 @@ import {
   createCanvas,
   drawDesk,
   drawSheet,
+  rotate,
   SHEET_COUNT,
   SHEET_SIZE,
   straighten,
@@ -46,6 +48,7 @@ export type SimulatedCall =
   | 'importImage'
   | 'setCorners'
   | 'setEnhancement'
+  | 'setRotation'
   | 'exportPage'
   | 'exportSource';
 
@@ -76,7 +79,11 @@ export interface SimulatedScanner extends Scanner {
 
 interface StoredPage {
   readonly source: HTMLCanvasElement;
+  /** What the page is like with the rotation 0. */
+  readonly straight: Pick<PageInfo, 'size' | 'proportions'>;
 }
+
+const ROTATIONS: readonly PageRotation[] = [0, 90, 180, 270];
 
 const DETECTION_INTERVAL = 160;
 const FRAME_INTERVAL = 66;
@@ -336,20 +343,24 @@ export const createSimulatedScanner = ({
   ): PageInfo => {
     pageCount += 1;
     const id = `page-${pageCount}`;
-    stored.set(id, { source });
     const size = rest.isDetected
       ? SHEET_SIZE
       : { width: source.width, height: source.height };
-    return {
-      ...rest,
-      id,
-      quad,
+    const straight: StoredPage['straight'] = {
       size,
-      sourceSize: { width: source.width, height: source.height },
       proportions: {
         aspectRatio: size.width / size.height,
         format: rest.isDetected ? 'a-series' : 'custom',
       },
+    };
+    stored.set(id, { source, straight });
+    return {
+      ...rest,
+      ...straight,
+      id,
+      quad,
+      sourceSize: { width: source.width, height: source.height },
+      rotation: 0,
       enhancement: { preset },
     };
   };
@@ -461,6 +472,27 @@ export const createSimulatedScanner = ({
       ),
     });
     return succeed(changed);
+  };
+
+  const setRotation: Scanner['setRotation'] = async (pageId, wanted) => {
+    const straight = stored.get(pageId)?.straight;
+    // The number from the list, because -0 is equal to 0 but not the same.
+    const rotation = ROTATIONS.find((known) => known === wanted);
+    if (!straight || rotation === undefined) {
+      return (
+        takeFailure('setRotation') ??
+        fail(straight ? 'export-failed' : 'unknown-page')
+      );
+    }
+    const { size, proportions } = straight;
+    const isOnItsSide = rotation === 90 || rotation === 270;
+    return change('setRotation', pageId, {
+      rotation,
+      size: isOnItsSide ? { width: size.height, height: size.width } : size,
+      proportions: isOnItsSide
+        ? { ...proportions, aspectRatio: 1 / proportions.aspectRatio }
+        : proportions,
+    });
   };
 
   const toBlob = async (
@@ -629,6 +661,7 @@ export const createSimulatedScanner = ({
       change('setCorners', pageId, { quad, isDetected: true }),
     setEnhancement: async (pageId, enhancement) =>
       change('setEnhancement', pageId, { enhancement }),
+    setRotation,
     movePage: (pageId, toIndex) => {
       const page = snapshot.pages.find(({ id }) => id === pageId);
       if (page) {
@@ -643,13 +676,14 @@ export const createSimulatedScanner = ({
     exportPage: async (pageId, options) => {
       const failure = takeFailure('exportPage');
       const page = snapshot.pages.find(({ id }) => id === pageId);
-      const source = stored.get(pageId)?.source;
-      if (failure || !page || !source) {
+      const kept = stored.get(pageId);
+      if (failure || !page || !kept) {
         return failure ?? fail('unknown-page');
       }
-      const { enhancement, quad, size } = page;
+      const { enhancement, quad, rotation } = page;
       const look = 'preset' in enhancement ? enhancement.preset : 'original';
-      return toBlob(straighten(source, quad, size, look), options);
+      const straight = straighten(kept.source, quad, kept.straight.size, look);
+      return toBlob(rotate(straight, rotation), options);
     },
     exportSource: async (pageId, options) => {
       const failure = takeFailure('exportSource');

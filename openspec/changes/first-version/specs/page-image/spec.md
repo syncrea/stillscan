@@ -25,6 +25,42 @@ The SDK SHALL straighten a page again with corners the app provides, without a n
 - **WHEN** the four corners cross or lie on one line
 - **THEN** the call fails with `invalid-corners` and the page stays as it was
 
+### Requirement: Rotate a page
+
+The SDK SHALL rotate a page by 0, 90, 180 or 270 degrees clockwise, counted from the straightened page and not from the last rotation. It SHALL NOT need a new photo, and no number of rotations SHALL lose quality. A new page SHALL have the rotation 0.
+
+#### Scenario: Page that lies on its side
+
+- **WHEN** the app sets the rotation of a page to 90
+- **THEN** an export holds the same pixels, rotated clockwise by a quarter and not mirrored, without an orientation flag in the file
+- **AND** the page's size and proportions are those of the rotated image
+
+#### Scenario: All the way round
+
+- **WHEN** a page is rotated to 90, 180, 270 and back to 0
+- **THEN** an export holds exactly the pixels from before
+
+#### Scenario: Corners of a rotated page
+
+- **WHEN** the app corrects the corners of a rotated page
+- **THEN** the corners refer to the kept source picture, which is never rotated
+- **AND** the new page image keeps the rotation
+
+#### Scenario: Another look, another place
+
+- **WHEN** a rotated page gets another look or is moved in the list
+- **THEN** it keeps its rotation
+
+#### Scenario: Several calls at once
+
+- **WHEN** the app sets the rotation of a page again before the last call has answered, or while the page is being made again
+- **THEN** the calls take effect one after the other, and the page ends with the rotation of the last one
+
+#### Scenario: Impossible rotation
+
+- **WHEN** a value other than 0, 90, 180 and 270 is passed
+- **THEN** the call fails with a code and the page stays as it was
+
 ### Requirement: Enhance the image
 
 The SDK SHALL offer the presets original, colour, grey and black-white with adjustable parameters, and SHALL NOT add content the camera did not see.
@@ -57,3 +93,8 @@ The SDK SHALL export a page as JPEG, PNG or WebP with a chosen quality and maxim
 
 - **WHEN** the app exports with a maximum long side
 - **THEN** the image is scaled down to it and never scaled up
+
+#### Scenario: Limit the size of a rotated page
+
+- **WHEN** the page is rotated by 90 or 270 degrees
+- **THEN** the limit holds for the long side of the rotated image

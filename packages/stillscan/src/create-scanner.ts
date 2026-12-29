@@ -10,7 +10,9 @@ import {
   DEFAULT_CAPTURE_SETTINGS,
   DEFAULT_ENHANCEMENT_PRESET,
   fail,
+  rotatePageShape,
   succeed,
+  toPageRotation,
   validateQuad,
   type Enhancement,
   type ErrorCode,
@@ -59,6 +61,9 @@ interface PageRecord {
   readonly frameCount: number;
   readonly focalLength?: number;
 }
+
+/** The size and proportions of a page before it is rotated. */
+type StraightShape = Pick<PageInfo, 'size' | 'proportions'>;
 
 /** A capture that is going on. */
 interface RunningCapture {
@@ -182,6 +187,8 @@ export const createScanner = ({
   let lastCapturedId: string | undefined;
 
   const records = new Map<string, PageRecord>();
+  /** Kept, because inverting a ratio twice does not always give the same number. */
+  const straightShapes = new Map<string, StraightShape>();
   let pageCount = 0;
   let importCount = 0;
   /** The last piece of work on each page. They run one after the other, each on what the one before left. */
@@ -506,6 +513,7 @@ export const createScanner = ({
       store.release(effect.ids);
       effect.ids.forEach((id) => {
         records.delete(id);
+        straightShapes.delete(id);
         turns.delete(id);
       });
       if (
@@ -600,6 +608,10 @@ export const createScanner = ({
     pageCount++;
     const id = `page-${pageCount}`;
     const { width, height } = picture.image;
+    const shape: StraightShape = {
+      proportions: picture.proportions,
+      size: { width, height },
+    };
     const page: PageInfo = {
       id,
       source,
@@ -609,11 +621,12 @@ export const createScanner = ({
         width: picture.source.width,
         height: picture.source.height,
       },
-      proportions: picture.proportions,
-      size: { width, height },
+      rotation: 0,
+      ...shape,
       enhancement: defaultEnhancement,
     };
     records.set(id, record);
+    straightShapes.set(id, shape);
     store.put(id, {
       source: picture.source,
       straightened: picture.straightened,
@@ -1009,7 +1022,7 @@ export const createScanner = ({
   };
 
   const setCorners: Scanner['setCorners'] = (pageId, quad) =>
-    inTurn(pageId, 'invalid-corners', async ({ enhancement }, record) => {
+    inTurn(pageId, 'invalid-corners', async (page, record) => {
       const valid = validateQuad(quad);
       if (!valid.success) {
         return valid;
@@ -1018,7 +1031,7 @@ export const createScanner = ({
       const made = await store.use(pageId, 'source', (frame) =>
         link.call(
           'straighten',
-          { frame, quad, steps: enhancementSteps(enhancement), ...record },
+          { frame, quad, steps: enhancementSteps(page.enhancement), ...record },
           { keepFrames: true },
         ),
       );
@@ -1030,14 +1043,15 @@ export const createScanner = ({
       if (!store.update(pageId, { straightened, image })) {
         return fail('unknown-page');
       }
+      const shape: StraightShape = { proportions, size: { width, height } };
+      straightShapes.set(pageId, shape);
       dispatch({
         type: 'page-updated',
         id: pageId,
         // Somebody has shown where the page is, so it is no longer the whole picture.
         changes: {
           quad,
-          proportions,
-          size: { width, height },
+          ...rotatePageShape(shape, page.rotation),
           isDetected: true,
         },
       });
@@ -1078,17 +1092,51 @@ export const createScanner = ({
       return findPage(session.scanner.pages, pageId);
     });
 
+  /**
+   * Only remembers the rotation. The kept pictures stay as they are, and
+   * `exportPage` rotates what it writes. It still waits for its turn, because
+   * new corners bring another size.
+   */
+  const setRotation: Scanner['setRotation'] = (pageId, wanted) =>
+    inTurn(pageId, 'export-failed', async () => {
+      const rotation = toPageRotation(wanted);
+      if (rotation === undefined) {
+        return fail(
+          'export-failed',
+          `a page can be rotated by 0, 90, 180 or 270 degrees, not by ${String(wanted)}`,
+        );
+      }
+      const shape = straightShapes.get(pageId);
+      if (!shape) {
+        return fail('unknown-page');
+      }
+      dispatch({
+        type: 'page-updated',
+        id: pageId,
+        changes: { rotation, ...rotatePageShape(shape, rotation) },
+      });
+      return findPage(session.scanner.pages, pageId);
+    });
+
   const exportSlot = (
     pageId: string,
     slot: 'source' | 'image',
     options: Partial<ExportOptions> = {},
   ): Promise<Result<Blob>> =>
-    inTurn(pageId, 'export-failed', async () => {
+    inTurn(pageId, 'export-failed', async ({ rotation }) => {
       const start = performance.now();
       const written = await store.use(pageId, slot, (frame) =>
         link.call(
           'write',
-          { frame, options: { ...options, format: options.format ?? 'jpeg' } },
+          {
+            frame,
+            options: {
+              ...options,
+              format: options.format ?? 'jpeg',
+              // Corners are drawn on the source, so it stays as it is.
+              rotation: slot === 'image' ? rotation : 0,
+            },
+          },
           { keepFrames: true },
         ),
       );
@@ -1183,6 +1231,7 @@ export const createScanner = ({
     importImage,
     setCorners,
     setEnhancement,
+    setRotation,
     movePage: (id, toIndex) => dispatch({ type: 'page-moved', id, toIndex }),
     removePage: (id) => {
       dispatch({ type: 'page-removed', id });
@@ -1205,6 +1254,7 @@ export const createScanner = ({
       link.close();
       store.release([...records.keys()]);
       records.clear();
+      straightShapes.clear();
       turns.clear();
       listeners.clear();
     },

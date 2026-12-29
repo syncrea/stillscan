@@ -13,6 +13,7 @@ import {
   queryButton,
   visibleText,
 } from './testing';
+import type { PageRotation } from '@syncrea/stillscan';
 import type { SimulatedScanner } from './simulated';
 
 const spoken = (element: HTMLElement): string | undefined =>
@@ -366,4 +367,130 @@ describe('stillscan-pages', () => {
     expect(scanner.snapshot.pages[2].id).toBe(first.id);
     expect(opened).not.toHaveBeenCalled();
   });
+});
+
+describe('the rotation of a page in the simulated scanner', () => {
+  const readPage = async (
+    scanner: SimulatedScanner,
+    id: string,
+    maxLongSide?: number,
+  ): Promise<ImageData> => {
+    const file = await scanner.exportPage(id, {
+      format: 'png',
+      ...(maxLongSide !== undefined && { maxLongSide }),
+    });
+    if (!file.success) {
+      throw new Error(file.error.code);
+    }
+    const bitmap = await createImageBitmap(file.value);
+    const { width, height } = bitmap;
+    const context = new OffscreenCanvas(width, height).getContext(
+      '2d',
+    ) as OffscreenCanvasRenderingContext2D;
+    context.drawImage(bitmap, 0, 0);
+    return context.getImageData(0, 0, width, height);
+  };
+
+  const pixelAt = ({ data, width }: ImageData, x: number, y: number): string =>
+    data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4).join();
+
+  it('is exact and clockwise, and swaps the size', async () => {
+    const scanner = await scanPages(1);
+    const [page] = scanner.snapshot.pages;
+    expect(page.rotation).toBe(0);
+    const { width, height } = page.size;
+    const upright = await readPage(scanner, page.id);
+    for (const rotation of [90, 180, 270, 0] as const) {
+      const result = await scanner.setRotation(page.id, rotation);
+      const isSwapped = rotation === 90 || rotation === 270;
+      const size = isSwapped ? { width: height, height: width } : page.size;
+      expect(result).toMatchObject({
+        success: true,
+        value: { rotation, size },
+      });
+      const { aspectRatio } = scanner.snapshot.pages[0].proportions;
+      expect(aspectRatio).toBeCloseTo(size.width / size.height, 6);
+      const image = await readPage(scanner, page.id);
+      expect([image.width, image.height]).toEqual([size.width, size.height]);
+      let wrong = 0;
+      for (let y = 0; y < height; y += 7) {
+        for (let x = 0; x < width; x += 7) {
+          const [toX, toY] = {
+            0: [x, y],
+            90: [height - 1 - y, x],
+            180: [width - 1 - x, height - 1 - y],
+            270: [y, width - 1 - x],
+          }[rotation];
+          wrong += Number(pixelAt(upright, x, y) !== pixelAt(image, toX, toY));
+        }
+      }
+      expect(wrong).toBe(0);
+    }
+    expect(scanner.snapshot.pages).toEqual([page]);
+  });
+
+  it('stays with other corners, another look and another place, and ends with a retake', async () => {
+    const scanner = await scanPages(2);
+    const [page, other] = scanner.snapshot.pages;
+    await scanner.setRotation(page.id, 90);
+    await scanner.setCorners(page.id, page.quad);
+    await scanner.setEnhancement(page.id, { preset: 'grey' });
+    scanner.movePage(page.id, 1);
+    expect(scanner.snapshot.pages).toMatchObject([
+      { id: other.id, rotation: 0 },
+      {
+        id: page.id,
+        rotation: 90,
+        quad: page.quad,
+        sourceSize: page.sourceSize,
+        size: { width: page.size.height, height: page.size.width },
+      },
+    ]);
+    const small = await readPage(scanner, page.id, 100);
+    expect([small.width, small.height]).toEqual([100, 71]);
+    await scanner.capture({ replacePageId: page.id });
+    expect(scanner.snapshot.pages[1]).toMatchObject({
+      rotation: 0,
+      size: page.size,
+    });
+  });
+
+  it('fails like the real one', async () => {
+    const scanner = await scanPages(1);
+    const [page] = scanner.snapshot.pages;
+    expect(await scanner.setRotation('nothing', 90)).toMatchObject({
+      error: { code: 'unknown-page' },
+    });
+    for (const value of [45, 360, NaN]) {
+      expect(
+        await scanner.setRotation(page.id, value as PageRotation),
+      ).toMatchObject({ error: { code: 'export-failed' } });
+    }
+    scanner.failNext('setRotation', 'worker-failed');
+    expect(await scanner.setRotation(page.id, 90)).toMatchObject({
+      error: { code: 'worker-failed' },
+    });
+    expect(scanner.snapshot.pages).toEqual([page]);
+  });
+
+  it.each(['stillscan-review', 'stillscan-pages'] as const)(
+    'shows up in %s',
+    async (name) => {
+      const scanner = await scanPages(1);
+      const [page] = scanner.snapshot.pages;
+      const element = await mount(name, {
+        scanner,
+        ...(name === 'stillscan-review' && { pageId: page.id }),
+      });
+      const isWide = (): boolean | undefined => {
+        const image = element.shadowRoot?.querySelector('img');
+        return image?.complete && image.naturalWidth > 0
+          ? image.naturalWidth > image.naturalHeight
+          : undefined;
+      };
+      await eventually(() => expect(isWide()).toBe(false));
+      await scanner.setRotation(page.id, 90);
+      await eventually(() => expect(isWide()).toBe(true));
+    },
+  );
 });
