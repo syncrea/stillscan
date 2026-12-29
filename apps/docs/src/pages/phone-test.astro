@@ -122,6 +122,13 @@ const answers = [
       <h1 tabindex="-1">Thank you!</h1>
       <p class="lead">Last thing: send the results to the person who gave you the link.</p>
 
+      <div class="note" data-endurance hidden>
+        <h2>One more test?</h2>
+        <p>It shows if your phone has enough memory. Hold the phone above the page for about 2 minutes. It takes 20 pictures by itself.</p>
+        <p>If the page closes, open it again and tap “Go on”. Only the pictures of your pages are lost then.</p>
+        <button type="button" class="button" data-endure>Start the long test</button>
+      </div>
+
       <div class="field" data-model-field>
         <label for="phone-model">Which phone is this?</label>
         <input id="phone-model" type="text" maxlength="80" autocomplete="off" placeholder="For example iPhone 14" data-model />
@@ -162,6 +169,7 @@ const answers = [
         <li>Your phone: model, system, browser, screen size, memory and graphics chip</li>
         <li>What the camera can do, for example its picture size and how its pictures lie. Not its name or number.</li>
         <li>For each step: times, light, sharpness, errors, and your answers</li>
+        <li>If you do the long test: how many pictures worked, how long they took, and errors. Not the pictures.</li>
         <li>What you write in the two fields</li>
         <li>Your scanned pages, only if you tick the box</li>
         <li>The date, and which version of this page you used</li>
@@ -235,6 +243,10 @@ const answers = [
 
   .button {
     width: 100%;
+  }
+
+  [data-endurance] .button {
+    margin-top: 16px;
   }
 
   .buttons {

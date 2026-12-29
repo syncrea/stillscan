@@ -49,6 +49,7 @@ Expected failures are results with a `code`, never exceptions. Every member is d
 | `camera.minShortSide`    | 1080                                | Below it, starting fails with `resolution-too-low`                                                                            |
 | `camera.maxExposureTime` | off                                 | Longest exposure of a frame in ms, against motion blur. No effect where a page cannot set exposure time and ISO, as in Safari |
 | `capture`                | noise 0.012, 0.5 s or 1.5 s, 305 MB | Strategy, noise target, time limits, least frames, memory                                                                     |
+| `memory`                 | `'auto'`                            | `'auto'` saves memory only after the phone took the graphics away; `'low'` does it from the start                             |
 | `session`                | see `SessionSettingsOverrides`      | When hints show and when a capture starts by itself                                                                           |
 | `enhancement`            | `{ preset: 'colour' }`              | The look of new pages                                                                                                         |
 | `isAutoCaptureEnabled`   | `true`                              | Whether a steady page is captured by itself                                                                                   |

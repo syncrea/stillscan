@@ -202,8 +202,8 @@ export type ScannerDiagnostic =
     }
   /**
    * The phone took the graphics context away, mostly for want of memory. The
-   * scanner gets a new one and works with less from now on: it merges no more
-   * frames and makes pages of 8 megapixels at most.
+   * scanner gets a new one and works with less from now on, as with
+   * `ScannerOptions.memory` set to `low`.
    */
   | {
       readonly type: 'graphics-lost';
@@ -286,6 +286,15 @@ export interface ScannerOptions {
   readonly camera?: CameraSettings;
   /** How a picture is taken: stacking, noise target, time limit, memory. */
   readonly capture?: Partial<CaptureSettings>;
+  /**
+   * How careful to be with the phone's memory. `auto` saves nothing until the
+   * phone takes the graphics context away, which is how one shows that it has
+   * too little. From then on, and with `low` from the start, the scanner asks
+   * for pictures of about 5 megapixels, merges no frames, holds two of them at
+   * most, and packs every page soon after it was made.
+   * @defaultValue `'auto'`
+   */
+  readonly memory?: 'auto' | 'low';
   /** When hints show and when a capture starts by itself. */
   readonly session?: SessionSettingsOverrides;
   /**

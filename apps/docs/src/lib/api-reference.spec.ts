@@ -90,6 +90,7 @@ describe('the public API', () => {
     const { defaultValue = '' } = find('DEFAULT_ENHANCEMENT_PRESET').doc;
     expect(evaluate(defaultValue)).toBe(DEFAULT_ENHANCEMENT_PRESET);
     expect(documentedDefaults('ScannerOptions')).toEqual({
+      memory: 'auto',
       enhancement: { preset: DEFAULT_ENHANCEMENT_PRESET },
       isAutoCaptureEnabled: true,
     });

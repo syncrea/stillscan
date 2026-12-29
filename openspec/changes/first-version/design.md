@@ -88,7 +88,9 @@ Rejected: `exposureCompensation`, which makes the picture darker but leaves the 
 Added on 2026-12-28, after three iPhones ran the phone test ([First iPhones](../../../docs/device-lab.md#first-iphones-2026-12-28)). Two of them lost the graphics context while merging, and pages came out black without an error.
 
 - **No merging in Safari's engine.** A loss destroys every picture at hand, and single frames of those phones had little noise. The capture says `unsafe-to-merge`. To be looked at again once iPhones have confirmed the rest.
-- **After a loss, less memory** until the web page is loaded again: no merging anywhere, and pages of 8 megapixels, about 290 dpi on A4.
+- **After a loss, less memory** until the web page is loaded again: no merging anywhere, two frames at hand, a camera picture of about 5 megapixels (200 dpi on A4), and every page packed. At first it was only a limit of 8 megapixels per page. An iPhone 13 Pro showed on 2026-12-29 that this did nothing: its pages had 6.6 to 7.6.
+- **In Safari the latest page is packed too,** a second after it was made. As pixels it took about 100 MB while the next page was made, and on that iPhone the two scans that began like this came out black at first, while the two that began without a page worked. Few scans, so the long test has to confirm it.
+- **Other phones pay nothing.** Nobody can ask an iPhone for its memory, so a loss is the sign. Everything that costs quality waits for it. `memory: 'low'` does it from the start.
 - **Three more tries,** at once, after 0.3 s and after 1.5 s. An iPhone 11 showed nothing for about 1.4 s, and a context made before that is lost at once.
 - **The finished page is checked, not only the frame.** On an iPhone 13 a frame measured bright and the page was black all the same. A page that comes out black is made once more, then the capture fails with `graphics-lost`.
 - **The camera is opened again** after 3 s without a picture, and in Safari when its pictures turn black, at most 3 times a minute. Elsewhere black is just dark.

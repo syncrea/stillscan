@@ -279,3 +279,14 @@ Version 0.1.0 through the page `/phone-test/`, one visit each. **0.1.0 is not us
 - **Most likely iOS ends the process that holds the graphics, for want of memory.** That is an assumption.
 
 What was changed is in D6c of the design. **It has not been tried on an iPhone yet.**
+
+## iPhone 13 Pro, 2026-12-29
+
+Version 0.1.2 through `/phone-test/`, one visit. iOS 18.7, Safari 27.2, picture of 3024 x 4032, one look for the page 100 ms.
+
+- **Confirmed: pages are upright,** with the right edges and easy to read in all three steps. The picture was taken after 0.23 to 0.36 s, and the page was ready after 1.0 to 1.4 s.
+- **Not solved: four captures ended in `graphics-lost`, and the page crashed twice.** No black page was handed out.
+- **The shutter never went off by itself.** The report does not tell whether it failed or somebody was faster.
+- **The limit of 8 megapixels after a loss did nothing,** because the pages had 6.6 to 7.6.
+
+What was changed is in D6c of the design. **It has not been tried on an iPhone yet.** The phone test has a long test for it: ten pages in a row as usual, then ten with `memory: 'low'`.

@@ -148,8 +148,8 @@ const wait = (milliseconds: number): Promise<void> =>
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export const createOperations = () => {
   const graphics = createGraphicsProvider();
-  /** The page has seen a loss before, perhaps in another scanner. */
-  let wasLostBefore = false;
+  /** The page asks for it, or has seen a loss before, perhaps in another scanner. */
+  let wasLowBefore = false;
   /** Whether the built-in stage may merge frames in this browser. */
   let mayMerge = true;
   let toldLosses = 0;
@@ -165,7 +165,7 @@ export const createOperations = () => {
       toldLosses = losses;
       void page?.call('trouble', { type: 'graphics-lost' });
     }
-    return wasLostBefore || losses > 0;
+    return wasLowBefore || losses > 0;
   };
 
   /** A phone may take the GPU away at any time. The next attempt gets a new context. */
@@ -265,7 +265,12 @@ export const createOperations = () => {
   /** What the app asked for, without merging where that is not safe. */
   const currentSettings = (): Partial<CaptureSettings> =>
     stages.fuse === builtIn.fuse && (!mayMerge || isFrugal())
-      ? { ...captureSettings, strategy: 'sharpest' }
+      ? {
+          ...captureSettings,
+          strategy: 'sharpest',
+          // The least there is: two frames at hand.
+          ...(isFrugal() && { memoryLimit: 0 }),
+        }
       : captureSettings;
 
   /** The stages a collection needs, with every call remembered. */
@@ -601,7 +606,7 @@ export const createOperations = () => {
       replaced,
       capture,
       now,
-      wasGraphicsLost,
+      isMemoryLow,
       mayMergeFrames,
     }: {
       readonly port: MessagePort;
@@ -610,7 +615,7 @@ export const createOperations = () => {
       /** The page's time, by `clock`. */
       readonly now: number;
       /** A worker of this page has lost its GPU before. */
-      readonly wasGraphicsLost: boolean;
+      readonly isMemoryLow: boolean;
       /** Whether merging is safe in this browser. */
       readonly mayMergeFrames: boolean;
     }): Answer<undefined> => {
@@ -621,7 +626,7 @@ export const createOperations = () => {
       remote = createRemoteStages(client, replaced);
       stages = { ...stages, ...remote.stages };
       captureSettings = capture;
-      wasLostBefore = wasGraphicsLost;
+      wasLowBefore = isMemoryLow;
       mayMerge = mayMergeFrames;
       return succeed(undefined);
     },

@@ -132,6 +132,16 @@ The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the 
 - **THEN** the capture still ends with a page from a single frame
 - **AND** the app receives the diagnostic `graphics-lost`
 
+#### Scenario: A phone that copes
+
+- **WHEN** the graphics context was never lost and `memory` is `auto`
+- **THEN** the scanner asks for the full picture and merges as usual
+
+#### Scenario: Memory is short
+
+- **WHEN** the context was lost before, or `memory` is `low`
+- **THEN** the scanner asks the camera for about 5 megapixels, merges no frames, and packs every page soon after it was made
+
 ### Requirement: Limit memory
 
 Stacking SHALL stay within a memory limit, 305 MB by default, whatever the number of frames.
