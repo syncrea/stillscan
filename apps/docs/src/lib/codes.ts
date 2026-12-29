@@ -124,7 +124,7 @@ const PAGES = {
   },
   'export-failed': {
     meaning:
-      'The browser could not write the file. It may not know the format, as with WebP.',
+      'The browser could not write the file. It may not know the format, as with WebP. Also the answer to a rotation other than 0, 90, 180 and 270.',
     action: 'Try JPEG or PNG, or a smaller `maxLongSide`.',
   },
   'not-running': {

@@ -3,6 +3,7 @@ import {
   click,
   createSlowlyProcessingScanner,
   createStillScanner,
+  eventually,
   findButton,
   findText,
   mount,
@@ -43,6 +44,11 @@ describe('accessibility', () => {
       await click('Take picture');
       await findButton('Keep page');
       await check('review');
+      await click('Rotate page');
+      await eventually(() =>
+        expect(scanner.snapshot.pages[0].rotation).toBe(90),
+      );
+      await check('rotated page');
       await click('Corners');
       await findButton('Top left corner');
       await check('corners');

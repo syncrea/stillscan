@@ -41,6 +41,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 5.1 Straightening in WebGL2 with the true proportions
 - [x] 5.2 Enhancement steps and presets
 - [x] 5.3 Export with format, quality and maximum size
+- [x] 5.4 Rotate a page in quarters (D7b): `setRotation` in the SDK and in the simulated scanner, applied when a file is written
 
 ## 6. Session
 
@@ -69,6 +70,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 9.1 Tokens and the `labels` object with English defaults
 - [x] 9.2 Viewfinder, corner editor, review, pages, and the complete scanner
 - [x] 9.3 Keyboard, screen reader and reduced motion
+- [x] 9.4 A button in the review that rotates the page (after 5.4)
 
 ## 10. Docs site (brand and shell with 1; content after 8 and 9)
 
@@ -101,10 +103,13 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.15 Phone test at `/phone-test/` for friends with other phones: three scans, the merging test, one result file; `pnpm phone-tests` compares the files
 - [ ] 11.16 Send the address of the phone test to people with other phones, iPhones first, and write what comes back into `docs/device-lab.md`
 - [x] 11.17 Keep looking at frames until the shutter, wait for the page to rest, mark pages that never did (seventh visit)
+- [x] 11.22 Wait for the first look at a picture before the shutter goes off by itself: "not measured yet" counted as "does not move" in 0.1.1
 - [ ] 11.18 Try 11.17 on a phone: a moving hand at 3072 x 4080, and how long a steady hand waits
 - [x] 11.19 Survive lost graphics contexts and black frames, turn the frames of iPhones upright (D6c)
 - [x] 11.20 Phone test: a clear warning about private pages, and a report with the turn, the frames, the parts that were merged and the brightness on the way
 - [ ] 11.21 Repeat the phone test on the iPhone 17, 13 and 11: upright pages, no black ones, no lost graphics
+- [x] 11.23 Collect photos at `/collect-photos/`, hidden like the phone test: scan, correct the corners, confirm; one HTML file with small photos and corners, unpacked by `stillscan-training import-photos`
+- [ ] 11.24 Collect about 200 photos on several phones and score the detector on them
 - [ ] 11.14 Scan in really dim light on a phone and check that frames are merged
 
 ## Later, after the first version

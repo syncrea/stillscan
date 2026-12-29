@@ -1,4 +1,9 @@
-import type { EnhancementPreset, Quad, Size } from '@syncrea/stillscan';
+import type {
+  EnhancementPreset,
+  PageRotation,
+  Quad,
+  Size,
+} from '@syncrea/stillscan';
 import { project, sheetToPicture } from './geometry';
 
 /** A fictional document. Names, addresses and amounts are made up. */
@@ -215,6 +220,34 @@ const INK = 38;
 
 const stretch = (value: number): number =>
   Math.min(255, Math.max(0, ((value - INK) * 255) / (PAPER - INK)));
+
+/** A copy of a picture, rotated clockwise. */
+export const rotate = (
+  image: HTMLCanvasElement,
+  rotation: PageRotation,
+): HTMLCanvasElement => {
+  const { width, height } = image;
+  const isOnItsSide = rotation === 90 || rotation === 270;
+  const canvas = createCanvas(
+    isOnItsSide ? { width: height, height: width } : image,
+  );
+  const c = contextOf(canvas);
+  // Every pixel lands on exactly one, so nothing may be blended.
+  c.imageSmoothingEnabled = false;
+  switch (rotation) {
+    case 90:
+      c.setTransform(0, 1, -1, 0, height, 0);
+      break;
+    case 180:
+      c.setTransform(-1, 0, 0, -1, width, height);
+      break;
+    case 270:
+      c.setTransform(0, -1, 1, 0, 0, width);
+      break;
+  }
+  c.drawImage(image, 0, 0);
+  return canvas;
+};
 
 /** Straightens the part of a picture inside the corners and applies a look. */
 export const straighten = (

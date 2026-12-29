@@ -1,10 +1,13 @@
 import {
   drawFrame,
+  drawToCanvas,
   fail,
   releaseCanvas,
+  rotateSize,
   succeed,
   type ExportOptions,
   type Frame,
+  type PageRotation,
   type PixelImage,
   type Result,
   type Size,
@@ -14,10 +17,18 @@ import type { GraphicsProvider } from '@stillscan/graphics';
 import { need, runOnGpu } from './gpu-work';
 import { FINISH } from './shaders';
 
+export interface WriteOptions extends ExportOptions {
+  /**
+   * Rotates the picture, whatever it was made of, exactly pixel by pixel.
+   * @defaultValue `0`
+   */
+  readonly rotation?: PageRotation;
+}
+
 /** Writes a page image to a file. The frame is only borrowed. */
 export type PageExporter = (
   frame: Frame,
-  options: ExportOptions,
+  options: WriteOptions,
   context: StageContext,
 ) => Promise<
   Result<
@@ -78,6 +89,66 @@ const limitLongSide = (
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale)),
   };
+};
+
+/** Rows that are rotated at once. A copy of a whole page would take another 50 MB. */
+const STRIP_HEIGHT = 256;
+
+/** Puts pixels on a canvas, rotated. `putImageData` ignores the canvas' transform. */
+const putRotated = (
+  context: OffscreenCanvasRenderingContext2D,
+  { data, width, height }: Size & { readonly data: Uint8ClampedArray },
+  rotation: PageRotation,
+): void => {
+  // An app's own stage may hand over a part of a larger buffer.
+  const { buffer, byteOffset } =
+    data.byteOffset % 4 === 0 ? data : data.slice();
+  const from = new Uint32Array(buffer, byteOffset, width * height);
+  // The pixel that comes to the top left corner, and the way to the ones right of it and below.
+  const [first, right, down] = {
+    0: [0, 1, width],
+    90: [(height - 1) * width, -width, 1],
+    180: [width * height - 1, -1, -width],
+    270: [width - 1, width, -1],
+  }[rotation];
+  const size = rotateSize({ width, height }, rotation);
+  for (let top = 0; top < size.height; top += STRIP_HEIGHT) {
+    const strip = new ImageData(
+      size.width,
+      Math.min(STRIP_HEIGHT, size.height - top),
+    );
+    const to = new Uint32Array(strip.data.buffer);
+    for (let y = 0, i = 0; y < strip.height; y++) {
+      let at = first + (top + y) * down;
+      for (let x = 0; x < size.width; x++, i++, at += right) {
+        to[i] = from[at];
+      }
+    }
+    context.putImageData(strip, 0, top);
+  }
+};
+
+/** Draws a picture on a canvas of its rotated size. */
+const drawRotated = (
+  context: OffscreenCanvasRenderingContext2D,
+  image: ImageBitmap | OffscreenCanvas,
+  rotation: PageRotation,
+): void => {
+  const { width, height } = image;
+  // Every pixel lands on exactly one, so nothing may be blended.
+  context.imageSmoothingEnabled = false;
+  switch (rotation) {
+    case 90:
+      context.setTransform(0, 1, -1, 0, height, 0);
+      break;
+    case 180:
+      context.setTransform(-1, 0, 0, -1, width, height);
+      break;
+    case 270:
+      context.setTransform(0, -1, 1, 0, 0, width);
+      break;
+  }
+  context.drawImage(image, 0, 0);
 };
 
 /** Encodes a drawn canvas and checks what the browser made of it. */
@@ -143,14 +214,20 @@ const convertOnGpu = (
  * Makes the function that writes a page as JPEG, PNG or WebP. It needs an
  * `OffscreenCanvas` and is meant to run in the worker.
  *
- * The picture is scaled down to `maxLongSide` and never up. When the browser
+ * The picture is scaled down to `maxLongSide` and never up, and rotated after
+ * that, so a rotated page has the same pixels as one that is not. When the browser
  * cannot write the format, the export fails with `export-failed` rather than
  * handing out another one under the wrong name; ask `canExport` first.
  */
 export const createExporter =
   (graphics: GraphicsProvider): PageExporter =>
   async (frame, options, context) => {
-    const { format, quality = DEFAULT_EXPORT_QUALITY, maxLongSide } = options;
+    const {
+      format,
+      quality = DEFAULT_EXPORT_QUALITY,
+      maxLongSide,
+      rotation = 0,
+    } = options;
     if (maxLongSide !== undefined && !(maxLongSide >= 1)) {
       throw new Error(`stillscan: maxLongSide has to be 1 or more`);
     }
@@ -170,7 +247,8 @@ export const createExporter =
       return converted;
     }
     try {
-      const canvas = new OffscreenCanvas(size.width, size.height);
+      const { width, height } = rotateSize(size, rotation);
+      const canvas = new OffscreenCanvas(width, height);
       const canvasContext = canvas.getContext('2d', { alpha: false });
       if (!canvasContext) {
         return fail('export-failed', 'no 2D canvas');
@@ -178,7 +256,13 @@ export const createExporter =
       const pixels =
         converted?.value ??
         (content.type === 'pixels' ? content.pixels : undefined);
-      if (pixels) {
+      if (pixels && rotation !== 0) {
+        putRotated(
+          canvasContext,
+          { ...size, data: pixels.data as Uint8ClampedArray },
+          rotation,
+        );
+      } else if (pixels) {
         canvasContext.putImageData(
           new ImageData(
             pixels.data as Uint8ClampedArray<ArrayBuffer>,
@@ -188,13 +272,19 @@ export const createExporter =
           0,
           0,
         );
+      } else if (content.type === 'bitmap' && rotation !== 0) {
+        drawRotated(canvasContext, content.bitmap, rotation);
       } else if (content.type !== 'pixels') {
-        drawFrame(
-          canvasContext,
-          { content, ...size },
-          { x: 0, y: 0, ...size },
-          size,
-        );
+        const picture = { content, ...size };
+        const all = { x: 0, y: 0, ...size };
+        if (rotation === 0) {
+          drawFrame(canvasContext, picture, all, size);
+        } else {
+          // Its own turn comes first, and `drawFrame` does not take a second one.
+          const upright = drawToCanvas(picture, all);
+          drawRotated(canvasContext, upright, rotation);
+          releaseCanvas(upright);
+        }
       }
       const encoded = await encode(canvas, format, quality);
       return context.signal.aborted ? fail('aborted') : encoded;

@@ -8,6 +8,12 @@ import {
   type Row,
   type StepId,
 } from './phone-test-report';
+import {
+  embedJson,
+  escapeHtml,
+  FILE_POLICY,
+  phoneAndTime,
+} from './result-file';
 
 /** Two pictures of a scanned page as `data:` addresses. */
 export interface StepPictures {
@@ -17,21 +23,6 @@ export interface StepPictures {
   /** A part of it with all its pixels. */
   readonly detail: string;
 }
-
-const ENTITIES: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-
-export const escapeHtml = (text: string): string =>
-  text.replace(/[&<>"']/g, (character) => ENTITIES[character]);
-
-/** Inside a script element only `<` could end the data early. */
-const embedJson = (value: unknown): string =>
-  JSON.stringify(value).replaceAll('<', '\\u003c');
 
 const definitions = (row: Row): string =>
   `<dl>${Object.entries(row)
@@ -81,9 +72,6 @@ li{overflow-wrap:anywhere}
 figure{margin:0}img{display:block;max-width:100%;height:auto;border:1px solid var(--line)}
 figcaption{margin-top:6px;color:var(--soft);font-size:14px}`;
 
-/** The browser that opens the file is told to run and to fetch nothing. */
-const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
-
 /** The whole file. Without pictures there is no picture data anywhere in it. */
 export const buildResultFile = (
   report: PhoneTestReport,
@@ -97,7 +85,7 @@ export const buildResultFile = (
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${POLICY}">
+<meta http-equiv="Content-Security-Policy" content="${FILE_POLICY}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(`stillscan phone test: ${phone['Phone']}`)}</title>
 <style>${STYLE}</style>
@@ -153,14 +141,5 @@ export const buildResultText = (report: PhoneTestReport): string => {
 export const resultFileName = (
   { phone }: Pick<PhoneTestReport, 'phone'>,
   now: Date,
-): string => {
-  const plain = (phone.model ?? phone.system)
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 40)
-    .replace(/^-+|-+$/g, '');
-  const two = (value: number): string => String(value).padStart(2, '0');
-  const day = [now.getFullYear(), two(now.getMonth() + 1), two(now.getDate())];
-  return `stillscan-test-${plain || 'phone'}-${day.join('-')}-${two(now.getHours())}${two(now.getMinutes())}.html`;
-};
+): string =>
+  `stillscan-test-${phoneAndTime(phone.model ?? phone.system, now)}.html`;

@@ -39,6 +39,37 @@ export const simulateCamera = (): string[] => {
   ];
 };
 
+/** A grey picture of this size, as from a camera in front of a wall. */
+export const showWall = (
+  page: Page,
+  width: number,
+  height: number,
+): Promise<unknown> =>
+  page.addInitScript(
+    ([w, h]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const context = canvas.getContext('2d');
+      let shade = 0;
+      setInterval(() => {
+        shade = 1 - shade;
+        if (context) {
+          context.fillStyle = `rgb(${120 + shade} 120 120)`;
+          context.fillRect(0, 0, w, h);
+        }
+      }, 50);
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: Object.assign(new EventTarget(), {
+          getUserMedia: async () => canvas.captureStream(20),
+          enumerateDevices: async () => [],
+          getSupportedConstraints: () => ({}),
+        }),
+      });
+    },
+    [width, height],
+  );
+
 export const button = (page: Page, name: string): Locator =>
   page.getByRole('button', { name, exact: true });
 

@@ -54,8 +54,8 @@ export interface LiveOptions {
   readonly onProgress: (progress: number) => void;
   /** Whether one frame of the page in view has too much noise. */
   readonly onNoise: (isNoisy: boolean) => void;
-  /** Whether the best frame is from while the page moved. */
-  readonly onMovement: (isMoving: boolean) => void;
+  /** Whether the best frame is from while the page moved. `undefined` until the first one was looked at. */
+  readonly onMovement: (isMoving: boolean | undefined) => void;
 }
 
 /** What is known on the page about the frames that were collected. */
@@ -254,7 +254,7 @@ export const createLive = ({
       collection = undefined;
       onProgress(0);
       onNoise(false);
-      onMovement(false);
+      onMovement(undefined);
       void link.call('discard', {});
     }
   };
@@ -276,7 +276,7 @@ export const createLive = ({
     };
     onProgress(0);
     onNoise(false);
-    onMovement(false);
+    onMovement(undefined);
     return collection;
   };
 

@@ -35,6 +35,7 @@ Expected failures are results with a `code`, never exceptions. Every member is d
 - **`importImage(file)`** makes a page of a photo, without the camera. It turns the photo the way its EXIF data says. Photos above 16.8 megapixels are scaled down, above 120 megapixels refused.
 - **Corners** are looked for again in the finished picture and moved onto the paper's edges. A corner that is more than 8 % of the page away from where the live picture showed it is put back. An imported photo, and a capture without a page in view, have no live picture to compare with: there a wrong corner stays, so let people check these pages.
 - **`setCorners`** and **`setEnhancement`** work on kept pictures, so nothing has to be photographed again. The kept picture is the page with 5 % of room around it: corners can be moved out that far and no further.
+- **`setRotation(id, 90)`** rotates a page clockwise by 0, 90, 180 or 270 degrees, counted from the straightened page. `exportPage` writes the rotated pixels, and it costs no quality. `size` and `proportions` fit the rotated page. `quad`, `sourceSize` and `exportSource` belong to the kept picture, which is never rotated.
 - **`pause()`** and **`resume()`** are for the time a person reviews a page.
 
 ## Options

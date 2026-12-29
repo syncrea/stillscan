@@ -1,4 +1,4 @@
-import type { Quad, Scanner } from '@syncrea/stillscan';
+import type { PageRotation, Quad, Scanner } from '@syncrea/stillscan';
 
 declare const scanner: Scanner;
 declare const file: File;
@@ -8,6 +8,7 @@ declare const showPages: (ids: readonly string[]) => void;
 declare const showEditor: (photo: Blob, corners: Quad) => void;
 declare const reviewPage: (id: string) => Promise<void>;
 declare const askForCorners: () => void;
+declare const button: HTMLButtonElement;
 
 // #region pages
 scanner.subscribe(({ pages }) => {
@@ -39,6 +40,16 @@ const imported = await scanner.importImage(file);
 if (imported.success && !imported.value.isDetected) {
   askForCorners(); // no page was found, so this is the whole photo
 }
+// #endregion
+
+// #region rotate
+button.addEventListener('click', async () => {
+  const page = scanner.snapshot.pages.find(({ id }) => id === pageId);
+  if (page) {
+    const next = ((page.rotation + 90) % 360) as PageRotation;
+    await scanner.setRotation(pageId, next);
+  }
+});
 // #endregion
 
 // #region corners

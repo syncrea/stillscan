@@ -81,6 +81,8 @@ const visit = async ({
   };
   send({ type: 'start-requested' });
   send({ type: 'started' });
+  // The pictures of the page are at rest. This is about the light alone.
+  send({ type: 'movement-measured', isMoving: false });
   const quadAt = (at: number): Quad => {
     // Back and forth until the hand rests, then still.
     const offset = at < restsAt ? 250 * Math.sin(at / 120) : 0;

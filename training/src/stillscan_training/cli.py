@@ -28,6 +28,11 @@ def main() -> None:
             command.add_argument("--resume", action="store_true", help="go on from the checkpoint")
     photos = commands.add_parser("check-photos", help="check a folder of labelled photos")
     photos.add_argument("folder", type=Path)
+    collected = commands.add_parser(
+        "import-photos", help="unpack the files of the website's collecting page"
+    )
+    collected.add_argument("files", type=Path, nargs="+")
+    collected.add_argument("--to", type=Path, default=ROOT / "data" / "photos")
     arguments = parser.parse_args()
 
     if arguments.command in ("lock", "fetch", "fetch-evaluation"):
@@ -43,6 +48,10 @@ def main() -> None:
         from .photos import check_folder
 
         raise SystemExit(check_folder(arguments.folder))
+    if arguments.command == "import-photos":
+        from .collected import import_files
+
+        raise SystemExit(import_files(arguments.files, arguments.to))
     config = tomllib.loads(arguments.config.read_text(encoding="utf-8"))
     if arguments.command == "build":
         from .build import build
