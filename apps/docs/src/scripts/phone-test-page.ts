@@ -7,7 +7,7 @@ import type {
 } from '@syncrea/stillscan';
 
 import { formatBytes } from '../lib/format';
-import { findPhoneKind, type PhoneKind } from '../lib/phone';
+import { findPhoneKind } from '../lib/phone';
 import {
   buildResultFile,
   buildResultText,
@@ -30,6 +30,7 @@ import {
   type StepReport,
 } from '../lib/phone-test-report';
 import { find } from './find';
+import { downloadFile, saveHint } from './hand-over';
 import {
   canShare,
   findVideo,
@@ -53,8 +54,6 @@ type ScreenName = 'start' | 'resume' | 'step' | 'page' | 'file';
 const SKIP_AFTER = 20_000;
 /** What the scanner says between the steps. */
 const MAX_DIAGNOSTICS = 50;
-/** A browser needs its time to save a large file. */
-const KEEP_FILE = 60_000;
 
 interface StepText {
   readonly title: string;
@@ -153,15 +152,6 @@ const resumeState = (state: TestState): TestState => {
     isRunning: false,
     hasLeft: false,
   };
-};
-
-const saveHint = (kind: PhoneKind): string => {
-  const next = 'Send it to the person who gave you the link.';
-  return kind === 'iPhone' || kind === 'iPad'
-    ? `If the phone asks, tap “Download”. The file is then in the app “Files”, under “Downloads”. ${next}`
-    : kind === 'Android'
-      ? `The file is in your downloads. Attach it to a message. ${next}`
-      : `The file is in your downloads. ${next}`;
 };
 
 /** The part of a script's address that changes with every build. */
@@ -678,13 +668,7 @@ export const initPhoneTest = (scriptUrl: string): void => {
   });
 
   saveButton.addEventListener('click', () => {
-    const file = createFile();
-    const link = Object.assign(document.createElement('a'), {
-      href: URL.createObjectURL(file),
-      download: file.name,
-    });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), KEEP_FILE);
+    downloadFile(createFile());
     outcome.textContent = saveHint(kind);
   });
 

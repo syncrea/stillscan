@@ -108,6 +108,8 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.19 Survive lost graphics contexts and black frames, turn the frames of iPhones upright (D6c)
 - [x] 11.20 Phone test: a clear warning about private pages, and a report with the turn, the frames, the parts that were merged and the brightness on the way
 - [ ] 11.21 Repeat the phone test on the iPhone 17, 13 and 11: upright pages, no black ones, no lost graphics
+- [x] 11.23 Collect photos at `/collect-photos/`, hidden like the phone test: scan, correct the corners, confirm; one HTML file with small photos and corners, unpacked by `stillscan-training import-photos`
+- [ ] 11.24 Collect about 200 photos on several phones and score the detector on them
 - [ ] 11.14 Scan in really dim light on a phone and check that frames are merged
 
 ## Later, after the first version

@@ -1,0 +1,378 @@
+---
+/**
+ * Collects photos with the corners of the page, to test and train the page
+ * detector. One has to know the address: no other page links here, and search
+ * engines are told to stay away.
+ */
+import sdk from '@syncrea/stillscan/package.json';
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { LOCAL_ONLY_POLICY } from '../lib/policy';
+---
+
+<BaseLayout
+  title="Collect photos"
+  description="Photograph pages and mark their corners, so that the scanner learns to find them."
+  tone="page"
+  policy={LOCAL_ONLY_POLICY}
+  isHidden
+>
+  <main id="main" class="collect" data-collect data-sdk-version={sdk.version}>
+    <section data-screen="start">
+      <h1 tabindex="-1">Help the scanner find pages</h1>
+      <p class="lead">Scan a page, check its four corners, confirm. Then the next one. About ten seconds each.</p>
+      <p class="problem" role="alert" data-problem hidden></p>
+
+      <div class="note">
+        <h2>Nothing private, please</h2>
+        <p>Do not use letters, bills, or anything with a name, an address or a face. Recipes, manuals and printed web pages are good. The photos are small, but headings and logos can still be read.</p>
+      </div>
+
+      <h2>Good photos</h2>
+      <ul>
+        <li>Many places: tables, floors, dark and bright rooms</li>
+        <li>White paper on white paper or a white table. The scanner finds this hardest.</li>
+        <li>Pages the scanner does <em>not</em> find: tap the round button and set the corners yourself</li>
+        <li>Now and then a place without a page: confirm with “No page here”</li>
+      </ul>
+      <p class="small">All four corners should be in the picture. A folded or covered corner goes where the edges would meet.</p>
+
+      <p><strong>This page sends nothing.</strong> The photos stay in this browser until you send them. By sending them you agree that they are used to test and train the scanner. They are not published.</p>
+
+      <button type="button" class="button main" data-open disabled>Open the camera</button>
+      <noscript><p>This page needs JavaScript. Please switch it on, or open the page in another browser.</p></noscript>
+    </section>
+
+    <section data-screen="photos" hidden>
+      <h1 tabindex="-1" data-count></h1>
+      <p class="problem" role="alert" data-problem hidden></p>
+      <p class="small" data-kept></p>
+      <button type="button" class="button main" data-open disabled>Scan more pages</button>
+
+      <h2>Send them</h2>
+      <div class="field" data-model-field>
+        <label for="phone-model">Which phone is this?</label>
+        <input id="phone-model" type="text" maxlength="80" autocomplete="off" placeholder="For example iPhone 14" data-model />
+      </div>
+      <div class="buttons">
+        <button type="button" class="button" data-share hidden>Send the file</button>
+        <button type="button" class="button" data-save>Save the file</button>
+      </div>
+      <p class="small" data-size></p>
+      <p class="outcome" role="status" data-outcome></p>
+
+      <h2>Your photos</h2>
+      <p class="small">Delete what shows something private.</p>
+      <ul class="previews" data-previews></ul>
+      <button type="button" class="quiet" data-delete-all>Delete all photos</button>
+
+      <details>
+        <summary>What is in the file</summary>
+        <ul>
+          <li>These photos, at most 512 pixels long, and when each was taken</li>
+          <li>The corners you confirmed, and those the scanner had found</li>
+          <li>Your phone's model, system and browser</li>
+          <li>The date, and which version of the scanner you used</li>
+        </ul>
+        <p>Not in the file: your name, your place, or anything else from your phone.</p>
+      </details>
+    </section>
+
+    <dialog aria-label="Camera" data-dialog>
+      <div class="strip">
+        <p role="status" data-strip-text></p>
+        <button type="button" data-done>Done</button>
+      </div>
+      <div class="stage">
+        <stillscan-viewfinder></stillscan-viewfinder>
+        <stillscan-corner-editor hidden></stillscan-corner-editor>
+      </div>
+      <button type="button" class="no-page" data-no-page hidden>No page here</button>
+    </dialog>
+  </main>
+</BaseLayout>
+
+<style>
+  .collect {
+    flex: 1;
+    width: 100%;
+    max-width: calc(560px + 2 * var(--gutter));
+    margin: 0 auto;
+    padding: 40px var(--gutter) 72px;
+  }
+
+  h1 {
+    font-size: clamp(32px, 9vw, 42px);
+  }
+
+  h1:focus {
+    outline: none;
+  }
+
+  h2 {
+    margin-top: 32px;
+    font-size: 21px;
+  }
+
+  section > p {
+    margin-top: 20px;
+  }
+
+  .lead {
+    font-size: 19px;
+    line-height: 1.45;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  ul {
+    display: grid;
+    gap: 6px;
+    margin: 12px 0 0;
+    padding-left: 1.2em;
+  }
+
+  section > p.small {
+    margin-top: 12px;
+    color: var(--soft);
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  .button {
+    width: 100%;
+  }
+
+  section > .button {
+    margin-top: 28px;
+  }
+
+  .buttons {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  .note,
+  .problem,
+  .outcome:not(:empty) {
+    padding: 16px;
+    border-radius: var(--radius);
+    background: var(--raised);
+  }
+
+  .note {
+    margin-top: 24px;
+  }
+
+  .note h2 {
+    margin: 0;
+  }
+
+  .note p {
+    margin-top: 8px;
+  }
+
+  .field {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .field label {
+    font-weight: 600;
+  }
+
+  input {
+    width: 100%;
+    min-height: 48px;
+    padding: 11px 14px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+    /* Below 16 pixels an iPhone zooms in. */
+    font: inherit;
+    line-height: 1.45;
+    caret-color: var(--link);
+  }
+
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  .previews {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 10px;
+    align-items: end;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Added by the script. */
+  .previews :global(div) {
+    position: relative;
+  }
+
+  .previews :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .previews :global(svg) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .previews :global(polygon) {
+    fill: none;
+    stroke: #ff4d2e;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .previews :global(button),
+  .quiet {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .previews :global(button) {
+    width: 100%;
+    font-size: 15.5px;
+  }
+
+  .quiet {
+    margin-top: 16px;
+  }
+
+  details {
+    margin-top: 28px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  details p {
+    margin-top: 14px;
+  }
+
+  summary {
+    display: flow-root list-item;
+    padding: 10px 0;
+    color: var(--link);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  /* ---------- the camera ---------- */
+
+  dialog {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #10132b;
+    color: #fff;
+  }
+
+  dialog[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .strip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .strip p {
+    flex: 1;
+  }
+
+  dialog button {
+    --focus: #fff;
+
+    min-height: 44px;
+    border: 1px solid #fff;
+    border-radius: var(--radius);
+    background: transparent;
+    color: #fff;
+    font-size: 15.5px;
+    font-weight: 500;
+  }
+
+  .strip button {
+    flex: none;
+    padding: 0 14px;
+  }
+
+  .no-page {
+    margin: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .stage {
+    position: relative;
+  }
+
+  stillscan-viewfinder,
+  stillscan-corner-editor {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Not display: none, which would let some browsers pause the camera. */
+  [data-mode='review'] stillscan-viewfinder {
+    visibility: hidden;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  :global(html:has(dialog[open])) {
+    overflow: hidden;
+  }
+
+  @media (min-width: 861px) and (min-height: 600px) {
+    dialog {
+      width: 480px;
+      height: min(860px, calc(100vh - 48px));
+      margin: auto;
+      overflow: hidden;
+      border-radius: 20px;
+    }
+
+    dialog::backdrop {
+      background: rgb(5 8 50 / 0.6);
+    }
+  }
+</style>
+
+<script>
+  import { initCollecting } from '../scripts/collect-page';
+
+  initCollecting();
+</script>

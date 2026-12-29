@@ -79,6 +79,27 @@ Where exactly is a corner?
 In other browsers the page cannot write files. Then press **Save** and move the downloaded `labels.json`
 into the scene folder.
 
+## Collecting on the phone
+
+The quick way, for you and for others: open <https://stillscan.syncrea.ch/collect-photos/> on a phone.
+It scans a page, shows the corners the detector found, and you correct or confirm them. Nothing is sent.
+At the end the page hands over one HTML file with all photos (512 pixels on the long side, about 30 to
+60 KB each) and their corners. No other page links to it.
+
+Unpack the files into scene folders, then check them like all others:
+
+```sh
+uv run stillscan-training import-photos ~/Downloads/stillscan-photos-*.html
+uv run stillscan-training check-photos data/photos
+```
+
+- Photos taken within ten minutes of each other become one scene. Importing a file twice, or a later file
+  with the same photos, adds only the new ones.
+- `labels.json` also keeps what the detector had suggested and with which version. Where the two differ,
+  it was wrong, or somebody confirmed too quickly. Look at those.
+- Corners outside the photo cannot be set there. For pages that are cut off, use `label.html`.
+- The files hold other people's photos. Like `data`, they never go into the repository.
+
 ## Checking
 
 ```sh

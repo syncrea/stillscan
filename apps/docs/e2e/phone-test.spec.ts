@@ -1,6 +1,5 @@
 /** The phone test from the first tap to the file, with the real scanner. Only the camera is simulated. */
-import { copyFile, readdir, readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { copyFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
@@ -13,6 +12,7 @@ import {
   PATIENCE,
   simulateCamera,
 } from './helpers';
+import { findMentions } from './hidden-pages';
 import { openFirstStep, PHONE_TEST, saveFile } from './phone-test-helpers';
 
 test.use({
@@ -279,20 +279,13 @@ test('is a result on a phone without WebGL', async ({
 test('is linked from nowhere', async ({ isMobile }) => {
   test.skip(!isMobile, 'runs once');
   const dist = fileURLToPath(new URL('../dist', import.meta.url));
-  const files = (await readdir(dist, { recursive: true, withFileTypes: true }))
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name));
-  const own = /^(phone-test\/|_astro\/phone-test)/;
-  const mentions = await Promise.all(
-    files
-      .filter((file) => /\.(html|xml|txt|json|js|css|webmanifest)$/.test(file))
-      .map((file) => [relative(dist, file).replaceAll('\\', '/'), file])
-      .filter(([name]) => !own.test(name))
-      .map(async ([name, file]) =>
-        (await readFile(file, 'utf8')).includes('phone-test') ? [name] : [],
-      ),
-  );
-  expect(mentions.flat()).toEqual([]);
+  expect(
+    await findMentions(
+      dist,
+      'phone-test',
+      /^(phone-test\/|_astro\/phone-test)/,
+    ),
+  ).toEqual([]);
 });
 
 test('is kept out of search engines and fits every screen', async ({

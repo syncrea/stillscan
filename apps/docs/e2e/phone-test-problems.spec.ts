@@ -1,7 +1,7 @@
 /** Phones on which the test cannot run, in Chromium and in Safari's engine. Everybody still gets a file. */
 import { expect, test, type Page } from '@playwright/test';
 
-import { button, PATIENCE } from './helpers';
+import { button, PATIENCE, showWall } from './helpers';
 import { openFirstStep, PHONE_TEST, saveFile } from './phone-test-helpers';
 
 test.skip(
@@ -21,37 +21,6 @@ const failCamera = (page: Page, name: string): Promise<unknown> =>
       }),
     });
   }, name);
-
-/** A grey picture of this size, as from a camera in front of a wall. */
-const showWall = (
-  page: Page,
-  width: number,
-  height: number,
-): Promise<unknown> =>
-  page.addInitScript(
-    ([w, h]) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const context = canvas.getContext('2d');
-      let shade = 0;
-      setInterval(() => {
-        shade = 1 - shade;
-        if (context) {
-          context.fillStyle = `rgb(${120 + shade} 120 120)`;
-          context.fillRect(0, 0, w, h);
-        }
-      }, 50);
-      Object.defineProperty(navigator, 'mediaDevices', {
-        value: Object.assign(new EventTarget(), {
-          getUserMedia: async () => canvas.captureStream(20),
-          enumerateDevices: async () => [],
-          getSupportedConstraints: () => ({}),
-        }),
-      });
-    },
-    [width, height],
-  );
 
 const skipInCamera = async (page: Page): Promise<void> =>
   page
