@@ -128,9 +128,11 @@ const createScene = (
         see(typeof view === 'function' ? view(i) : view);
       }
     },
+    /** The pictures of the page are at rest, unless a test says otherwise. */
     start: (): void => {
       send({ type: 'start-requested' });
       send({ type: 'started' });
+      send({ type: 'movement-measured', isMoving: false });
     },
     takePicture: (): void => {
       const captures = effects.filter(({ type }) => type === 'capture');
@@ -727,6 +729,54 @@ describe('while the brightness changes', () => {
     scene.send({ type: 'light-changing', isChanging: false });
     scene.hold({ quad: pageAt(), signature: FIRST_PAGE }, 5);
     expect(scene.captures()).toHaveLength(1);
+  });
+});
+
+describe('a page nobody has measured yet', () => {
+  const createUnmeasuredScene = (
+    movementLimit = 1000,
+  ): ReturnType<typeof createScene> => {
+    const scene = createScene({ autoCapture: { movementLimit } });
+    scene.start();
+    scene.send({ type: 'movement-measured', isMoving: undefined });
+    return scene;
+  };
+
+  it('waits until it is known whether it moves, and is not blamed for it', () => {
+    const scene = createUnmeasuredScene();
+    scene.hold({ quad: pageAt() }, 7);
+    expect(scene.captures()).toHaveLength(0);
+    expect(scene.scanner().autoCapture.progress).toBeLessThan(1);
+    expect(scene.scanner().hint).toBe('ready');
+    scene.send({ type: 'movement-measured', isMoving: false });
+    scene.see({ quad: pageAt() });
+    expect(scene.captures()).toHaveLength(1);
+  });
+
+  it('waits on when it turns out to move, but no longer than the limit in all', () => {
+    const scene = createUnmeasuredScene();
+    scene.hold({ quad: pageAt() }, 6);
+    scene.send({ type: 'movement-measured', isMoving: true });
+    scene.hold({ quad: pageAt() }, 2);
+    expect(scene.captures()).toHaveLength(0);
+    scene.hold({ quad: pageAt() }, 3);
+    expect(scene.captures()).toHaveLength(1);
+  });
+
+  it('is captured after the limit when the answer never comes', () => {
+    const scene = createUnmeasuredScene();
+    scene.hold({ quad: pageAt() }, 8);
+    expect(scene.captures()).toHaveLength(0);
+    scene.hold({ quad: pageAt() }, 3);
+    expect(scene.captures()).toHaveLength(1);
+  });
+
+  it('does not wait for a tap, which says nothing about holding still', () => {
+    const scene = createUnmeasuredScene();
+    scene.hold({ quad: pageAt() }, 1);
+    scene.send({ type: 'capture-requested' });
+    expect(scene.captures()).toHaveLength(1);
+    expect(scene.scanner().hint).not.toBe('hold-longer');
   });
 });
 

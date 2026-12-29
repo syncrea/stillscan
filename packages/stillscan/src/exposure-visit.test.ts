@@ -108,6 +108,8 @@ const visit = async (
   };
   send({ type: 'start-requested' });
   send({ type: 'started' });
+  // The pictures of the page are at rest. This is about the light alone.
+  send({ type: 'movement-measured', isMoving: false });
 
   /** One look at the picture. Answers whether it set off the shutter. */
   const look = async (view: View, offset: number) => {
