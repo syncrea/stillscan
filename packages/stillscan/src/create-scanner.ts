@@ -162,8 +162,10 @@ export const createScanner = ({
 }: ScannerOptions): Scanner => {
   const settings = createSessionSettings(sessionOverrides);
   const isSlow = (): boolean => memory !== 'high' && isSlowPhone();
-  const isMemoryLow = (): boolean =>
-    memory === 'low' || wasGraphicsLost() || isSlow();
+  /** Not because of a slow phone: the smaller picture of one was blurred, and took longer to read. */
+  const needsSmallPictures = (): boolean =>
+    memory === 'low' || wasGraphicsLost();
+  const isMemoryLow = (): boolean => needsSmallPictures() || isSlow();
   const listeners = new Set<(snapshot: ScannerSnapshot) => void>();
   let session: SessionState = createSessionState({ isAutoCaptureEnabled });
   /** What subscribers see besides the session. */
@@ -865,7 +867,7 @@ export const createScanner = ({
       // Asked again whenever the camera is opened.
       idealSize: () => {
         const wanted = cameraSettings?.idealSize ?? DEFAULT_IDEAL_SIZE;
-        return isMemoryLow() && wanted.width > LOW_MEMORY_SIZE.width
+        return needsSmallPictures() && wanted.width > LOW_MEMORY_SIZE.width
           ? LOW_MEMORY_SIZE
           : wanted;
       },

@@ -76,7 +76,7 @@ describe.runIf(canScan)('a slow phone', () => {
         ?.video as { readonly width: { readonly ideal: number } }
     ).width.ideal;
 
-  it('looks and collects in turns, merges nothing, and asks for smaller pictures the next time', async () => {
+  it('looks and collects in turns, merges nothing, and keeps the size of the pictures', async () => {
     lookTime = 420;
     await open();
     await vi.waitFor(() => expect(isToldSlow()).toBe(true), {
@@ -95,7 +95,7 @@ describe.runIf(canScan)('a slow phone', () => {
     expect(askedFor()).toBe(4096);
     bench.scanner.stop();
     valueOf(await bench.scanner.start(bench.video));
-    expect(askedFor()).toBe(2560);
+    expect(askedFor()).toBe(4096);
   }, 40_000);
 
   it('takes a picture by itself', async () => {

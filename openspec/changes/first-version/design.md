@@ -108,7 +108,7 @@ Added on 2026-12-29, after a Galaxy S22 felt laggy ([Galaxy S22](../../../docs/d
 
 - **A phone is slow when the middle of five looks for the page takes more than 350 ms.** The Galaxy takes about 420, a Pixel 10 Pro XL 120, an iPhone 13 Pro 100. The first run of the model was considered as a sign, too. It comes once, so one hiccup could make a fast phone work with less, and the camera is open by then anyway. It stays slow until the web page is loaded again.
 - **Looking and collecting take turns.** Side by side they only slow each other down. While nobody holds still, 120 ms of pause follow each look. The shutter never waits for a look.
-- **It works as after a lost graphics context (D6c):** no merging, two frames at hand, every page packed, about 5 megapixels when the camera is opened the next time. An open camera keeps its size, because opening it again would interrupt people. One way of saving is enough.
+- **It works as after a lost graphics context (D6c):** no merging, two frames at hand, every page packed. **The camera keeps its full size.** 0.1.5 asked for about 5 megapixels the next time, and on the Galaxy those pictures were blurred and took four times as long to read (device lab, 2026-12-30).
 - **The outline glides for a third of the time between two looks,** at most 200 ms. With the usual 60 ms it went and stopped.
 - **`memory: 'high'` turns this off,** for apps that want the full quality, and for the tests and the benchmark, whose results must not depend on the computer.
 

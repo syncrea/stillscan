@@ -314,3 +314,14 @@ Version 0.1.3 through `/phone-test/`, one visit. SM-S901B with a Samsung Xclipse
 - **The edges of the finished page were wrong in all three steps.** Those corners are looked for again in the finished picture, so slowness hardly explains it. The report holds no pictures.
 
 What was changed is in D6e of the design. **It has not been tried on a phone yet.** The long test now notes the steps and the memory of every page.
+
+## Galaxy S22 and Pixel 10 Pro XL, 2026-12-30
+
+A preview of 0.1.5 with a prototype that collects the sharpest frames in a queue and works on them afterwards. One visit each, the same page on both, with a dark bar along its lower edge. No long test.
+
+- **The smaller camera picture of 0.1.5 made the Galaxy worse.** From the third step on it delivered 1920 x 2560. In dim light the sharpness was 0.029 instead of 0.10 at full size the day before, and the page could not be read. Judging one frame took about 1000 ms instead of 220, one look for the page 740 instead of 440. The reason is not known; the frame format of that size was not recorded. Slow phones keep the full size now, which has not been tried on a phone yet.
+- **Merging took the Galaxy about 5 s.** The first page was ready after 12.7 s, because a phone only counts as slow after five looks.
+- **The queue has little to choose from on a slow phone.** Judging a frame at full size takes 140 to 480 ms there, so 4 to 8 frames were seen per page. The Pixel saw 10 to 89.
+- **The person called the edges partly or fully wrong in all three steps on the Galaxy, and right in all three on the Pixel.** On the Galaxy the search in the finished picture put a lower corner too high in all four scans, as if the page ended at the dark bar. The corners from the live picture replaced it each time, which helped but was not exact. In the step with the moving hand the upper edge cut through the logo.
+- **The Pixel was good throughout:** right edges, easy to read, ready after 1.3 to 2.0 s.
+- **Most likely why: a dark bar on a floor of nearly the same colour.** The same model on a simulated page with such a bar, 80 pictures each, put a lower corner at the bar in 57 % of the whole pictures when floor and bar had the same dark blue, and in 20 % of those cut to the page (29 % with noise). On light, brown, black and grey floors it was 0 %. Noise or blur alone caused next to nothing. The two phones were not tried on the same floor.
