@@ -13,8 +13,32 @@ Tried in December 2026 with `page-detector-256-fp16.onnx` and onnxruntime-web
   everything in 8 bits is almost twice as slow and loses pages.
 - **All weights in 4 bits: no.** That loses pages and doubles the corner error.
 
-**Only simulated scenes were tested, no real photographs (SmartDoc) and no
-phone.** Before a smaller model ships, it has to be scored on SmartDoc.
+The table below is from simulated scenes. The variants were then scored on real
+photographs, see [SmartDoc](#smartdoc). **No phone was used.**
+
+## SmartDoc
+
+All 24,889 frames (150 clips), scored with the training's own code. "Right" is
+an overlap with the true page above 0.9. The range holds 95 % when whole clips
+are drawn again, because frames of one clip resemble each other.
+
+| Variant                       | Right   | Change in points       | On a pile of white sheets | Median corner error | ms per run | ms to start |
+| ----------------------------- | ------- | ---------------------- | ------------------------- | ------------------- | ---------- | ----------- |
+| **16 bits, as today**         | 97.98 % |                        | 82.9 %                    | 0.47 px             | 23.5       | 19          |
+| Weights in 8 bits (`w8`)      | 97.75 % | -0.23 (-0.44 to -0.07) | 80.3 %                    | 0.48 px             | 23.5       | 15          |
+| Weights in 4 and 8 bits       | 97.81 % | -0.17 (-0.36 to 0.00)  | 80.9 %                    | 0.48 px             | 23.5       | 17          |
+| Computing 18 layers in 8 bits | 97.78 % | -0.20 (-0.45 to +0.04) | 80.3 %                    | 0.48 px             | 20.3       | 25          |
+| Weights in 4 bits             | 91.24 % | -6.74 (-9.31 to -4.38) | 22.3 %                    | 0.61 px             | n/m        | n/m         |
+
+- **The loss is small but real for `w8`,** and nearly all of it is on the pile
+  of white sheets, where the model is weakest already. On the other four
+  backgrounds nothing got worse by more than 0.01 points.
+- Pixels are those of the 256 x 256 input. The step that moves the corners onto
+  the paper's edges was not part of this.
+- Times are medians of 300 runs in headless Chromium 161 on the desktop named
+  below, one thread, with little else running. A second run and WebKit gave the
+  same picture.
+- `smartdoc.py` and `smartdoc-summary.py` make this table.
 
 ## Results
 
