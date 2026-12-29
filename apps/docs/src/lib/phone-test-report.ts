@@ -111,8 +111,17 @@ export interface EnduranceRound {
     /** From the shutter to the finished page, or to the failure. */
     readonly milliseconds: number;
     readonly isDetected?: boolean;
+    /** Where the time went. */
+    readonly steps?: Extract<
+      ScannerDiagnostic,
+      { readonly type: 'capture' }
+    >['steps'];
+    /** What all pages took after this one was packed. */
+    readonly pageBytes?: number;
     readonly error?: ErrorCode;
   }[];
+  /** The scanner found the phone to be slow in this round. */
+  readonly isSlowPhone?: boolean;
   readonly graphicsLost: number;
   readonly cameraRestarts: number;
   /** What all pages took at last. An estimate from their sizes. */
@@ -373,6 +382,7 @@ export const describeEndurance = (
         ]
       : []),
     `graphics lost ${graphicsLost}`,
+    ...(round.isSlowPhone ? ['slow phone'] : []),
     ...(cameraRestarts > 0 ? [`camera restarts ${cameraRestarts}`] : []),
     ...(round.granted ? [`camera ${pixels(round.granted)}`] : []),
     ...(pageBytes === undefined
@@ -458,6 +468,7 @@ export const describePhone = ({
         : 'none',
     Frames: describeFrame(frame),
     'Turn found': turns.length > 0 ? turns.join(', ') : NOTHING,
+    'Slow phone': all.some(({ type }) => type === 'slow-phone') ? 'yes' : 'no',
     Missing: missing.length > 0 ? missing.join(', ') : 'nothing',
     Merging:
       describeMerging(
