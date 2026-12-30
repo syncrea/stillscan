@@ -37,6 +37,13 @@ export interface HintSettings {
    */
   readonly brightness: Threshold;
   /**
+   * `too-dark`: a dark page whose picture has no more noise than this is
+   * clear enough all the same, unless it is darker than half the limit. In
+   * the unit of `CaptureSettings.noiseTarget`.
+   * @defaultValue `0.012`
+   */
+  readonly clearNoise: number;
+  /**
    * `too-far`: the page's share of the picture's area.
    * @defaultValue `{ enter: 0.2, leave: 0.23 }`
    */
@@ -140,6 +147,9 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
     // The simulator's page reaches 0.88 in good light, 0.30 with a tenth and
     // 0.20 with a twentieth of it. Here noise starts to eat thin strokes.
     brightness: { enter: 0.25, leave: 0.3 },
+    // As much as a picture may have without merging. An iPhone 17 Pro showed
+    // pages at 0.26 with a noise of 0.006 to 0.009, and they were easy to read.
+    clearNoise: 0.012,
     // In an upright 4K picture an A4 page at 0.2 has about 130 dpi, the least
     // for small print. A page lying sideways cannot fill more than 0.4, so a
     // higher limit would nag about it.

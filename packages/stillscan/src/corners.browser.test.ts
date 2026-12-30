@@ -60,6 +60,8 @@ describe.runIf(canScan).each(['own', 'docaligner'] as const)(
         now: clock(),
         capture: { strategy: 'sharpest', timeLimit: 1 },
         isMemoryLow: false,
+        isSlowPhone: false,
+        mergesSparingly: false,
         mayMergeFrames: true,
       });
       const model = await loadModel(name);

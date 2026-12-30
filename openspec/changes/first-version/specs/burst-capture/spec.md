@@ -119,12 +119,18 @@ The SDK SHALL return the sharpest frame when stacking fails or when its result l
 
 ### Requirement: Merge only where it is safe
 
-The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the graphics context was lost or the phone turned out to be slow, until the web page is loaded again.
+The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the graphics context was lost, until the web page is loaded again.
 
 #### Scenario: Noisy light on an iPhone
 
 - **WHEN** single frames are noisy and the browser is Safari
 - **THEN** the result is the sharpest frame with the reason `unsafe-to-merge`
+
+#### Scenario: The outline jumps
+
+- **WHEN** the outline of a page at rest jumps, for example from the paper's edge to a coloured bar along it
+- **THEN** the frames that were collected stay
+- **AND** they are thrown away when another page lies in the same place
 
 #### Scenario: Graphics lost while merging
 
@@ -139,9 +145,9 @@ The SDK SHALL NOT merge frames in Safari's engine, nor in any browser after the 
 
 #### Scenario: Memory is short
 
-- **WHEN** the context was lost before, the phone turned out to be slow, or `memory` is `low`
+- **WHEN** the context was lost before, or `memory` is `low`
 - **THEN** the scanner merges no frames, and packs every page soon after it was made
-- **AND** it asks the camera for about 5 megapixels, unless the phone is only slow
+- **AND** it asks the camera for about 5 megapixels
 
 ### Requirement: Relieve slow phones
 
@@ -152,6 +158,12 @@ The SDK SHALL notice a phone that takes long to look for the page, and SHALL the
 - **WHEN** the middle of five looks for the page takes more than 350 ms
 - **THEN** no frame is collected while the page is looked for, except after the shutter
 - **AND** the app receives the diagnostic `slow-phone`
+
+#### Scenario: Merging takes long
+
+- **WHEN** the phone is slow, or a capture got no stack because a merge took more than 0.75 s
+- **THEN** frames are merged only from a noise of 0.055 on, four at most, and people hold still for up to 3 s
+- **AND** below that the result is the sharpest frame, with the reason `not-worth-it` when it has more noise than asked for
 
 #### Scenario: A fast phone that is busy
 

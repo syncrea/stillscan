@@ -69,6 +69,8 @@ export interface WorkerLinkOptions extends Omit<
   readonly capture: Partial<CaptureSettings>;
   /** Whether a worker that starts now has to get by with less memory. */
   readonly isMemoryLow: () => boolean;
+  readonly isSlowPhone: () => boolean;
+  readonly mergesSparingly: () => boolean;
   /** A worker broke. The next call starts a new one, without what the old one held. The other one goes on. */
   readonly onBroken: (role: WorkerRole, detail: string | undefined) => void;
   readonly onModelLoaded: (
@@ -114,8 +116,13 @@ const createStation = (
     workerUrl,
     capture,
     isMemoryLow,
+    isSlowPhone,
+    mergesSparingly,
     ...pageOptions
-  }: Pick<WorkerLinkOptions, 'workerUrl' | 'capture' | 'isMemoryLow'> &
+  }: Pick<
+    WorkerLinkOptions,
+    'workerUrl' | 'capture' | 'isMemoryLow' | 'isSlowPhone' | 'mergesSparingly'
+  > &
     PageOperationsOptions,
   onBroken: (detail: string | undefined) => void,
 ): Station => {
@@ -154,6 +161,8 @@ const createStation = (
       capture,
       now: clock(),
       isMemoryLow: isMemoryLow(),
+      isSlowPhone: isSlowPhone(),
+      mergesSparingly: mergesSparingly(),
       mayMergeFrames: mergesSafely(),
     });
     if (!connected.success) {

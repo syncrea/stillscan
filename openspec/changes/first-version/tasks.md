@@ -100,7 +100,7 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
   - a content security policy outside Chromium
 - [ ] 11.7 Run `/speed.html` and `/scanner.html` on the Android phone, in good and in dim light; check the noise target and the limits against the numbers
 - [x] 11.13 Force a merge on the Android phone (sixth visit): 6 of 6 frames fitted
-- [x] 11.15 Phone test at `/phone-test/` for friends with other phones: three scans, the merging test, one result file; `pnpm phone-tests` compares the files
+- [x] 11.15 Phone test at `/test/` for friends with other phones: three scans, the merging test, one result file; `pnpm phone-tests` compares the files
 - [ ] 11.16 Send the address of the phone test to people with other phones, iPhones first, and write what comes back into `docs/device-lab.md`
 - [x] 11.17 Keep looking at frames until the shutter, wait for the page to rest, mark pages that never did (seventh visit)
 - [x] 11.22 Wait for the first look at a picture before the shutter goes off by itself: "not measured yet" counted as "does not move" in 0.1.1
@@ -108,13 +108,15 @@ Work packages for parallel building. Packages 2 to 6 start once package 1 is mer
 - [x] 11.19 Survive lost graphics contexts and black frames, turn the frames of iPhones upright (D6c)
 - [x] 11.20 Phone test: a clear warning about private pages, and a report with the turn, the frames, the parts that were merged and the brightness on the way
 - [ ] 11.21 Repeat the phone test on the iPhone 17, 13 and 11: upright pages, no black ones, no lost graphics
-- [x] 11.23 Collect photos at `/collect-photos/`, hidden like the phone test: scan, correct the corners, confirm; one HTML file with small photos and corners, unpacked by `stillscan-training import-photos`
+- [x] 11.23 Collect photos at `/train/`, hidden like the phone test: scan, correct the corners, confirm; one HTML file with small photos and corners, unpacked by `stillscan-training import-photos`
 - [x] 11.25 Save memory after a lost graphics context, and with `memory: 'low'`; a long test of 20 pages in the phone test
 - [x] 11.27 Count the time of pictures ourselves when the browser tells the same one again and again
 - [x] 11.29 Notice slow phones, let them do one thing at a time and save memory
-- [ ] 11.30 Repeat the phone test on the Galaxy S22 and the Pixel 10 Pro XL: page ready in under 3 s and 20 pages on the first, no change on the second
-- [ ] 11.31 Find out why finished pages of the Galaxy S22 have wrong edges, from a report with pictures
-- [ ] 11.28 Confirm on an iPhone that hints show and the shutter goes off by itself
+- [ ] 11.30 Repeat the phone test on the Galaxy S22 and the Pixel 10 Pro XL: page ready in under 3 s on the first (0.1.7: 20 pages without a crash, but 3.4 to 4.8 s), no change on the second
+- [x] 11.31 Find out why finished pages of the Galaxy S22 have wrong edges, from a report with pictures
+- [x] 11.32 Let a dark page with little noise be captured by itself, merge on slow phones only in the dark, and keep the frames when the outline jumps
+- [ ] 11.33 Try 11.32 on the Galaxy S22 and on an iPhone, also in the dark
+- [ ] 11.28 Confirm on an iPhone that hints show and the shutter goes off by itself (0.1.7 on an iPhone 17 Pro: hints yes, the shutter in one step of four)
 - [ ] 11.26 Let iPhones do the long test, and decide from it whether Safari should save memory from the start
 - [ ] 11.24 Collect about 200 photos on several phones and score the detector on them
 - [ ] 11.14 Scan in really dim light on a phone and check that frames are merged

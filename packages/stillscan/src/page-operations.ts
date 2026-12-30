@@ -32,6 +32,8 @@ export interface CollectionProgress {
   readonly isReady: boolean;
   /** One frame has too much noise. */
   readonly isNoisy: boolean;
+  /** Noise of one frame. Left out until it was measured. */
+  readonly singleNoise?: number;
   /** The best frame is from while the page moved. */
   readonly isMoving: boolean;
 }

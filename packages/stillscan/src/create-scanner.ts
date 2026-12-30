@@ -47,7 +47,13 @@ import type {
   ScannerOptions,
 } from './options';
 import { createOutline } from './outline';
-import { isSlowPhone, measurePace } from './phone-pace';
+import {
+  isMergingSlow,
+  isSlowPhone,
+  measureMerging,
+  measurePace,
+  SPARING_NOISY_LIMIT,
+} from './phone-pace';
 import { createPictureCodec, openPicture } from './picture-file';
 import type {
   CaptureOptions,
@@ -165,6 +171,7 @@ export const createScanner = ({
   /** Not because of a slow phone: the smaller picture of one was blurred, and took longer to read. */
   const needsSmallPictures = (): boolean =>
     memory === 'low' || wasGraphicsLost();
+  const mergesSparingly = (): boolean => memory !== 'high' && isMergingSlow();
   const isMemoryLow = (): boolean => needsSmallPictures() || isSlow();
   const listeners = new Set<(snapshot: ScannerSnapshot) => void>();
   let session: SessionState = createSessionState({ isAutoCaptureEnabled });
@@ -276,7 +283,9 @@ export const createScanner = ({
     ...(wasmUrl !== undefined && { wasmUrl }),
     ...(workerUrl !== undefined && { workerUrl }),
     capture: captureSettings,
-    isMemoryLow,
+    isMemoryLow: needsSmallPictures,
+    isSlowPhone: isSlow,
+    mergesSparingly,
     stages,
     onProgress: (progress) => live.takeProgress(progress),
     onTaken: ({ collectionId }) => {
@@ -380,10 +389,12 @@ export const createScanner = ({
       if (memory !== 'high' && measurePace(milliseconds)) {
         relax();
       }
+      const { noise } = live.collected();
       const isTrueLight = followLight(takenAt, observation, pictureBrightness);
       dispatch({
         type: 'observed',
         ...observation,
+        ...(noise !== undefined && { noise }),
         // A picture on its way to another exposure looks too dark, or like another page.
         ...(!isTrueLight && { brightness: undefined, signature: undefined }),
       });
@@ -415,7 +426,7 @@ export const createScanner = ({
   /** The phone turned out to be slow. The camera gives smaller pictures when it is opened the next time. */
   function relax(): void {
     tell({ type: 'slow-phone' });
-    void link.call('saveMemory', {});
+    void link.call('relax', { isSlowPhone: true });
     // What was collected so far was meant to be merged.
     live.dropFrames();
   }
@@ -516,6 +527,7 @@ export const createScanner = ({
     const { hasFrames, isReady, isNoisy } = live.collected();
     const { timeLimit, noisyTimeLimit } = {
       ...DEFAULT_CAPTURE_SETTINGS,
+      ...(mergesSparingly() && { noisyTimeLimit: SPARING_NOISY_LIMIT }),
       ...captureSettings,
     };
     const left =
@@ -750,6 +762,9 @@ export const createScanner = ({
       }
       const { origin, framesSeen, collectTime, timeline, ...picture } =
         taken.value;
+      if (memory !== 'high' && measureMerging(origin, timeline)) {
+        void link.call('relax', { isSlowPhone: false });
+      }
       const added = addPage(
         picture,
         { type: 'camera', capture: origin },

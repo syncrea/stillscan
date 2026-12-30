@@ -72,6 +72,8 @@ export interface CollectedFrames {
   readonly hasFrames: boolean;
   readonly isReady: boolean;
   readonly isNoisy: boolean;
+  /** Noise of one frame. Left out until it was measured. */
+  readonly noise?: number;
 }
 
 const NOTHING: CollectedFrames = {
@@ -115,6 +117,8 @@ export interface Live {
 interface Collection {
   readonly id: number;
   readonly signature?: PageSignature;
+  /** The corners that the signature was taken at. */
+  readonly signedAt?: Quad;
   readonly quad?: Quad;
   /** Sightings in a row that differ. */
   readonly changes: number;
@@ -160,6 +164,9 @@ export const createLive = ({
   let lastOffer = -Infinity;
   let collection: Collection | undefined;
   let lastCollectionId = 0;
+  /** What the latest look saw where the page was when its signature was taken. */
+  let there:
+    { readonly quad: Quad; readonly signature: PageSignature } | undefined;
 
   const wantsDetection = (): boolean =>
     canDetect &&
@@ -187,9 +194,14 @@ export const createLive = ({
     const { signal } = controller;
     const start = performance.now();
     const { timestamp } = frame;
+    const known = collection?.signedAt;
     let result: Result<LiveDetection>;
     try {
-      result = await link.call('detect', { frame }, { signal });
+      result = await link.call(
+        'detect',
+        { frame, ...(known && { known }) },
+        { signal },
+      );
     } catch (error) {
       result = {
         success: false,
@@ -211,7 +223,10 @@ export const createLive = ({
       onFailure(code, detail);
       return;
     }
-    const { detection, pictureSize, brightness, signature } = result.value;
+    const { detection, pictureSize, brightness, signature, signatureThere } =
+      result.value;
+    there = known &&
+      signatureThere && { quad: known, signature: signatureThere };
     onDetection(
       {
         time: timestamp,
@@ -291,7 +306,10 @@ export const createLive = ({
       isDone: false,
       frames: NOTHING,
       ...(page && { quad: page.quad }),
-      ...(page?.signature && { signature: page.signature }),
+      ...(page?.signature && {
+        signature: page.signature,
+        signedAt: page.quad,
+      }),
     };
     onProgress(0);
     onNoise(false);
@@ -330,27 +348,39 @@ export const createLive = ({
         return;
       }
       if (!collection) {
-        if (tracking.steadyRun.length >= STEADY_DETECTIONS) {
+        // In the dark, only a frame can tell whether it is too dark.
+        const isOnlyDark =
+          tracking.problems.length > 0 &&
+          tracking.problems.every((problem) => problem === 'too-dark');
+        if (tracking.steadyRun.length >= STEADY_DETECTIONS || isOnlyDark) {
           begin(page, false);
         }
         return;
       }
+      const { signature: before, signedAt } = collection;
+      const looksOther = (now: PageSignature): boolean =>
+        before !== undefined &&
+        signatureDistance(before, now) >= settings.autoCapture.signatureChange;
       const isDifferent =
-        collection.signature !== undefined &&
         page.signature !== undefined &&
-        signatureDistance(collection.signature, page.signature) >=
-          settings.autoCapture.signatureChange;
+        looksOther(page.signature) &&
+        // An outline that jumps, as between the paper's edge and a coloured
+        // bar along it, makes the same page look like another one.
+        !(there && there.quad === signedAt && !looksOther(there.signature));
       const changes = isDifferent ? collection.changes + 1 : 0;
       if (changes >= CHANGED_SIGHTINGS) {
         discard();
       } else {
         // One that began while the light changed has no signature yet.
-        const signature = collection.signature ?? page.signature;
         collection = {
           ...collection,
           changes,
           quad: page.quad,
-          ...(signature && { signature }),
+          ...(!before &&
+            page.signature && {
+              signature: page.signature,
+              signedAt: page.quad,
+            }),
         };
       }
     },
@@ -379,12 +409,24 @@ export const createLive = ({
       isMaking = false;
       notBefore = 0;
     },
-    takeProgress: ({ collectionId, progress, isReady, isNoisy, isMoving }) => {
+    takeProgress: ({
+      collectionId,
+      progress,
+      isReady,
+      isNoisy,
+      isMoving,
+      singleNoise,
+    }) => {
       if (collection?.id === collectionId) {
         collection = {
           ...collection,
           isDone: progress === 1,
-          frames: { ...collection.frames, isReady, isNoisy },
+          frames: {
+            ...collection.frames,
+            isReady,
+            isNoisy,
+            ...(singleNoise !== undefined && { noise: singleNoise }),
+          },
         };
         onProgress(progress);
         onNoise(isNoisy);

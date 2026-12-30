@@ -28,6 +28,8 @@ export interface PageView {
   readonly pictureSize: Size;
   /** Left out when nobody measured it; then it is never `too-dark`. */
   readonly brightness?: number;
+  /** See `Observation.noise`. */
+  readonly noise?: number;
 }
 
 const isPast = (
@@ -39,22 +41,24 @@ const isPast = (
   return enter <= leave ? value < limit : value > limit;
 };
 
+/** Below this share of the limit a page is too dark, however little noise was measured. */
+const DARKEST = 0.5;
+
 /**
  * Everything that is wrong with a page, highest priority first.
  *
  * @param previous - The problems of the sighting before. They end later than they start.
  */
 export const findPageProblems = (
-  { quad, pictureSize, brightness = Infinity }: PageView,
+  { quad, pictureSize, brightness = Infinity, noise = Infinity }: PageView,
   previous: readonly PageProblem[],
   settings: HintSettings,
 ): readonly PageProblem[] => {
   const isProblem: Readonly<Record<PageProblem, boolean>> = {
-    'too-dark': isPast(
-      brightness,
-      settings.brightness,
-      previous.includes('too-dark'),
-    ),
+    'too-dark':
+      isPast(brightness, settings.brightness, previous.includes('too-dark')) &&
+      (noise > settings.clearNoise ||
+        brightness < settings.brightness.enter * DARKEST),
     'too-far': isPast(
       pageAreaShare(quad, pictureSize),
       settings.pageArea,
