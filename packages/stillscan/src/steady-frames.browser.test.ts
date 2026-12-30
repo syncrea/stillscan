@@ -35,7 +35,7 @@ describe.runIf(canScan)('frames that are collected', () => {
   let shown: Scene;
   /** Share of the page's height above the outline that is found. */
   let cut: number;
-  let scores: number;
+  let looks: number;
 
   beforeAll(async () => {
     model = await loadModel();
@@ -44,13 +44,14 @@ describe.runIf(canScan)('frames that are collected', () => {
     form = createScene({ document: 'form', size });
   });
   beforeEach(() => {
-    cut = scores = 0;
+    cut = looks = 0;
     shown = letter;
   });
   afterEach(() => bench.dispose());
 
   const stages: Partial<Stages> = {
     detect: async ({ frame }) => {
+      looks++;
       const { x, y } = frame.origin?.offset ?? { x: 0, y: 0 };
       const [quad] = shown.quads;
       return succeed(
@@ -67,7 +68,6 @@ describe.runIf(canScan)('frames that are collected', () => {
       );
     },
     score: async () => {
-      scores++;
       return succeed({ sharpness: 1, brightness: 0.7, noise: 0.006 });
     },
   };
@@ -81,7 +81,7 @@ describe.runIf(canScan)('frames that are collected', () => {
     valueOf(await bench.scanner.start(bench.video));
   };
 
-  /** How often the frames were thrown away while a second passes. */
+  /** How often the frames were thrown away during the next looks, however long a computer takes for them. */
   const watchLosses = async (): Promise<number> => {
     let losses = 0;
     let before = bench.scanner.snapshot.pictureProgress;
@@ -89,25 +89,28 @@ describe.runIf(canScan)('frames that are collected', () => {
       losses += pictureProgress < before ? 1 : 0;
       before = pictureProgress;
     });
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const from = looks;
+    await vi.waitFor(() => expect(looks).toBeGreaterThan(from + 6), {
+      timeout: 15_000,
+    });
     stop();
     return losses;
   };
 
   it('stay when the outline jumps behind the coloured bar of the same page', async () => {
     await start({ isAutoCaptureEnabled: false });
-    await vi.waitFor(() => expect(scores).toBeGreaterThan(8));
+    await bench.until(({ pictureProgress }) => pictureProgress === 1);
     cut = 0.04;
     expect(await watchLosses()).toBe(0);
-  }, 20_000);
+  }, 60_000);
 
   it('go when another page lies in the same place', async () => {
     await start({ isAutoCaptureEnabled: false });
-    await vi.waitFor(() => expect(scores).toBeGreaterThan(8));
+    await bench.until(({ pictureProgress }) => pictureProgress === 1);
     shown = form;
     bench.camera.show(form);
     expect(await watchLosses()).toBeGreaterThan(0);
-  }, 20_000);
+  }, 60_000);
 
   it('show that a dark page is clear enough to be captured by itself', async () => {
     await start({
@@ -115,5 +118,5 @@ describe.runIf(canScan)('frames that are collected', () => {
       session: { hints: { brightness: { enter: 0.98, leave: 0.99 } } },
     });
     await bench.until(({ pages }) => pages.length === 1);
-  }, 20_000);
+  }, 60_000);
 });

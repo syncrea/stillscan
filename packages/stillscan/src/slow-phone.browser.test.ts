@@ -107,6 +107,9 @@ describe.runIf(canScan)('a slow phone', () => {
     await vi.waitFor(() => expect(isToldSlow()).toBe(true), {
       timeout: 15_000,
     });
+    // Before that nobody knows how dark it is, and a single frame has to do.
+    await wait(600);
+    await bench.until(({ pictureProgress }) => pictureProgress > 0);
     const { source } = valueOf(await bench.scanner.capture());
     expect(source).toMatchObject({ capture: { strategy: 'stacked' } });
     const count = source.type === 'camera' ? source.capture.frameCount : 0;
