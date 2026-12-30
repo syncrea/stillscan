@@ -15,7 +15,7 @@ class App implements OnDestroy {
   protected readonly state = signal('');
   // Angular's build does not copy files that packages refer to, so angular.json does.
   protected readonly scanner = createScanner({
-    model: pageDetector({ url: '/scanner/page-detector-256-fp16.onnx' }),
+    model: pageDetector({ url: '/scanner/page-detector-256.onnx' }),
     wasmUrl: '/scanner/ort-wasm-simd-threaded.wasm',
   });
 

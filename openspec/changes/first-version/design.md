@@ -172,6 +172,8 @@ Decided by the owner on 2026-12-28, after scanning ten pages with it on a phone.
 
 This is less proof than D12 asked for: there is no comparison on the owner's photos yet. The owner decided on 2026-12-28, after scanning with both on a phone, that the first version ships with our model as it is; photos serve to improve it later. Going back to DocAligner is a change of one import.
 
+On 2026-12-30 the model was trained again for black backgrounds, and its file became smaller (4 and 8 bit weights). The numbers above are those of the first one; the new ones are in `training/reports/balanced.md`.
+
 ## Risks / Trade-offs
 
 - **Phones are too slow for D4 to D6** → the device lab comes with the groundwork. Fallbacks in order: detect less often, align at lower resolution, stack fewer frames.

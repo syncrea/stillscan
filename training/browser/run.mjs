@@ -4,7 +4,7 @@
  * with the Python reference. Needs `pnpm install` at the root.
  *
  *     uv run stillscan-training browser-cases --run runs/full
- *     node browser/run.mjs runs/full
+ *     node browser/run.mjs runs/full [rounds] [fp16 | w8 | w4-w8]
  */
 import { createReadStream } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -24,9 +24,10 @@ const onnxRuntime = dirname(fromDetection.resolve('onnxruntime-web/wasm'));
 
 const run = resolve(process.argv[2] ?? 'runs/full');
 const rounds = Number(process.argv[3] ?? 100);
+const kind = process.argv[4] ?? 'fp16';
 const files = {
   '/cases.bin': join(run, 'browser/cases.bin'),
-  '/ours-fp16.onnx': join(run, 'page-detector-256-fp16.onnx'),
+  '/ours.onnx': join(run, `page-detector-256-${kind}.onnx`),
   '/ours-fp32.onnx': join(run, 'page-detector-256-fp32.onnx'),
   '/docaligner-fp16.onnx': join(
     root,

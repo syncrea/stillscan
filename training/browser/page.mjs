@@ -36,7 +36,7 @@ window.run = async (count, rounds) => {
     pictures.slice(i * SIDE * SIDE * 4, (i + 1) * SIDE * SIDE * 4);
   const wasmUrl = new URL('/ort-wasm-simd-threaded.wasm', location.href).href;
   const absolute = (path) => new URL(path, location.href).href;
-  for (const file of ['ours-fp16', 'ours-fp32']) {
+  for (const file of ['ours', 'ours-fp32']) {
     const loaded = await createDetector({
       model: pageDetector(absolute(`/${file}.onnx`)),
       wasmUrl,
@@ -77,7 +77,7 @@ window.run = async (count, rounds) => {
   }
   // Timing: the models take turns, so a busy moment hits all of them.
   const sessions = {};
-  for (const file of ['ours-fp16', 'ours-fp32', 'docaligner-fp16'])
+  for (const file of ['ours', 'ours-fp32', 'docaligner-fp16'])
     sessions[file] = await ort.InferenceSession.create(
       await bytes(`/${file}.onnx`),
       {
@@ -117,7 +117,7 @@ window.simulated = async (pages, empties) => {
   const url = (path) => new URL(path, location.href).href;
   const answer = {};
   for (const [name, model] of [
-    ['ours', pageDetector(url('/ours-fp16.onnx'))],
+    ['ours', pageDetector(url('/ours.onnx'))],
     ['docaligner', docaligner({ url: url('/docaligner-fp16.onnx') })],
   ]) {
     const loaded = await createDetector({ model, wasmUrl });

@@ -56,7 +56,7 @@ const importSample = async (
           name: 'stillscan-page-detector',
           version: '0.0.0',
           format: 'onnx',
-          url: `${base}model/dist/page-detector-256-fp16.onnx`,
+          url: `${base}model/dist/page-detector-256.onnx`,
           licence: { spdx: 'MIT' },
           input: {
             name: 'image',

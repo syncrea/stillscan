@@ -8,7 +8,7 @@ How well does the SDK find a page, and when is a stack easier to read than the s
 2. **In good light one frame is enough, so nobody waits.** All 15 captures took a single frame, held for less than 0.1 s, and read as well as a stack.
 3. **With a shaky hand in medium light it makes little difference.** 93 % for the sharpest frame, 96 % as shipped, with as many pages better as worse.
 4. **The time limit costs a little in dim light.** 88 % against 92 % when nearly every frame was merged, however long that took. Holding for longer than 1.5 s did not win it back, see below.
-5. **Pages are found reliably, on simulated photos.** 99.5 % with an overlap above 0.9.
+5. **Pages are found reliably, on simulated photos.** 98.5 % with an overlap above 0.9.
 
 ## What the numbers do not say
 
@@ -21,16 +21,18 @@ How well does the SDK find a page, and when is a stack easier to read than the s
 
 | Model            | Picture                           | IoU above 0.9 | Median IoU | Median corner error | 90 % below | Not found |
 | ---------------- | --------------------------------- | ------------- | ---------- | ------------------- | ---------- | --------- |
-| Our own, default | Whole                             | 99.5 %        | 0.998      | 0.04 %              | 1.20 %     | 1 of 200  |
-| Our own, default | Cut to the page and 5 % around it | 98.0 %        | 0.999      | 0.04 %              | 0.87 %     | 4 of 200  |
+| Our own, default | Whole                             | 98.5 %        | 0.998      | 0.04 %              | 1.30 %     | 3 of 200  |
+| Our own, default | Cut to the page and 5 % around it | 98.0 %        | 0.998      | 0.04 %              | 0.99 %     | 4 of 200  |
 | DocAligner       | Whole                             | 98.5 %        | 0.998      | 0.06 %              | 1.48 %     | 0 of 200  |
 | DocAligner       | Cut to the page and 5 % around it | 97.5 %        | 0.997      | 0.15 %              | 1.52 %     | 0 of 200  |
 
 200 pages of four kinds on four surfaces, up to 25 degrees tilted, bright to dim, at 720 x 960. They go through `importImage`, so nothing helps the model, and the corners are moved onto the paper's edges. The corner error is the mean of the four corners as a share of the page's diagonal. The rows "Cut" show pictures that end close to the page.
 
+The rows of our own model are from 2026-12-30, with the model trained for black backgrounds. The one before had 99.5 % and 98.0 %, and cut off 52 of 103 bars. These pages hold none of the black sheets the new one is for, see its [report](../training/reports/balanced.md).
+
 On 50 pictures without a page our model claimed to see none, DocAligner two.
 
-**The coloured bar along the upper edge** is still a problem. The letters and invoices have one, 3 % of the page's height. Our model took its lower side for the edge of the page in 52 of the 103 such pages it found, DocAligner in 85 of 104. A page counts when at least half of the bar is cut off.
+**The coloured bar along the upper edge** is still a problem. The letters and invoices have one, 3 % of the page's height. Our model took its lower side for the edge of the page in 60 of the 102 such pages it found, DocAligner in 85 of 104. A page counts when at least half of the bar is cut off.
 
 The live picture is made smaller in another way, straight from the planes the camera delivers. The same pages through that path, measured with DocAligner only: 99.0 % and 98.0 %, and three false finds in 50. No page is lost by it.
 
@@ -64,6 +66,8 @@ Both models in one more run each, on the same pages and the same computer, words
 | 3072 x 4080 | good light | 99.5 %        | 99.5 %     |
 
 That is no difference: two runs with the same model differ as much. Dim light at 3072 x 4080 is missing, because the simulator ran out of memory there with either model.
+
+The model of 2026-12-30, one run: 97.8 % in good light, 90.5 % in dim light and 93.9 % with a shaky hand, and 99.5 % in good light at 3072 x 4080. **Dim light at 3072 x 4080 stops with `capture-failed`** on its first letter, also when that row runs alone, while the model before and DocAligner get through. The outline moves by half a percent there, between the edge of the paper and the coloured bar. The scanner then takes the page for another one and throws its frames away, and the simulated camera has no more to show. A real camera goes on, so it would only take longer. The new model does not cause this more often: in 180 simulated captures frames were thrown away in 12, and in 11 with the model before.
 
 Drawn without any camera, the same kinds of documents reach 99.5 %. That is the ceiling.
 
@@ -165,7 +169,7 @@ Found with these simulations and fixed:
 - Without room around the picture DocAligner did not find one page in five closely enough, and two in five when the picture ended close to the page. Now it always gets some.
 - DocAligner's corners were 3 to 10 pixels off at 1080 x 1440. Now they end on the paper's edges, mostly less than one pixel off.
 
-Still open: a dark band at the top of a page is often taken for a part of the desk, see [above](#finding-the-page). About 1 cm is cut off there. Such pages cause most of the larger corner errors. Our own model does it less often than DocAligner, but still in half of them.
+Still open: a dark band at the top of a page is often taken for a part of the desk, see [above](#finding-the-page). About 1 cm is cut off there. Such pages cause most of the larger corner errors. Our own model does it less often than DocAligner, but still in more than half of them.
 
 ## How exactly frames are aligned
 
