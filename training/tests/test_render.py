@@ -72,7 +72,8 @@ def test_close_crops_keep_all_corners_in_view_with_a_small_margin():
 
 def test_new_kinds_of_scenes_leave_the_old_ones_untouched():
     """Reports compare runs on fixed scenes, so a new option at zero must change nothing."""
-    zero = {name: 0 for name in ("stacked", "crossed", "framed", "banded", "close", "diamond")}
+    kinds = ("stacked", "crossed", "framed", "banded", "close", "diamond", "black", "white", "mat")
+    zero = {name: 0 for name in kinds}
     old = Renderer(tiny_pack(), SCENE, seed=5).batch(16)
     new = Renderer(tiny_pack(), {**SCENE, **zero}, seed=5).batch(16)
     assert torch.equal(old.image, new.image)
@@ -84,3 +85,27 @@ def test_diamonds_stand_on_a_corner():
     top = batch.corners[..., 1].sort(1).values
     # The upper two corners are far apart in height, unlike those of an upright page.
     assert (top[:, 1] - top[:, 0]).median() > 0.1
+
+
+@pytest.mark.parametrize("kind", ["black", "white", "mat"])
+def test_plain_desks_and_sheets_leave_the_labels_on_the_page(kind):
+    scene = {**SCENE, "page_free": 0, "cropped": 0, kind: 1.0}
+    batch = Renderer(tiny_pack(), scene, seed=5).batch(64)
+    complete = batch.visible.all(1)
+    x, y = batch.corners[complete].unbind(-1)
+    labelled = (x * torch.roll(y, -1, 1) - torch.roll(x, -1, 1) * y).sum(1) / 2
+    drawn = batch.mask[complete].mean((1, 2, 3))
+    assert ((labelled - drawn).abs() / labelled).median() < 0.04
+    assert torch.isfinite(batch.image).all()
+
+
+def test_black_desks_stay_black_next_to_a_bright_page():
+    def surroundings(**kinds) -> torch.Tensor:
+        scene = {**SCENE, "page_free": 0, "cropped": 0, **kinds}
+        batch = Renderer(tiny_pack(), scene, seed=5).batch(128)
+        outside = torch.nn.functional.interpolate(1 - batch.mask, 64) > 0.99
+        image = batch.image.mean(1, keepdim=True)
+        return torch.stack([image[i][outside[i]].median() for i in range(len(image))])
+
+    assert (surroundings(black=1.0) < 0.1).float().mean() > 0.5
+    assert (surroundings() < 0.1).float().mean() < 0.2
