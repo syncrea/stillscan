@@ -17,7 +17,7 @@ import {
 } from './helpers';
 import { findMentions } from './hidden-pages';
 
-const ADDRESS = '/collect-photos/';
+const ADDRESS = '/train/';
 /** The sample picture's size. */
 const SAMPLE = { width: 1536, height: 2048 };
 
@@ -200,11 +200,7 @@ test('is linked from nowhere, kept out of search engines and fits every screen',
 }) => {
   const dist = fileURLToPath(new URL('../dist', import.meta.url));
   expect(
-    await findMentions(
-      dist,
-      'collect-photos',
-      /^(collect-photos\/|_astro\/collect)/,
-    ),
+    await findMentions(dist, '/train/', /^(train|collect-photos)\//),
   ).toEqual([]);
   await page.goto(ADDRESS);
   await expect(page.locator('meta[name=robots]')).toHaveAttribute(

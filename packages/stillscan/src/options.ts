@@ -294,12 +294,13 @@ export interface ScannerOptions {
   /**
    * How careful to be with the phone's memory. `auto` saves nothing until the
    * phone takes the graphics context away, which is how one shows that it has
-   * too little, or until it turns out to be slow. From then on, and with `low`
-   * from the start, the scanner merges no frames, holds two of them at most,
-   * and packs every page soon after it was made. It also asks for pictures of
-   * about 5 megapixels when the camera is opened the next time, but not
-   * because of a slow phone. With `high` a slow phone is treated like a fast one; only a lost
-   * graphics context still counts.
+   * too little. From then on, and with `low` from the start, the scanner
+   * merges no frames, holds two of them at most, and packs every page soon
+   * after it was made. It also asks for pictures of about 5 megapixels when
+   * the camera is opened the next time. A phone that turns out to be slow
+   * keeps the full pictures and still merges when it is really dark. With
+   * `high` it is treated like a fast one; only a lost graphics context still
+   * counts.
    * @defaultValue `'auto'`
    */
   readonly memory?: 'auto' | 'low' | 'high';

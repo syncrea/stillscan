@@ -12,6 +12,8 @@ export type FallbackReason =
   | 'low-noise'
   /** Merging could cost the graphics context, and with it the picture: in Safari, and anywhere after that happened once. */
   | 'unsafe-to-merge'
+  /** Merging takes long on this phone, and would have changed little at this noise. */
+  | 'not-worth-it'
   /** Too few frames were sharp enough, or came in time. */
   | 'too-few-sharp'
   /** Too few frames could be aligned, for example because the page moved. */

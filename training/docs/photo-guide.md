@@ -81,7 +81,7 @@ into the scene folder.
 
 ## Collecting on the phone
 
-The quick way, for you and for others: open <https://stillscan.syncrea.ch/collect-photos/> on a phone.
+The quick way, for you and for others: open <https://stillscan.syncrea.ch/train/> on a phone.
 It scans a page, shows the corners the detector found, and you correct or confirm them. Nothing is sent.
 At the end the page hands over one HTML file with all photos (512 pixels on the long side, about 30 to
 60 KB each) and their corners. No other page links to it.

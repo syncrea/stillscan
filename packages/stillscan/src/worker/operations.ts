@@ -49,6 +49,7 @@ import {
   type StageName,
 } from './remote-stages';
 import { chooseCorners } from './corners';
+import { SPARING_NOISY_LIMIT } from '../phone-pace';
 import { clock, setClock } from './clock';
 import { createFinder, scaleQuad } from './finder';
 import {
@@ -133,6 +134,13 @@ const NEW_ATTEMPTS = [0, 300, 1500] as const;
  */
 const FRUGAL_PIXELS = 8_000_000;
 
+/**
+ * Merging on a phone that takes a second for each frame. On simulated pages
+ * three or four frames changed the words that could be read from 58 to 89 % at
+ * a noise of 0.073, and by less than a point at 0.027 and 0.043.
+ */
+const SPARING_MERGE = { mergeFrom: 0.055, enoughFrames: 4 } as const;
+
 /** So many impossible frames in a row are no accident. */
 const MAX_IMPLAUSIBLE = 3;
 
@@ -148,8 +156,12 @@ const wait = (milliseconds: number): Promise<void> =>
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export const createOperations = () => {
   const graphics = createGraphicsProvider();
-  /** The page asks for it, has seen a loss before, perhaps in another scanner, or found the phone to be slow. */
+  /** The page asks for it, or has seen a loss before, perhaps in another scanner. */
   let wasLowBefore = false;
+  /** Whether the page found the phone to be slow, so that it holds fewer pictures. */
+  let isSlow = false;
+  /** Whether merging takes long here, so that it has to change a lot. */
+  let isSparing = false;
   /** Whether the built-in stage may merge frames in this browser. */
   let mayMerge = true;
   let toldLosses = 0;
@@ -205,7 +217,11 @@ export const createOperations = () => {
           ...currentSettings(),
         };
         // Only a noisy frame is going to be aligned.
-        if (strategy === 'stacked' && noise > noiseTarget) {
+        const mergeFrom = isSparing ? SPARING_MERGE.mergeFrom : 0;
+        if (
+          strategy === 'stacked' &&
+          noise > Math.max(noiseTarget, mergeFrom)
+        ) {
           halves.keep(frame, planes);
         }
         smallCopies = [
@@ -217,7 +233,8 @@ export const createOperations = () => {
     align: createAlignStage({ halves }),
     fuse: createFuseStage(graphics),
     rectify: createRectifyStage(graphics, {
-      maxPixels: () => (isFrugal() ? FRUGAL_PIXELS : DEFAULT_MAX_PIXELS),
+      maxPixels: () =>
+        isFrugal() || isSlow ? FRUGAL_PIXELS : DEFAULT_MAX_PIXELS,
     }),
     enhance: createEnhanceStage(graphics),
   };
@@ -271,7 +288,14 @@ export const createOperations = () => {
           // The least there is: two frames at hand.
           ...(isFrugal() && { memoryLimit: 0 }),
         }
-      : captureSettings;
+      : {
+          ...captureSettings,
+          ...(isSlow && { memoryLimit: 0 }),
+          ...(isSparing && {
+            noisyTimeLimit:
+              captureSettings.noisyTimeLimit ?? SPARING_NOISY_LIMIT,
+          }),
+        };
 
   /** The stages a collection needs, with every call remembered. */
   const notedStages = ({
@@ -332,13 +356,23 @@ export const createOperations = () => {
     return false;
   };
 
-  /** The collector was asked for a single frame, but not by the app. */
-  const explain = (origin: CaptureOrigin): CaptureOrigin =>
-    origin.strategy === 'sharpest' &&
-    origin.reason === 'requested' &&
-    captureSettings.strategy !== 'sharpest'
-      ? { ...origin, reason: 'unsafe-to-merge' }
+  /** Tells why there is no stack when that was decided here and not by the app or the light. */
+  const explain = (origin: CaptureOrigin): CaptureOrigin => {
+    if (origin.strategy === 'stacked') {
+      return origin;
+    }
+    const { strategy, noiseTarget } = {
+      ...DEFAULT_CAPTURE_SETTINGS,
+      ...captureSettings,
+    };
+    const { reason, noise = 0 } = origin;
+    if (reason === 'requested' && strategy !== 'sharpest') {
+      return { ...origin, reason: 'unsafe-to-merge' };
+    }
+    return reason === 'low-noise' && isSparing && noise > noiseTarget
+      ? { ...origin, reason: 'not-worth-it' }
       : origin;
+  };
 
   const endCollection = (): void => {
     collection?.collector.discard();
@@ -357,13 +391,15 @@ export const createOperations = () => {
         collector: createCollector({
           stages: notedStages(stages),
           settings: currentSettings(),
-          onState: ({ progress, isReady, isNoisy, isMoving }) =>
+          ...(isSparing && { sparing: SPARING_MERGE }),
+          onState: ({ progress, isReady, isNoisy, isMoving, singleNoise }) =>
             void page?.call('progress', {
               collectionId: id,
               progress,
               isReady,
               isNoisy,
               isMoving,
+              ...(singleNoise !== undefined && { singleNoise }),
             }),
           onProblem: (problem) => void page?.call('problem', problem),
           isPlausible: checkFrame,
@@ -607,6 +643,8 @@ export const createOperations = () => {
       capture,
       now,
       isMemoryLow,
+      isSlowPhone,
+      mergesSparingly,
       mayMergeFrames,
     }: {
       readonly port: MessagePort;
@@ -614,8 +652,11 @@ export const createOperations = () => {
       readonly capture: Partial<CaptureSettings>;
       /** The page's time, by `clock`. */
       readonly now: number;
-      /** A worker of this page has lost its GPU before, or the phone is slow. */
+      /** A worker of this page has lost its GPU before. */
       readonly isMemoryLow: boolean;
+      readonly isSlowPhone: boolean;
+      /** Merging takes long on this phone. */
+      readonly mergesSparingly: boolean;
       /** Whether merging is safe in this browser. */
       readonly mayMergeFrames: boolean;
     }): Answer<undefined> => {
@@ -627,13 +668,20 @@ export const createOperations = () => {
       stages = { ...stages, ...remote.stages };
       captureSettings = capture;
       wasLowBefore = isMemoryLow;
+      isSlow = isSlowPhone;
+      isSparing = mergesSparingly;
       mayMerge = mayMergeFrames;
       return succeed(undefined);
     },
 
-    /** From the next collection on: the phone turned out to be slow. */
-    saveMemory: async (): Answer<undefined> => {
-      wasLowBefore = true;
+    /** From the next collection on: the phone, or merging on it, turned out to be slow. */
+    relax: async ({
+      isSlowPhone,
+    }: {
+      readonly isSlowPhone: boolean;
+    }): Answer<undefined> => {
+      isSlow = isSlowPhone;
+      isSparing = true;
       return succeed(undefined);
     },
 

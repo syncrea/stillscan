@@ -88,6 +88,7 @@ const createScene = (
   settings: CollectorOptions['settings'] = {},
   overrides: StageOverrides = {},
   isPlausible?: CollectorOptions['isPlausible'],
+  sparing?: CollectorOptions['sparing'],
 ): Scene => {
   copies.splice(0);
   const held: Frame[] = [];
@@ -124,6 +125,7 @@ const createScene = (
       },
     },
     ...(isPlausible && { isPlausible }),
+    ...(sparing && { sparing }),
     onState: (state) => states.push(state),
     onProblem: ({ step }) => problems.push(step),
   });
@@ -431,6 +433,38 @@ describe('createCollector', () => {
       value: { origin: { frameCount: 4, stopReason: 'target-reached' } },
     });
   });
+
+  it.each([
+    [0.045, 1, 'low-noise'],
+    [0.08, 4, undefined],
+  ] as const)(
+    'where merging is slow, makes of frames with a noise of %f a picture of %i',
+    async (noise, frameCount, reason) => {
+      const scene = createScene(
+        { noiseTarget: 0.012, timeLimit: 10, noisyTimeLimit: 60_000 },
+        {
+          score: async ({ frame }) =>
+            succeed({ sharpness: frame.timestamp, brightness: 0.5, noise }),
+        },
+        undefined,
+        { mergeFrom: 0.055, enoughFrames: 4 },
+      );
+      await scene.offer(10);
+      const finished = scene.collector.finish(notAborted());
+      for (let i = 0; i < 5; i++) {
+        await scene.offer(10);
+      }
+      const result = await finished;
+      expect(result.success && result.value.origin).toMatchObject({
+        frameCount,
+        ...(reason && { reason }),
+      });
+      expect(scene.states.at(-1)?.singleNoise).toBe(noise);
+      if (result.success) {
+        result.value.frame.close();
+      }
+    },
+  );
 
   it('lets the person move before it merges what is at hand and reads the picture', async () => {
     const events: string[] = [];

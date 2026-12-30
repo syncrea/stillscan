@@ -34,6 +34,8 @@ export interface Observation {
   readonly pictureSize: Size;
   /** `FrameScore.brightness`, measured inside the page. */
   readonly brightness?: number;
+  /** Noise of a single frame of this page, `FrameScore.noise`. Left out until one was measured. */
+  readonly noise?: number;
   /** See `createPageSignature`. Without it, a page that is swapped quickly in the same spot goes unnoticed. */
   readonly signature?: PageSignature;
 }
@@ -115,7 +117,7 @@ const NEW_FRAMING = 5;
  */
 export const trackObservation = (
   tracking: Tracking,
-  { time, detection, pictureSize, brightness, signature }: Observation,
+  { time, detection, pictureSize, brightness, noise, signature }: Observation,
   settings: SessionSettings,
   isMoving: boolean | undefined,
 ): Tracking => {
@@ -158,7 +160,7 @@ export const trackObservation = (
       : { ...tracking, ...seen };
   }
   const problems = findPageProblems(
-    { quad: sighting.quad, pictureSize, brightness },
+    { quad: sighting.quad, pictureSize, brightness, noise },
     tracking.problems,
     hints,
   );

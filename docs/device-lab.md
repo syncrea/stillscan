@@ -325,3 +325,14 @@ A preview of 0.1.5 with a prototype that collects the sharpest frames in a queue
 - **The person called the edges partly or fully wrong in all three steps on the Galaxy, and right in all three on the Pixel.** On the Galaxy the search in the finished picture put a lower corner too high in all four scans, as if the page ended at the dark bar. The corners from the live picture replaced it each time, which helped but was not exact. In the step with the moving hand the upper edge cut through the logo.
 - **The Pixel was good throughout:** right edges, easy to read, ready after 1.3 to 2.0 s.
 - **Most likely why: a dark bar on a floor of nearly the same colour.** The same model on a simulated page with such a bar, 80 pictures each, put a lower corner at the bar in 57 % of the whole pictures when floor and bar had the same dark blue, and in 20 % of those cut to the page (29 % with noise). On light, brown, black and grey floors it was 0 %. Noise or blur alone caused next to nothing. The two phones were not tried on the same floor.
+
+## Galaxy S22, Pixel 10 Pro XL and iPhone 17 Pro, 2026-12-30
+
+Version 0.1.7 through `/phone-test/`, one visit each. The answers were the same on all three: right edges and easy to read in all three steps. The page was a white one without a coloured bar. A page with a dark bar on a dark background was tried as well, by eye only, and came out right.
+
+- **The Galaxy made 20 of 20 pages in the long test,** without a crash. A page took 3.1 to 6.0 s at full size and 2.6 to 3.0 s with `memory: 'low'`. One look took 260 to 300 ms with the new model, 420 before.
+- **It tried to merge in three steps and never did,** because only the fourth found it slow. The person held still for 1.5 s instead of 0.3 s, and the page was ready after 4.2 to 4.8 s instead of 3.4 s. Noise was 0.028 to 0.048.
+- **The Pixel was good throughout:** ready after 0.8 to 1.8 s, 20 of 20 pages in 0.9 to 2.0 s.
+- **The iPhone took a picture by itself for the first time,** in the first step. In the others somebody tapped. `too-dark` showed in all three, while the page in the captured frames had a brightness of 0.42, 0.26 and 0.07. In the first two its noise was only 0.006 and 0.009. In one of them `page-cut-off` and `no-page` were in the way as well. In the last, nearly black step the page was found in 28 of 198 looks. A page was ready 0.7 to 0.8 s after the shutter. No long test, and no pictures in the report.
+
+What was changed is in D6e and D9 of the design. **It has not been tried on a phone yet.**

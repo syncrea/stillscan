@@ -144,6 +144,8 @@ export interface CollectorState extends StackReading {
   readonly isReady: boolean;
   /** Whether single frames have more noise than asked for, so that several are needed. */
   readonly isNoisy: boolean;
+  /** Noise of a single frame, in the unit of `noiseTarget`. Left out when nobody measured it. */
+  readonly singleNoise?: number;
   /** Whether the best frame so far is from while the page moved, so that waiting for a better one pays. */
   readonly isMoving: boolean;
 }
@@ -160,9 +162,18 @@ export interface FinishOptions {
   readonly onTaken?: () => void;
 }
 
+/** For a phone on which merging takes long: only where it changes a lot, and then only a few frames. */
+export interface SparingMerge {
+  /** Up to this noise of a single frame nothing is merged. In the unit of `noiseTarget`. */
+  readonly mergeFrom: number;
+  /** Frames that are enough for a stack, however much noise is left. */
+  readonly enoughFrames: number;
+}
+
 export interface CollectorOptions {
   readonly stages: Pick<Stages, 'score' | 'align' | 'fuse'>;
   readonly settings?: Partial<CaptureSettings>;
+  readonly sparing?: SparingMerge;
   /** Called after each step that changed something. */
   readonly onState?: (state: CollectorState) => void;
   readonly onProblem?: (problem: CaptureProblem) => void;
@@ -265,6 +276,7 @@ const framesThatFit = (memoryLimit: number, area: Rect): number =>
 export const createCollector = ({
   stages,
   settings: overrides,
+  sparing,
   onState,
   onProblem,
   isPlausible = () => true,
@@ -273,6 +285,11 @@ export const createCollector = ({
   const isStacking = settings.strategy === 'stacked';
   // A stack of one is no stack, whatever the settings say.
   const minStacked = Math.max(settings.minStacked, 2);
+  const enoughFrames = Math.max(
+    sparing?.enoughFrames ?? ENOUGH_FRAMES,
+    minStacked,
+  );
+  const mergeFrom = Math.max(settings.noiseTarget, sparing?.mergeFrom ?? 0);
   const controller = new AbortController();
   const { signal } = controller;
   const context: StageContext = { signal };
@@ -350,7 +367,7 @@ export const createCollector = ({
   /** One frame is good enough. Unknown when nobody measured it: then frames are merged. */
   const isClean = (): boolean => {
     const noise = medianOf(noises);
-    return noise !== undefined && noise <= settings.noiseTarget;
+    return noise !== undefined && noise <= mergeFrom;
   };
 
   const isMerging = (): boolean => isStacking && !isClean();
@@ -388,7 +405,7 @@ export const createCollector = ({
 
   /** Several frames are surely needed, which is worth a longer hold. */
   const isNoisy = (): boolean =>
-    isMerging() && (singleNoise() ?? 0) > settings.noiseTarget;
+    isMerging() && (singleNoise() ?? 0) > mergeFrom;
 
   /** Frames the picture needs. Noise falls with the square root of their number. */
   const wantedFrames = (): number | undefined => {
@@ -400,7 +417,7 @@ export const createCollector = ({
           Math.ceil((noise / Math.max(settings.noiseTarget, 1e-6)) ** 2),
           minStacked,
         ),
-        ENOUGH_FRAMES,
+        enoughFrames,
       )
     );
   };
@@ -427,7 +444,7 @@ export const createCollector = ({
     if (reading.isSettled && reading.noise <= settings.noiseTarget) {
       return 'target-reached';
     }
-    return reading.frameCount >= ENOUGH_FRAMES ? 'no-gain' : undefined;
+    return reading.frameCount >= enoughFrames ? 'no-gain' : undefined;
   };
 
   const isMisfit = ({ misfitOf }: Entry): boolean =>
@@ -476,7 +493,7 @@ export const createCollector = ({
       frameCount +
       (isProven ? Math.min(countWaiting(), mergesWithin(MERGE_AFTER)) : 0);
     return wanted !== undefined && reachable >= wanted
-      ? wanted < ENOUGH_FRAMES
+      ? wanted < enoughFrames
         ? 'target-reached'
         : 'no-gain'
       : undefined;
@@ -508,15 +525,17 @@ export const createCollector = ({
           Math.max(
             // Noise falls with the square root of the number of frames.
             (settings.noiseTarget / Math.max(noise, 1e-6)) ** 2,
-            frameCount / ENOUGH_FRAMES,
+            frameCount / enoughFrames,
           ),
         )
       : seenCount / FRAMES_TO_PICK_FROM;
     progress = doneBecause()
       ? 1
       : Math.min(Math.max(reached, progress < 1 ? progress : 0), 0.99);
+    const single = singleNoise();
     onState?.({
       ...reading,
+      ...(single !== undefined && { singleNoise: single }),
       progress,
       isReady: enoughBecause() !== undefined,
       isNoisy: isNoisy(),

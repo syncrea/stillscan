@@ -193,6 +193,25 @@ describe('hints', () => {
     expect(scene.captures()).toEqual([]);
   });
 
+  it('captures a dark page when its picture has little noise', () => {
+    // As measured on an iPhone 17 Pro in a dim room.
+    const view = { quad: pageAt(), brightness: 0.24 };
+    const scene = createRunningScene();
+    scene.hold(view, 10);
+    expect(scene.scanner().hint).toBe('too-dark');
+    scene.hold({ ...view, noise: 0.03 }, 10);
+    expect(scene.captures()).toEqual([]);
+    scene.hold({ ...view, noise: 0.0085 }, 10);
+    expect(scene.captures()).toHaveLength(1);
+  });
+
+  it('calls a page that is nearly black too dark, whatever the noise', () => {
+    const scene = createRunningScene();
+    scene.hold({ quad: pageAt(), brightness: 0.1, noise: 0.002 }, 20);
+    expect(scene.scanner().hint).toBe('too-dark');
+    expect(scene.captures()).toEqual([]);
+  });
+
   it('does not flicker around a limit', () => {
     const scene = createRunningScene({}, off);
     scene.hold(

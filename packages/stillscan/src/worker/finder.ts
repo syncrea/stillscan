@@ -49,6 +49,8 @@ export interface LiveDetection {
   /** Mean brightness of the whole picture. */
   readonly pictureBrightness?: number;
   readonly signature?: PageSignature;
+  /** That of what is now where the page was before, at the `known` corners. */
+  readonly signatureThere?: PageSignature;
   /** When it began, by `clock`. */
   readonly start: number;
   readonly milliseconds: number;
@@ -105,6 +107,7 @@ export const createFinder = (
   /** Finds the page in a live frame, and what else the session wants to know about it. */
   const look = async (
     frame: Frame,
+    known: Quad | undefined,
     context: StageContext,
   ): Answer<Omit<LiveDetection, 'start' | 'milliseconds' | 'pictureSize'>> => {
     const planes = await readPlanes(frame, {
@@ -136,11 +139,14 @@ export const createFinder = (
       : [scaleQuad(found.value.quad, small, frame), found.value.quad];
     const brightness = measureBrightness(small, inSmall);
     const signature = createPageSignature(small, inSmall);
+    const signatureThere =
+      known && createPageSignature(small, scaleQuad(known, frame, small));
     return succeed({
       detection: { ...found.value, quad: inFrame },
       ...light,
       ...(brightness !== undefined && { brightness }),
       ...(signature && { signature }),
+      ...(signatureThere && { signatureThere }),
     });
   };
 
@@ -166,14 +172,18 @@ export const createFinder = (
       });
     },
 
-    /** Looks at a live frame. */
+    /**
+     * Looks at a live frame.
+     *
+     * @param known - Corners of the page whose frames are collected, in the frame's pixels.
+     */
     detect: async (
-      { frame }: { readonly frame: Frame },
+      { frame, known }: { readonly frame: Frame; readonly known?: Quad },
       context: StageContext,
     ): Answer<LiveDetection> => {
       const { width, height } = frame;
       const start = clock();
-      const seen = await look(frame, context);
+      const seen = await look(frame, known, context);
       return seen.success
         ? succeed({
             ...seen.value,

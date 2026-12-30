@@ -19,6 +19,7 @@ describe.runIf(canScan)('a slow phone', () => {
   let lookTime: number;
   let isLooking: boolean;
   let looks: number;
+  let noise: number;
   /** Frames that were scored while the phone looked for the page. */
   let together: number;
 
@@ -29,6 +30,7 @@ describe.runIf(canScan)('a slow phone', () => {
   beforeEach(() => {
     forgetPace();
     looks = together = 0;
+    noise = 0.03;
     isLooking = false;
   });
   afterEach(() => {
@@ -56,7 +58,7 @@ describe.runIf(canScan)('a slow phone', () => {
   const score: Stages['score'] = async () => {
     together += isLooking ? 1 : 0;
     await wait(60);
-    return succeed({ sharpness: 1, brightness: 0.7, noise: 0.03 });
+    return succeed({ sharpness: 1, brightness: 0.7, noise });
   };
 
   const open = async (memory: 'auto' | 'high' = 'auto'): Promise<void> => {
@@ -76,7 +78,7 @@ describe.runIf(canScan)('a slow phone', () => {
         ?.video as { readonly width: { readonly ideal: number } }
     ).width.ideal;
 
-  it('looks and collects in turns, merges nothing, and keeps the size of the pictures', async () => {
+  it('looks and collects in turns, merges nothing in dim light, and keeps the size of the pictures', async () => {
     lookTime = 420;
     await open();
     await vi.waitFor(() => expect(isToldSlow()).toBe(true), {
@@ -90,12 +92,26 @@ describe.runIf(canScan)('a slow phone', () => {
     expect(looks).toBeGreaterThan(3);
     const page = valueOf(await bench.scanner.capture());
     expect(page.source).toMatchObject({
-      capture: { strategy: 'sharpest', reason: 'unsafe-to-merge' },
+      capture: { strategy: 'sharpest', reason: 'not-worth-it' },
     });
     expect(askedFor()).toBe(4096);
     bench.scanner.stop();
     valueOf(await bench.scanner.start(bench.video));
     expect(askedFor()).toBe(4096);
+  }, 40_000);
+
+  it('merges a few frames in the dark', async () => {
+    lookTime = 420;
+    noise = 0.08;
+    await open();
+    await vi.waitFor(() => expect(isToldSlow()).toBe(true), {
+      timeout: 15_000,
+    });
+    const { source } = valueOf(await bench.scanner.capture());
+    expect(source).toMatchObject({ capture: { strategy: 'stacked' } });
+    const count = source.type === 'camera' ? source.capture.frameCount : 0;
+    expect(count).toBeGreaterThanOrEqual(3);
+    expect(count).toBeLessThanOrEqual(4);
   }, 40_000);
 
   it('takes a picture by itself', async () => {

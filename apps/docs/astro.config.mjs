@@ -8,6 +8,8 @@ export default defineConfig({
   site: 'https://stillscan.syncrea.ch',
   output: 'static',
   build: { format: 'directory' },
+  // The first addresses of the two hidden pages. Friends still have them.
+  redirects: { '/phone-test': '/test/', '/collect-photos': '/train/' },
   integrations: [mdx()],
   markdown: { shikiConfig: { theme: deskTheme } },
   devToolbar: { enabled: false },

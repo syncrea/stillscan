@@ -11,6 +11,12 @@ While the camera runs, the SDK SHALL report at most one hint at a time as a type
 - **WHEN** the scene is dark and no page is in view
 - **THEN** only the hint with the higher priority is reported
 
+#### Scenario: A dark page with little noise
+
+- **WHEN** a page is darker than the limit, but a frame of it has no more noise than a good picture may have
+- **THEN** the hint is not `too-dark`, and the page is captured by itself
+- **AND** a page darker than half the limit stays `too-dark`
+
 ### Requirement: Capture automatically
 
 The SDK SHALL capture by itself once the page has been steady for a set time, if auto-capture is on.
