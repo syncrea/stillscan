@@ -5,7 +5,7 @@ import { expect, type Page } from '@playwright/test';
 import { readReport, type PhoneTestReport } from '../src/lib/phone-test-report';
 import { button } from './helpers';
 
-export const PHONE_TEST = '/phone-test/';
+export const PHONE_TEST = '/test/';
 
 export interface SavedFile {
   readonly name: string;

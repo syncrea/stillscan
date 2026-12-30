@@ -104,7 +104,7 @@ app would:
 
 ## Phones of other people
 
-The website has a page at `/phone-test/` that leads somebody through three
+The website has a page at `/test/` that leads somebody through three
 scans and the merging test on their own phone. No page links to it: send the
 address. It sends nothing. People get one HTML file at the end and pass it on
 themselves.

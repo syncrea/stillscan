@@ -12,15 +12,15 @@ Written on 2026-12-28, updated on 2026-12-29, for the agent that goes on with th
 
 ## Where everything is
 
-| What                                   | Where                                                      | State                                                |
-| -------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
-| Sideways pictures (`dd35476`)          | `main` (`462280e`)                                         | merged, online, waits for an iPhone                  |
-| Black pages, lost graphics (`55b8cfb`) | this branch                                                | done, waits for an iPhone                            |
-| Blurred pages (`229c83f`)              | this branch                                                | done, waits for a phone                              |
-| Phone test                             | https://stillscan.syncrea.ch/phone-test/, hidden, no-index | works, the new report and warning are on this branch |
-| Design, specs, open tasks              | `openspec/changes/first-version/`                          | tasks 11.x are current                               |
-| Model in 8 or 4 bits                   | `docs/research/model-precision.md`                         | evaluated, waits for the next training               |
-| Phone results so far, benchmark        | `docs/device-lab.md`, `docs/benchmark.md`                  | up to date, the fixes are not measured on a phone    |
+| What                                   | Where                                                | State                                                |
+| -------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------- |
+| Sideways pictures (`dd35476`)          | `main` (`462280e`)                                   | merged, online, waits for an iPhone                  |
+| Black pages, lost graphics (`55b8cfb`) | this branch                                          | done, waits for an iPhone                            |
+| Blurred pages (`229c83f`)              | this branch                                          | done, waits for a phone                              |
+| Phone test                             | https://stillscan.syncrea.ch/test/, hidden, no-index | works, the new report and warning are on this branch |
+| Design, specs, open tasks              | `openspec/changes/first-version/`                    | tasks 11.x are current                               |
+| Model in 8 or 4 bits                   | `docs/research/model-precision.md`                   | evaluated, waits for the next training               |
+| Phone results so far, benchmark        | `docs/device-lab.md`, `docs/benchmark.md`            | up to date, the fixes are not measured on a phone    |
 
 The branches `first-version`, `phone-test` and `iphone-fix` are fully merged into `main` and only history.
 

@@ -347,13 +347,16 @@ test('is a result on a phone without WebGL', async ({
 test('is linked from nowhere', async ({ isMobile }) => {
   test.skip(!isMobile, 'runs once');
   const dist = fileURLToPath(new URL('../dist', import.meta.url));
-  expect(
-    await findMentions(
-      dist,
-      'phone-test',
-      /^(phone-test\/|_astro\/phone-test)/,
-    ),
-  ).toEqual([]);
+  expect(await findMentions(dist, '/test/', /^(test|phone-test)\//)).toEqual(
+    [],
+  );
+});
+
+test('is still found at its first address', async ({ page }) => {
+  await page.goto('/phone-test/');
+  await page.waitForURL('**/test/');
+  await page.goto('/collect-photos/');
+  await page.waitForURL('**/train/');
 });
 
 test('is kept out of search engines and fits every screen', async ({
