@@ -31,6 +31,7 @@ def main() -> None:
     compared.add_argument("models", nargs="+", help="name=path of an ONNX file")
     compared.add_argument("--config", type=Path, default=ROOT / "configs" / "pilot.toml")
     compared.add_argument("--to", type=Path, default=ROOT / "runs" / "compare.json")
+    compared.add_argument("--no-docaligner", action="store_true", help="leave it out: faster")
     photos = commands.add_parser("check-photos", help="check a folder of labelled photos")
     photos.add_argument("folder", type=Path)
     collected = commands.add_parser(
@@ -70,7 +71,8 @@ def main() -> None:
         from .compare import compare
 
         models = dict(entry.split("=", 1) for entry in arguments.models)
-        compare(config, {name: Path(path) for name, path in models.items()}, arguments.to)
+        paths = {name: Path(path) for name, path in models.items()}
+        compare(config, paths, arguments.to, docaligner=not arguments.no_docaligner)
     elif arguments.command == "export":
         from .export import export
 
