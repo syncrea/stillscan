@@ -154,6 +154,32 @@ test('the menu opens on small screens and closes with Escape', async ({
   await expect(page).toHaveURL(/\/guide\/install\/$/);
 });
 
+test('the page scrolls with a finger on the open list of pages', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'the list only covers the page on narrow screens');
+  await page.goto('/api/');
+  await page.locator('.docs-sidebar summary').click();
+  const client = await page.context().newCDPSession(page);
+  const touch = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    y?: number,
+  ): Promise<unknown> =>
+    client.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: y === undefined ? [] : [{ x: 200, y }],
+    });
+  await touch('touchStart', 700);
+  for (let y = 680; y >= 300; y -= 20) {
+    await touch('touchMove', y);
+  }
+  await touch('touchEnd');
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(200);
+});
+
 test('the guide marks the section being read', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the "On this page" list is only shown on wide screens');
   await page.goto('/guide/your-first-scan/');

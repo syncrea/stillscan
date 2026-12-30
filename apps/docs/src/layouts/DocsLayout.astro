@@ -198,6 +198,9 @@ const { title, description, sidebarLabel, sidebar, toc } = Astro.props;
     .docs-sidebar {
       position: static;
       max-height: none;
+      /* No scroll area of its own: one that has nothing to scroll keeps a finger on it from scrolling the page. */
+      overflow: visible;
+      overscroll-behavior: auto;
       margin: 0;
       padding: 16px 0 0;
     }
