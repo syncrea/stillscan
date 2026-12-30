@@ -17,6 +17,7 @@ def main() -> None:
         ("build", "draw the documents and pack the assets"),
         ("train", "train from random weights"),
         ("export", "write the ONNX files and compare them with the checkpoint"),
+        ("quantize", "write the ONNX files with small weights, after `export`"),
         ("browser-cases", "write pictures and answers for browser/run.mjs"),
         ("band-report", "is a bar along the top edge taken for the desk? all three runs"),
         ("report", "score our model and DocAligner on the test sets"),
@@ -74,6 +75,10 @@ def main() -> None:
         from .export import export
 
         export(arguments.run)
+    elif arguments.command == "quantize":
+        from .quantize import quantize
+
+        quantize(arguments.run)
     elif arguments.command == "band-report":
         from .report import band_report
 

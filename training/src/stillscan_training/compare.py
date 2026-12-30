@@ -24,7 +24,7 @@ from .manifest import ROOT
 
 CACHE = ROOT / "data" / "cache"
 FRAMES = RAW / "smartdoc15-ch1" / "frames"
-WORKERS = 24
+WORKERS = 20
 CHUNK = 64
 SHAKES = 8
 DARKENED_EVERY = 8  # of SmartDoc's frames
@@ -226,13 +226,13 @@ def _area(corners: np.ndarray) -> float:
 
 
 def _photos(name: str, start: int, end: int):
-    if "frames" not in _arrays:
-        _arrays["frames"] = smartdoc_frames(FRAMES)
-        _arrays["smartdoc"] = np.load(CACHE / "smartdoc-256.npy", mmap_mode="r")
+    if "photo-list" not in _arrays:
+        _arrays["photo-list"] = smartdoc_frames(FRAMES)
+        _arrays["photo-pixels"] = np.load(CACHE / "smartdoc-256.npy", mmap_mode="r")
     every = 1 if name == "smartdoc" else DARKENED_EVERY
     indices = [i * every for i in range(start, end)]
-    frames = [_arrays["frames"][i] for i in indices]
-    images = np.stack([_arrays["smartdoc"][i] for i in indices]).astype(np.float32) / 255
+    frames = [_arrays["photo-list"][i] for i in indices]
+    images = np.stack([_arrays["photo-pixels"][i] for i in indices]).astype(np.float32) / 255
     if name != "smartdoc":
         images = np.stack([
             _darken(image, frame.corners, np.random.default_rng(index), name == "photo_sheet")
