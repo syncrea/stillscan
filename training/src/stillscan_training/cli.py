@@ -19,7 +19,6 @@ def main() -> None:
         ("export", "write the ONNX files and compare them with the checkpoint"),
         ("quantize", "write the ONNX files with small weights, after `export`"),
         ("browser-cases", "write pictures and answers for browser/run.mjs"),
-        ("band-report", "is a bar along the top edge taken for the desk? all three runs"),
         ("report", "score our model and DocAligner on the test sets"),
     ):
         command = commands.add_parser(name, help=text)
@@ -32,6 +31,12 @@ def main() -> None:
     compared.add_argument("--config", type=Path, default=ROOT / "configs" / "pilot.toml")
     compared.add_argument("--to", type=Path, default=ROOT / "runs" / "compare.json")
     compared.add_argument("--no-docaligner", action="store_true", help="leave it out: faster")
+    bands = commands.add_parser(
+        "band-report", help="is a bar along the top edge taken for the desk?"
+    )
+    bands.add_argument("models", nargs="+", help="name=path of an ONNX file")
+    bands.add_argument("--config", type=Path, default=ROOT / "configs" / "pilot.toml")
+    bands.add_argument("--to", type=Path, default=ROOT / "runs" / "bands", help="a folder")
     photos = commands.add_parser("check-photos", help="check a folder of labelled photos")
     photos.add_argument("folder", type=Path)
     collected = commands.add_parser(
@@ -70,9 +75,7 @@ def main() -> None:
     elif arguments.command == "compare":
         from .compare import compare
 
-        models = dict(entry.split("=", 1) for entry in arguments.models)
-        paths = {name: Path(path) for name, path in models.items()}
-        compare(config, paths, arguments.to, docaligner=not arguments.no_docaligner)
+        compare(config, _paths(arguments), arguments.to, docaligner=not arguments.no_docaligner)
     elif arguments.command == "export":
         from .export import export
 
@@ -84,7 +87,7 @@ def main() -> None:
     elif arguments.command == "band-report":
         from .report import band_report
 
-        band_report(config, [ROOT / "runs" / name for name in ("pilot", "follow-up", "full")])
+        band_report(config, _paths(arguments), arguments.to)
     elif arguments.command == "browser-cases":
         from .report import browser_cases
 
@@ -93,3 +96,8 @@ def main() -> None:
         from .report import report
 
         report(config, arguments.run)
+
+
+def _paths(arguments: argparse.Namespace) -> dict[str, Path]:
+    models = dict(entry.split("=", 1) for entry in arguments.models)
+    return {name: Path(path) for name, path in models.items()}
