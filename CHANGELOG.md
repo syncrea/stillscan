@@ -1,3 +1,20 @@
+## 0.1.7 (2026-12-30)
+
+### 🚀 Features
+
+- **model:** find pages on black backgrounds, in a file of 1 MB ([1a7c07b](https://github.com/syncrea/stillscan/commit/1a7c07b))
+- **training:** render black desks, white desks and large plain sheets under the page ([4e7eb56](https://github.com/syncrea/stillscan/commit/4e7eb56))
+- **training:** cases with seams under the page, sheets that lie apart, and a side-by-side comparison of models ([25500d9](https://github.com/syncrea/stillscan/commit/25500d9))
+- **training:** write weights in 8 or in 4 and 8 bits, and train with the rounding in the loop ([f9decda](https://github.com/syncrea/stillscan/commit/f9decda))
+- **training:** settings for training with 4 and 8 bit weights ([12893d6](https://github.com/syncrea/stillscan/commit/12893d6))
+- **training:** compare without DocAligner ([6c2d5f7](https://github.com/syncrea/stillscan/commit/6c2d5f7))
+- **training:** score any model in the check of the top bar ([215900f](https://github.com/syncrea/stillscan/commit/215900f))
+- **training:** a run from the average of two, with black sheets only ([04dde0e](https://github.com/syncrea/stillscan/commit/04dde0e))
+
+### ❤️ Thank You
+
+- Gion Kunz @chartist-js
+
 ## 0.1.6 (2026-12-29)
 
 ### 🩹 Fixes
