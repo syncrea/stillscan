@@ -1,0 +1,58 @@
+# Goes on from the average of the full and the contrast run (`blend`). The contrast run solved
+# black desks and sheets, but sometimes took the edge of the print for the edge of the page: a page
+# on a slightly larger light sheet looks like a page with a margin. Here all sheets are black.
+# Half of the weights have 4 bits and the others 8 from the first step on.
+seed = 13
+
+[documents]
+train = 5000
+holdout = 600
+
+[quantization]
+kind = "w4-w8"      # or "w4-large": 4 bits for all large 1 x 1 layers
+
+[scene]
+size = 256          # network input
+oversample = 1.5    # scenes are drawn at size * oversample, then reduced
+page_free = 0.15    # share of scenes without a page
+cropped = 0.22      # share of pages with at least one corner outside the frame
+stacked = 0.25      # share of pages that lie on sheets of the same size
+spread = 0.4        # share of those sheets that lie apart instead of nearly in line
+crossed = 0.2       # chance of each pen, round thing and cable across the page
+framed = 0.3        # share of pages with a printed frame near the edge
+banded = 0.12       # share of pages with a dark or coloured bar along an edge, on a similar desk
+close = 0.15        # share of pictures cut down to the page plus 1.5 to 10 %
+diamond = 0.04      # share of pages turned by about 45 degrees, on top of the random turns
+dark = 0.04         # share of pictures that are far too dark
+dark_floor = 0.13   # mean brightness of the darkest ones
+black = 0.12        # share of desks that are nearly black: matt, with a sheen, or in folds
+white = 0.06        # share of desks that hardly differ from the paper
+mat = 0.12          # share of pages on a larger plain sheet, case or seat
+mat_black = 1.0     # share of those that are black
+
+[model]
+width = 1.0         # LCNet width multiplier
+neck = 64
+heatmap = 128       # output heatmap side
+
+[training]
+start_from = "runs/blend/model.pt"
+steps = 40000
+batch = 128
+render_batch = 64
+pool = 24576        # rendered scenes kept on the GPU
+reuse = 3           # times each scene is drawn on average, flipped and turned
+memory_share = 0.7  # of the GPU's memory, at most
+learning_rate = 1e-3
+weight_decay = 0.02
+warmup = 500
+ema = 0.9995
+sigma = 1.6         # of the target Gaussian, in heatmap pixels
+evaluate_every = 10000
+checkpoint_every = 2000
+
+[evaluation]
+seed = 7            # the same in every config, so runs are scored on the same scenes
+synthetic_scenes = 4000
+page_free_scenes = 2000
+smartdoc_every = 1  # 1 scores all 24,889 frames

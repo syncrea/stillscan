@@ -31,6 +31,10 @@ def main() -> None:
     compared.add_argument("--config", type=Path, default=ROOT / "configs" / "pilot.toml")
     compared.add_argument("--to", type=Path, default=ROOT / "runs" / "compare.json")
     compared.add_argument("--no-docaligner", action="store_true", help="leave it out: faster")
+    blended = commands.add_parser("blend", help="average the weights of two runs, to start from")
+    blended.add_argument("runs", type=Path, nargs=2)
+    blended.add_argument("--to", type=Path, required=True)
+    blended.add_argument("--share", type=float, default=0.5, help="of the second run")
     bands = commands.add_parser(
         "band-report", help="is a bar along the top edge taken for the desk?"
     )
@@ -63,6 +67,11 @@ def main() -> None:
         from .collected import import_files
 
         raise SystemExit(import_files(arguments.files, arguments.to))
+    if arguments.command == "blend":
+        from .blend import blend
+
+        blend(*arguments.runs, arguments.to, arguments.share)
+        return
     config = tomllib.loads(arguments.config.read_text(encoding="utf-8"))
     if arguments.command == "build":
         from .build import build

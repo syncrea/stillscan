@@ -103,6 +103,11 @@ def train(config: dict, run: Path, resume: bool = False) -> None:
     torch.cuda.set_per_process_memory_fraction(options["memory_share"])
     before = checkpoint["minutes"] if checkpoint else 0.0
     started = time.time()
+    calibration = None
+    if config.get("quantization") and not resume:
+        # Before the scenes: the pack does not fit into the memory twice next to them.
+        calibration = calibration_images(config)
+        torch.cuda.empty_cache()
     renderer = Renderer(load_pack(PACKS / "train", "cuda"), scene, config["seed"])
     if checkpoint:
         renderer.generator.set_state(checkpoint["generator"])
@@ -127,9 +132,8 @@ def train(config: dict, run: Path, resume: bool = False) -> None:
     bits: dict[str, int] = {}
     if config.get("quantization"):
         bits_file = run / "bits.json"
-        if not resume:
-            kind = config["quantization"]["kind"]
-            bits = choose_bits(average, kind, calibration_images(config))
+        if calibration is not None:
+            bits = choose_bits(average, config["quantization"]["kind"], calibration)
             bits_file.write_text(json.dumps(bits, indent=1))
         bits = json.loads(bits_file.read_text())
     layers, average_layers = weighted_layers(model), weighted_layers(average)

@@ -2,6 +2,7 @@ import numpy as np
 import onnxruntime
 import torch
 
+from stillscan_training.blend import mixed
 from stillscan_training.export import OPSET
 from stillscan_training.model import Exported, PageDetector
 from stillscan_training.quantize import (
@@ -54,3 +55,11 @@ def test_the_file_computes_what_the_rounded_network_computes(tmp_path):
             expected = Exported(model)(image)[0].numpy()
         assert np.abs(got - expected).max() < 0.01
         assert (tmp_path / "small.onnx").stat().st_size < (tmp_path / "full.onnx").stat().st_size
+
+
+def test_the_average_of_two_runs_keeps_counters() -> None:
+    first = {"weight": torch.tensor([0.0, 2.0]), "batches": torch.tensor(3)}
+    second = {"weight": torch.tensor([4.0, 2.0]), "batches": torch.tensor(9)}
+    result = mixed(first, second, 0.25)
+    assert result["weight"].tolist() == [1.0, 2.0]
+    assert result["batches"].item() == 3
