@@ -52,6 +52,9 @@ def rendered_sets(config: dict, share: float = 1.0) -> dict[str, list[Batch]]:
         "close": drawn(9000, 1000, **whole, close=1.0),
         "diamonds": drawn(10000, 1000, **whole, diamond=1.0),
         "frames": drawn(11000, 1000, **whole, framed=1.0),
+        "black": drawn(13000, 1000, page_free=0.15, cropped=0, black=1.0),
+        "white": drawn(14000, 1000, page_free=0.15, cropped=0, white=1.0),
+        "black_sheet": drawn(15000, 1000, page_free=0.15, cropped=0, mat=1.0, mat_black=1.0),
     }
 
 

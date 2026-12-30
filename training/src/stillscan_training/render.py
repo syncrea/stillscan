@@ -82,6 +82,8 @@ class Renderer:
         self.black = scene.get("black", 0)
         self.white = scene.get("white", 0)
         self.mat = scene.get("mat", 0)
+        self.spread = scene.get("spread", 0)
+        self.mat_black = scene.get("mat_black", 0.7)
         self.device = pack.surfaces.device
         self.generator = torch.Generator(self.device).manual_seed(seed)
 
@@ -362,17 +364,23 @@ class Renderer:
         paper: Tensor,
         present: Tensor,
     ) -> tuple[Tensor, Tensor]:
-        """A larger plain sheet under the page, mostly black, that must not be taken for it."""
+        """A larger plain thing under the page, mostly black, that must not be taken for it: a
+        sheet, a desk mat, a case or a seat, so often with round corners, a seam and a rim."""
         b = len(image)
-        dark = self._chance(0.7, b)
+        dark = self._chance(self.mat_black, b)
         # Without a page on it, a light sheet would be a page itself.
         use = self._chance(self.mat, b) & (present | dark)
-        size = half * self._u(1.15, 3.2, b, 1) * self._u(0.9, 1.3, b, 2)
+        factor = torch.where(
+            self._chance(0.5, b, 1), self._u(1.15, 1.7, b, 1), self._u(1.3, 3.2, b, 1)
+        )
+        size = half * factor * self._u(0.95, 1.3, b, 2)
         turn = torch.where(self._chance(0.6, b), 0.12 * self._n(b), self._u(0, 2 * math.pi, b))
         room = (size - half).clamp(min=0)
         local = self._turn(xy - (room * self._u(-0.8, 0.8, b, 2))[:, None, None], turn)
-        q = local.abs() - size[:, None, None]
-        sdf = q.clamp(min=0).norm(dim=-1) + q.max(-1).values.clamp(max=0)
+        smaller = size.min(-1).values
+        radius = torch.where(self._chance(0.5, b), 0.0, self._u(0.03, 0.45, b)) * smaller
+        q = local.abs() - (size - radius[:, None])[:, None, None]
+        sdf = q.clamp(min=0).norm(dim=-1) + q.max(-1).values.clamp(max=0) - radius[:, None, None]
         texture = self._tile(
             self._textures(self.pack.surfaces, self._index(len(self.pack.surfaces), b)),
             local * self._u(0.5, 3, b, 1, 1, 1),
@@ -382,6 +390,13 @@ class Renderer:
             self._chance(0.5, b)[:, None, None, None], self._white(texture, paper), coloured
         )
         colour = torch.where(dark[:, None, None, None], self._black(texture, grid), light)
+        # A seam or zip along the outline, and a rim that catches the light.
+        seam = (sdf + self._u(0.01, 0.12, b)[:, None, None]).abs()
+        seam = torch.exp(-((seam / self._u(0.002, 0.01, b)[:, None, None]) ** 2))
+        seam = seam * (self._chance(0.35, b) * self._u(-0.06, 0.15, b))[:, None, None]
+        rim = torch.exp(sdf.clamp(max=0) / self._u(0.004, 0.03, b)[:, None, None])
+        rim = rim * (self._chance(0.35, b) * self._u(-0.05, 0.15, b))[:, None, None]
+        colour = (colour + (seam + rim)[:, None]).clamp(min=0)
         on = use[:, None, None, None] * below
         soft = self._u(0.003, 0.03, b)[:, None, None]
         shadow = torch.sigmoid(-sdf / soft)[:, None] * self._u(0, 0.4, b)[:, None, None, None]
@@ -459,7 +474,13 @@ class Renderer:
         for _ in range(3):
             use = stacked & self._chance(0.7, b)
             size = half * self._u(0.94, 1.08, b, 1)
-            local = self._turn(xy - 0.05 * self._n(b, 1, 1, 2), 0.12 * self._n(b))
+            away, turn = 0.05 * self._n(b, 1, 1, 2), 0.12 * self._n(b)
+            if self.spread:
+                # Sheets that lie apart, so that the page covers only a part of them.
+                apart = self._chance(self.spread, b)
+                away = torch.where(apart[:, None, None, None], 0.35 * self._n(b, 1, 1, 2), away)
+                turn = torch.where(apart & self._chance(0.5, b), self._u(-1.6, 1.6, b), turn)
+            local = self._turn(xy - away, turn)
             q = local.abs() - size[:, None, None]
             sdf = q.clamp(min=0).norm(dim=-1) + q.max(-1).values.clamp(max=0)
             pages = self._textures(self.pack.documents, self._index(len(self.pack.documents), b))

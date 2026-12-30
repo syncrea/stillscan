@@ -72,7 +72,18 @@ def test_close_crops_keep_all_corners_in_view_with_a_small_margin():
 
 def test_new_kinds_of_scenes_leave_the_old_ones_untouched():
     """Reports compare runs on fixed scenes, so a new option at zero must change nothing."""
-    kinds = ("stacked", "crossed", "framed", "banded", "close", "diamond", "black", "white", "mat")
+    kinds = (
+        "stacked",
+        "crossed",
+        "framed",
+        "banded",
+        "close",
+        "diamond",
+        "black",
+        "white",
+        "mat",
+        "spread",
+    )
     zero = {name: 0 for name in kinds}
     old = Renderer(tiny_pack(), SCENE, seed=5).batch(16)
     new = Renderer(tiny_pack(), {**SCENE, **zero}, seed=5).batch(16)

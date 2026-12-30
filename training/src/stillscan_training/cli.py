@@ -26,6 +26,10 @@ def main() -> None:
         command.add_argument("--run", type=Path, default=ROOT / "runs" / "pilot")
         if name == "train":
             command.add_argument("--resume", action="store_true", help="go on from the checkpoint")
+    compared = commands.add_parser("compare", help="score ONNX files side by side, in parallel")
+    compared.add_argument("models", nargs="+", help="name=path of an ONNX file")
+    compared.add_argument("--config", type=Path, default=ROOT / "configs" / "pilot.toml")
+    compared.add_argument("--to", type=Path, default=ROOT / "runs" / "compare.json")
     photos = commands.add_parser("check-photos", help="check a folder of labelled photos")
     photos.add_argument("folder", type=Path)
     collected = commands.add_parser(
@@ -61,6 +65,11 @@ def main() -> None:
         from .train import train
 
         train(config, arguments.run, arguments.resume)
+    elif arguments.command == "compare":
+        from .compare import compare
+
+        models = dict(entry.split("=", 1) for entry in arguments.models)
+        compare(config, {name: Path(path) for name, path in models.items()}, arguments.to)
     elif arguments.command == "export":
         from .export import export
 

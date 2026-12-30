@@ -1,5 +1,5 @@
 # Goes on from the full run's own weights with what it had hardly seen: nearly black desks, a large
-# plain sheet under the page, and white pages on white. Before, 0.7 % of all pages lay on a
+# plain sheet or case under the page, and white pages on white. Before, 0.7 % of all pages lay on a
 # background darker than 5 %, because the exposure turned black desks into grey ones.
 seed = 10
 
@@ -13,6 +13,7 @@ oversample = 1.5    # scenes are drawn at size * oversample, then reduced
 page_free = 0.15    # share of scenes without a page
 cropped = 0.22      # share of pages with at least one corner outside the frame
 stacked = 0.25      # share of pages that lie on sheets of the same size
+spread = 0.4        # share of those sheets that lie apart instead of nearly in line
 crossed = 0.2       # chance of each pen, round thing and cable across the page
 framed = 0.2        # share of pages with a printed frame near the edge
 banded = 0.12       # share of pages with a dark or coloured bar along an edge, on a similar desk
@@ -22,7 +23,7 @@ dark = 0.04         # share of pictures that are far too dark
 dark_floor = 0.13   # mean brightness of the darkest ones
 black = 0.12        # share of desks that are nearly black: matt, with a sheen, or in folds
 white = 0.1         # share of desks that hardly differ from the paper
-mat = 0.12          # share of pages on a larger plain sheet, 70 % of them black
+mat = 0.14          # share of pages on a larger plain sheet, case or seat, 70 % of them black
 
 [model]
 width = 1.0         # LCNet width multiplier
