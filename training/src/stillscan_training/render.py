@@ -79,6 +79,11 @@ class Renderer:
         self.diamond = scene.get("diamond", 0)
         self.dark = scene.get("dark", 0.07)
         self.dark_floor = scene.get("dark_floor", 0.09)
+        self.black = scene.get("black", 0)
+        self.white = scene.get("white", 0)
+        self.mat = scene.get("mat", 0)
+        self.spread = scene.get("spread", 0)
+        self.mat_black = scene.get("mat_black", 0.7)
         self.device = pack.surfaces.device
         self.generator = torch.Generator(self.device).manual_seed(seed)
 
@@ -128,8 +133,19 @@ class Renderer:
         band = None
         if self.banded:
             documents, band = self._band(documents, paper)
-        image = self._background(xy, below, grid, cameras, paper, band)
+        # Desks that are nearly black or as white as the paper. A camera that is exposed for the
+        # page keeps them that way, see `_metered`.
+        plain = metered = None
+        if self.black or self.white:
+            kind = self._u(0, 1, b)
+            black = kind < self.black
+            plain = black, (kind > 1 - self.white) & ~black
+            metered = plain[0] | plain[1]
+        image = self._background(xy, below, grid, cameras, paper, band, plain)
         image = self._clutter(image, xy, below, cameras.half, present)
+        if self.mat:
+            image, on_mat = self._mat(image, xy, grid, below, cameras.half, paper, present)
+            metered = on_mat if metered is None else metered | on_mat
 
         if self.stacked:
             image = self._stack(image, xy, below, cameras.half, paper, present)
@@ -159,7 +175,8 @@ class Renderer:
         if self.crossed:
             image = self._crossings(image, square, corners, frame, present)
         image = self._light(image, square)
-        image = self._camera(image)
+        gain = None if metered is None else self._metered(image, coverage, metered, present)
+        image = self._camera(image, gain)
         return Batch(
             image=image,
             corners=corners,
@@ -273,6 +290,7 @@ class Renderer:
         cameras: Cameras,
         paper: Tensor,
         band: tuple[Tensor, Tensor] | None,
+        plain: tuple[Tensor, Tensor] | None = None,
     ) -> Tensor:
         b = len(xy)
         table = self._surface(xy, paper)
@@ -286,6 +304,10 @@ class Renderer:
             alike = (near[:, :, None, None] + texture).clamp(0.01, 1)
             similar = use & self._chance(1.0 if self.band_on_top else 0.75, b)
             table = torch.where(similar[:, None, None, None], alike, table)
+        if plain is not None:
+            black, white = plain
+            table = torch.where(black[:, None, None, None], self._black(table, grid), table)
+            table = torch.where(white[:, None, None, None], self._white(table, paper), table)
         # A second surface behind a straight edge: the floor beside the table, a desk mat.
         angle = self._u(0, 2 * math.pi, b)
         along = self._turn(xy, angle)[..., 0] - self._u(0.1, 1.1, b)[:, None, None]
@@ -296,7 +318,103 @@ class Renderer:
         table = table * (1 - shade)
         room = self._environment(grid, cameras.intrinsics)
         in_room = self._chance(0.3, b)[:, None, None, None].float()
+        if plain is not None:
+            in_room = in_room * ~(plain[0] | plain[1])[:, None, None, None]
         return torch.lerp(room, table, below * (1 - in_room))
+
+    def _black(self, texture: Tensor, grid: Tensor) -> Tensor:
+        """Nearly black material: matt, with a sheen like lacquer, or in soft folds like a couch."""
+        b = len(texture)
+        base = self._u(0.002, 0.07, b, 1) * (1 + 0.15 * self._n(b, 3))
+        average = texture.mean((2, 3), keepdim=True)
+        grain = (texture / average.clamp(min=0.05) - 1) * self._u(0, 0.8, b)[:, None, None, None]
+        colour = base[:, :, None, None] * (1 + grain).clamp(min=0)
+        place = grid[None, ..., :2] - 0.5
+        # Folds: a few waves that bend each other, bright only along their crests.
+        bent = place + 0.08 * torch.sin(
+            place.flip(-1) * self._u(3, 14, b, 1, 1, 2) + self._u(0, 6.3, b, 1, 1, 2)
+        )
+        folds = torch.sin(
+            self._turn(bent, self._u(0, 2 * math.pi, b))[..., 0] * self._u(6, 35, b)[:, None, None]
+        )
+        folds = ((folds + 1) / 2) ** self._u(1, 6, b)[:, None, None]
+        folds = folds * (self._chance(0.35, b) * self._u(0.01, 0.12, b))[:, None, None]
+        # Sheen: a window or lamp reflected in the surface, wide and soft or small and clear.
+        spot = self._turn(place - self._u(-0.5, 0.5, b, 1, 1, 2), self._u(0, 2 * math.pi, b))
+        sheen = torch.exp(-((spot / self._u(0.04, 0.5, b, 1, 1, 2)) ** 2).sum(-1))
+        sheen = sheen * (self._chance(0.4, b) * self._u(0.02, 0.35, b))[:, None, None]
+        return colour + (folds + sheen)[:, None]
+
+    def _white(self, texture: Tensor, paper: Tensor) -> Tensor:
+        """A desk or a sheet that hardly differs from the paper."""
+        b = len(texture)
+        colour = paper * self._u(0.88, 1.06, b, 1) + 0.015 * self._n(b, 3)
+        grain = texture - texture.mean((2, 3), keepdim=True)
+        return (colour[:, :, None, None] + grain * self._u(0, 0.2, b)[:, None, None, None]).clamp(
+            0.02, 1
+        )
+
+    def _mat(
+        self,
+        image: Tensor,
+        xy: Tensor,
+        grid: Tensor,
+        below: Tensor,
+        half: Tensor,
+        paper: Tensor,
+        present: Tensor,
+    ) -> tuple[Tensor, Tensor]:
+        """A larger plain thing under the page, mostly black, that must not be taken for it: a
+        sheet, a desk mat, a case or a seat, so often with round corners, a seam and a rim."""
+        b = len(image)
+        dark = self._chance(self.mat_black, b)
+        # Without a page on it, a light sheet would be a page itself.
+        use = self._chance(self.mat, b) & (present | dark)
+        factor = torch.where(
+            self._chance(0.5, b, 1), self._u(1.15, 1.7, b, 1), self._u(1.3, 3.2, b, 1)
+        )
+        size = half * factor * self._u(0.95, 1.3, b, 2)
+        turn = torch.where(self._chance(0.6, b), 0.12 * self._n(b), self._u(0, 2 * math.pi, b))
+        room = (size - half).clamp(min=0)
+        local = self._turn(xy - (room * self._u(-0.8, 0.8, b, 2))[:, None, None], turn)
+        smaller = size.min(-1).values
+        radius = torch.where(self._chance(0.5, b), 0.0, self._u(0.03, 0.45, b)) * smaller
+        q = local.abs() - (size - radius[:, None])[:, None, None]
+        sdf = q.clamp(min=0).norm(dim=-1) + q.max(-1).values.clamp(max=0) - radius[:, None, None]
+        texture = self._tile(
+            self._textures(self.pack.surfaces, self._index(len(self.pack.surfaces), b)),
+            local * self._u(0.5, 3, b, 1, 1, 1),
+        )
+        coloured = self._u(0.05, 0.9, b, 3)[:, :, None, None] + 0.15 * (texture - 0.5)
+        light = torch.where(
+            self._chance(0.5, b)[:, None, None, None], self._white(texture, paper), coloured
+        )
+        colour = torch.where(dark[:, None, None, None], self._black(texture, grid), light)
+        # A seam or zip along the outline, and a rim that catches the light.
+        seam = (sdf + self._u(0.01, 0.12, b)[:, None, None]).abs()
+        seam = torch.exp(-((seam / self._u(0.002, 0.01, b)[:, None, None]) ** 2))
+        seam = seam * (self._chance(0.35, b) * self._u(-0.06, 0.15, b))[:, None, None]
+        rim = torch.exp(sdf.clamp(max=0) / self._u(0.004, 0.03, b)[:, None, None])
+        rim = rim * (self._chance(0.35, b) * self._u(-0.05, 0.15, b))[:, None, None]
+        colour = (colour + (seam + rim)[:, None]).clamp(min=0)
+        on = use[:, None, None, None] * below
+        soft = self._u(0.003, 0.03, b)[:, None, None]
+        shadow = torch.sigmoid(-sdf / soft)[:, None] * self._u(0, 0.4, b)[:, None, None, None]
+        image = image * (1 - shadow * on)
+        cover = (0.5 - sdf / self._pixel_size(xy)).clamp(0, 1)[:, None] * on
+        return image * (1 - cover) + cover * colour, use
+
+    def _metered(self, image: Tensor, coverage: Tensor, metered: Tensor, present: Tensor) -> Tensor:
+        """Exposure for the page instead of the whole picture; 0 where the usual one applies.
+
+        Exposing for the average turns every black desk into a grey one. Phones do so too, but
+        they also meter on the page, and the scanner itself does.
+        """
+        b = len(image)
+        page = (image * coverage).sum((1, 2, 3)) / (3 * coverage.sum((1, 2, 3))).clamp(min=1)
+        gain = self._u(0.4, 1.1, b) / page.clamp(min=0.05)
+        gain = torch.where(present, gain, self._u(0.6, 2.5, b))
+        return torch.where(metered & self._chance(0.75, b), gain, 0.0)
 
     def _shape(self, local: Tensor, size: Tensor) -> Tensor:
         """Signed distance to a rectangle with rounded corners, or to an ellipse."""
@@ -356,7 +474,13 @@ class Renderer:
         for _ in range(3):
             use = stacked & self._chance(0.7, b)
             size = half * self._u(0.94, 1.08, b, 1)
-            local = self._turn(xy - 0.05 * self._n(b, 1, 1, 2), 0.12 * self._n(b))
+            away, turn = 0.05 * self._n(b, 1, 1, 2), 0.12 * self._n(b)
+            if self.spread:
+                # Sheets that lie apart, so that the page covers only a part of them.
+                apart = self._chance(self.spread, b)
+                away = torch.where(apart[:, None, None, None], 0.35 * self._n(b, 1, 1, 2), away)
+                turn = torch.where(apart & self._chance(0.5, b), self._u(-1.6, 1.6, b), turn)
+            local = self._turn(xy - away, turn)
             q = local.abs() - size[:, None, None]
             sdf = q.clamp(min=0).norm(dim=-1) + q.max(-1).values.clamp(max=0)
             pages = self._textures(self.pack.documents, self._index(len(self.pack.documents), b))
@@ -581,12 +705,15 @@ class Renderer:
         image = image * (1 + warmth + 0.03 * self._n(b, 3))[:, :, None, None]
         return image + glare[:, None]
 
-    def _camera(self, image: Tensor) -> Tensor:
+    def _camera(self, image: Tensor, gain: Tensor | None = None) -> Tensor:
         b = len(image)
         # Automatic exposure aims at a medium brightness and misses it by some margin.
         dark = self._chance(self.dark, b)
         aim = torch.where(dark, self._u(self.dark_floor, 0.2, b), self._u(0.22, 0.72, b))
-        exposure = (aim / image.mean((1, 2, 3)).clamp(min=0.02))[:, None, None, None]
+        exposure = aim / image.mean((1, 2, 3)).clamp(min=0.02)
+        if gain is not None:
+            exposure = torch.where((gain > 0) & ~dark, gain, exposure)
+        exposure = exposure[:, None, None, None]
         gamma = torch.exp(self._u(-0.3, 0.3, b))[:, None, None, None]
         image = (image * exposure).clamp(1e-4, 1) ** gamma
         grey = image.mean(1, keepdim=True)

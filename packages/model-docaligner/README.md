@@ -26,7 +26,7 @@ The file can also be imported as `@syncrea/stillscan-model-docaligner/lcnet100-2
 
 ## When to choose it
 
-Take it if your users mostly scan pages that lie on a pile of similar sheets: in the public SmartDoc frames it finds all of those, where stillscan's own model finds 82.9 %. SmartDoc was part of its training, though. For anything else we suggest the own model: it runs 2.4 times as fast in Chromium on a desktop, is more often right about bars along a page's edge in rendered scenes, and its training data is known.
+Take it if your users mostly scan pages that lie on a pile of similar sheets: in the public SmartDoc frames it finds all of those, where stillscan's own model finds 80.7 %. SmartDoc was part of its training, though. For anything else we suggest the own model: it runs 2.4 times as fast in Chromium on a desktop, is more often right about bars along a page's edge in rendered scenes, and its training data is known.
 
 ## Where the weights come from
 

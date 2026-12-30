@@ -16,6 +16,7 @@ from .evaluate import evaluate_scenes, summarise, torch_predictor
 from .geometry import inside_frame, order_corners
 from .manifest import ROOT
 from .model import PageDetector
+from .quantize import calibration_images, choose_bits, rounded, weighted_layers
 from .render import Batch, Renderer, load_pack
 from .targets import corner_heatmaps, loss
 
@@ -102,6 +103,11 @@ def train(config: dict, run: Path, resume: bool = False) -> None:
     torch.cuda.set_per_process_memory_fraction(options["memory_share"])
     before = checkpoint["minutes"] if checkpoint else 0.0
     started = time.time()
+    calibration = None
+    if config.get("quantization") and not resume:
+        # Before the scenes: the pack does not fit into the memory twice next to them.
+        calibration = calibration_images(config)
+        torch.cuda.empty_cache()
     renderer = Renderer(load_pack(PACKS / "train", "cuda"), scene, config["seed"])
     if checkpoint:
         renderer.generator.set_state(checkpoint["generator"])
@@ -122,6 +128,15 @@ def train(config: dict, run: Path, resume: bool = False) -> None:
          {"params": plain, "weight_decay": 0}],
         lr=options["learning_rate"], fused=True,
     )  # fmt: skip
+    # With rounding in the loop, every step computes with small weights and corrects the exact ones.
+    bits: dict[str, int] = {}
+    if config.get("quantization"):
+        bits_file = run / "bits.json"
+        if calibration is not None:
+            bits = choose_bits(average, config["quantization"]["kind"], calibration)
+            bits_file.write_text(json.dumps(bits, indent=1))
+        bits = json.loads(bits_file.read_text())
+    layers, average_layers = weighted_layers(model), weighted_layers(average)
     steps, warmup = options["steps"], options["warmup"]
     first = 1
     if checkpoint:
@@ -166,12 +181,13 @@ def train(config: dict, run: Path, resume: bool = False) -> None:
             batch.corners, batch.visible, config["model"]["heatmap"], options["sigma"]
         )
         image = batch.image.contiguous(memory_format=torch.channels_last)
-        with torch.autocast("cuda", dtype=torch.bfloat16):
-            outputs = model(image)
-        parts = loss(*(o.float() for o in outputs), target, batch.present, batch.mask)
-        total = parts["heatmap"] + 0.5 * parts["page"] + parts["mask"]
-        optimiser.zero_grad(set_to_none=True)
-        total.backward()
+        with rounded(layers, bits):
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                outputs = model(image)
+            parts = loss(*(o.float() for o in outputs), target, batch.present, batch.mask)
+            total = parts["heatmap"] + 0.5 * parts["page"] + parts["mask"]
+            optimiser.zero_grad(set_to_none=True)
+            total.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
         optimiser.step()
         with torch.no_grad():
@@ -189,7 +205,8 @@ def train(config: dict, run: Path, resume: bool = False) -> None:
                 raise FloatingPointError(f"the loss is no longer finite at step {step}: {entry}")
             _write(log, {"step": step, "minutes": minutes(), **entry})
         if step % options["evaluate_every"] == 0 or step == steps:
-            scores = summarise(evaluate_scenes(torch_predictor(average), held_out))
+            with rounded(average_layers, bits):
+                scores = summarise(evaluate_scenes(torch_predictor(average), held_out))
             _write(log, {"step": step, "held_out": scores})
             torch.save(
                 {"model": average.state_dict(), "config": config, "step": step}, run / "model.pt"

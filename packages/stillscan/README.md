@@ -66,7 +66,7 @@ The SDK requests three files at most and nothing else: the model, the WASM file,
 | -------------------------------------------------------- | ------- | --------- |
 | The SDK with its worker, before your bundler minifies it | 264 KB  | 87 KB     |
 | `@syncrea/stillscan/ort-wasm-simd-threaded.wasm`         | 14.8 MB | 3.8 MB    |
-| `@syncrea/stillscan-model/page-detector-256-fp16.onnx`   | 2.4 MB  | 2.2 MB    |
+| `@syncrea/stillscan-model/page-detector-256.onnx`        | 1.0 MB  | 0.8 MB    |
 | `@syncrea/stillscan/worker`, only for `workerUrl`        | 163 KB  | 57 KB     |
 
 Serve the WASM file compressed: it saves 11 MB per first visit. It has to come from the same version of the SDK, because it belongs to the exact version of the ONNX Runtime inside.
@@ -77,7 +77,7 @@ Vite and webpack copy the WASM file and the model on their own. With another bun
 
 ```ts
 createScanner({
-  model: pageDetector({ url: '/scanner/page-detector-256-fp16.onnx' }),
+  model: pageDetector({ url: '/scanner/page-detector-256.onnx' }),
   wasmUrl: '/scanner/ort-wasm-simd-threaded.wasm',
 });
 ```

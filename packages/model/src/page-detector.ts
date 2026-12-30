@@ -3,7 +3,7 @@ import type { ModelDefinition } from '@syncrea/stillscan';
 /** Where the model is. */
 export interface PageDetectorOptions {
   /**
-   * Where your app hosts `page-detector-256-fp16.onnx`, absolute or relative
+   * Where your app hosts `page-detector-256.onnx`, absolute or relative
    * to the page. Leave it out when your bundler copies the file on its own.
    */
   readonly url?: string | URL;
@@ -23,8 +23,8 @@ export const pageDetector = ({
   version: '0.0.0',
   format: 'onnx',
   // Bundlers recognise exactly this form and copy the file.
-  url: String(url ?? new URL('./page-detector-256-fp16.onnx', import.meta.url)),
-  byteSize: 2_396_190,
+  url: String(url ?? new URL('./page-detector-256.onnx', import.meta.url)),
+  byteSize: 953_950,
   licence: {
     spdx: 'MIT',
     notice: 'Page detection model trained by the stillscan project.',

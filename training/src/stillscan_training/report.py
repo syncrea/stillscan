@@ -52,6 +52,9 @@ def rendered_sets(config: dict, share: float = 1.0) -> dict[str, list[Batch]]:
         "close": drawn(9000, 1000, **whole, close=1.0),
         "diamonds": drawn(10000, 1000, **whole, diamond=1.0),
         "frames": drawn(11000, 1000, **whole, framed=1.0),
+        "black": drawn(13000, 1000, page_free=0.15, cropped=0, black=1.0),
+        "white": drawn(14000, 1000, page_free=0.15, cropped=0, white=1.0),
+        "black_sheet": drawn(15000, 1000, page_free=0.15, cropped=0, mat=1.0, mat_black=1.0),
     }
 
 
@@ -183,12 +186,13 @@ def browser_cases(config: dict, run: Path) -> None:
     print(f"{len(answers)} cases in {folder}")
 
 
-def band_report(config: dict, runs: list[Path], count: int = 1000) -> None:
+def band_report(config: dict, models: dict[str, Path], folder: Path, count: int = 1000) -> None:
     """A bar along the top edge on a desk of the same colour: is the bar taken for the desk?
 
     IoU cannot answer that: a page without its narrow bar still overlaps by more than 0.9.
+    Writes `bands.json` and pictures with the answers of the last model to `folder`.
     """
-    predictors = {run.name: onnx_predictor(run / "page-detector-256-fp32.onnx") for run in runs}
+    predictors = {name: onnx_predictor(path) for name, path in models.items()}
     baseline = RAW / "docaligner-lcnet100" / Path(DOCALIGNER).name
     predictors["docaligner"] = docaligner_predictor(baseline)
     scene = {**TEST_SCENE, "page_free": 0, "cropped": 0, "banded": 1.0, "band_on_top": True}
@@ -226,12 +230,12 @@ def band_report(config: dict, runs: list[Path], count: int = 1000) -> None:
             "bar_cut_off_of_found": round(float(cut.sum() / np.isfinite(shift).sum()), 4),
         }
     print(json.dumps(summary, indent=2))
-    last = runs[-1]
-    (last / "bands.json").write_text(json.dumps(summary, indent=2))
+    (folder / "pictures").mkdir(parents=True, exist_ok=True)
+    (folder / "bands.json").write_text(json.dumps(summary, indent=2))
     tiles = []
     for index in range(24):
         tile = (kept[index][0].transpose(1, 2, 0)[:, :, ::-1] * 255).astype(np.uint8).copy()
         _outline(tile, found["docaligner"][index], THEIRS)
-        _outline(tile, found[last.name][index], OURS)
+        _outline(tile, found[list(models)[-1]][index], OURS)
         tiles.append(tile)
-    cv2.imwrite(str(last / "pictures" / "top-bands.jpg"), _sheet(tiles, 8))
+    cv2.imwrite(str(folder / "pictures" / "top-bands.jpg"), _sheet(tiles, 8))

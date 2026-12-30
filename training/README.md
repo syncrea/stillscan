@@ -4,9 +4,9 @@ Trains stillscan's own model that finds the four corners of a page. It starts fr
 uses only material we may use: pages this project draws, CC0 surfaces and environments, fonts under the
 Open Font License. This folder is a Python project of its own and not part of the pnpm workspace.
 
-The model of the full run ships as [`packages/model`](../packages/model/README.md).
+The model of the balanced run ships as [`packages/model`](../packages/model/README.md).
 
-Results: [reports/full.md](reports/full.md) and, before it, [reports/pilot.md](reports/pilot.md). Taking photos: [docs/photo-guide.md](docs/photo-guide.md).
+Results: [reports/balanced.md](reports/balanced.md) and, before it, [reports/full.md](reports/full.md) and [reports/pilot.md](reports/pilot.md). Taking photos: [docs/photo-guide.md](docs/photo-guide.md).
 
 ## Running it
 
@@ -21,16 +21,19 @@ uv run stillscan-training train
 uv run stillscan-training export             # ONNX in fp32 and fp16, compared with the checkpoint
 uv run stillscan-training fetch-evaluation   # SmartDoc and DocAligner, for scoring only
 uv run stillscan-training report
-uv run stillscan-training band-report   # needs all three runs
 uv run pytest
 ```
 
-There are three runs. The default is the pilot; for the others pass their config and folder, for example
+The runs build on each other. The default is the pilot; for the others pass their config and folder, for example
 `--config configs/full.toml --run runs/full`, to `train`, `export` and `report`:
 
 - `configs/pilot.toml`: from random weights, about an hour.
 - `configs/follow-up.toml`: goes on from the pilot's weights, half an hour.
 - `configs/full.toml`: from random weights with all kinds of scenes, about five hours.
+- `configs/contrast.toml`: goes on from the full run, with black and white desks and sheets, three and a half hours.
+- `configs/balanced.toml`: goes on from the average of the full and the contrast run, an hour and a half. **This one
+  ships.** The report has [all commands in order](reports/balanced.md#repeat-it).
+- `configs/contrast-w4-w8.toml` and `contrast-w4-large.toml`: experiments with small weights, half an hour each.
 
 A config holds every setting, and all random choices derive from its `seed`. The assets, the
 documents and the scenes come out the same each time. The trained weights only nearly so, because some GPU
@@ -55,11 +58,28 @@ A checkpoint is also written every 2,000 steps, so a crash or a power cut costs 
 scenes in memory are drawn anew after a resume, so a run that was interrupted ends equally well, but not with
 identical weights.
 
+### Small files
+
+`uv run stillscan-training quantize --run runs/x`, after `export`, writes files with weights in 8 bits (`w8`), 4 and
+8 bits (`w4-w8`) and 4 bits in all large layers (`w4-large`). A config with `[quantization]` computes with rounded
+weights while it trains, which costs less quality, and then only that kind is written.
+
+### Comparing models
+
+```sh
+uv run stillscan-training compare old=a.onnx new=b.onnx --to runs/compare/x.json   # 6 to 12 minutes
+uv run stillscan-training band-report old=a.onnx new=b.onnx --to runs/bands        # the bar along the top edge
+```
+
+`compare` scores any files on all rendered test scenes, on SmartDoc, on SmartDoc with black surroundings, and on how
+often the outline jumps when the picture moves a little. `--no-docaligner` makes it faster. It keeps the processor
+busy, so do not run it next to a training.
+
 ### In a browser
 
 ```sh
 uv run stillscan-training browser-cases --run runs/full
-node browser/run.mjs runs/full      # needs `pnpm install` at the root
+node browser/run.mjs runs/full      # needs `pnpm install` at the root; add `100 w4-w8` for the small file
 ```
 
 This runs the exported files with ONNX Runtime Web in headless Chromium, through the SDK's own detection code,
@@ -101,4 +121,4 @@ For a `ModelDefinition` in the SDK:
   peaks, sorted clockwise, make the page, anything else is no detection.
 - A page is found when `page` is at least 0.5 and all four corners are. A high `page` with missing corners
   means that the page is cut off.
-- Inputs and outputs are fp32 in both files. The fp16 file only stores and computes in half precision.
+- Inputs and outputs are fp32 in all files. The small ones only store their weights in fewer bits.

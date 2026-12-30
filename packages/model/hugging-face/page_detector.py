@@ -1,6 +1,6 @@
 """Finds the four corners of a page in a picture.
 
-    pip install onnxruntime numpy pillow huggingface_hub
+    pip install "onnxruntime>=1.23.2" numpy pillow huggingface_hub
     python page_detector.py photo.jpg
 
 Prepares the picture and reads the answer like the scanner this model was made for,
@@ -18,7 +18,7 @@ import onnxruntime
 from PIL import Image, ImageOps
 
 REPOSITORY = "syncrea/stillscan-page-detector"
-MODEL = "page-detector-256-fp16.onnx"
+MODEL = "page-detector-256.onnx"
 
 INPUT_SIZE = 256
 LONG_SIDE = 640  # the picture is made this small first

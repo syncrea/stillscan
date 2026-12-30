@@ -16,7 +16,11 @@ Tried in December 2026 with `page-detector-256-fp16.onnx` and onnxruntime-web
   right, and 22 instead of 83 % on white sheets. Do not confuse it with the mix
   above, where only the six layers that suffer least have 4 bits.
 
-**Nothing has changed in the product yet.** The model ships in 16 bits.
+**What came of it, on 2026-12-30:** the next model was trained with 4 and 8 bit
+weights in the loop, and ships like that. It loses nothing against its own 16 bit
+file: 97.9 and 97.7 % on SmartDoc. Rounding afterwards cost 0.1 to 0.3 points
+again. See the [report](../../training/reports/balanced.md#4-and-8-bits). All
+numbers below are from the model before, and "today" is that model.
 
 The table below is from simulated scenes. The variants were then scored on real
 photographs, see [SmartDoc](#smartdoc). **No phone was used.**
@@ -267,8 +271,8 @@ hide any saving in the model, and turning on compression helps most.
 - WebGPU, relaxed SIMD and a reduced runtime.
 - `MatMulNBits` in place of 1 x 1 layers, and rounding that is optimised layer by
   layer (AdaRound).
-- Training with rounding in the loop. It needs what is not on this machine: the
-  checkpoint, the training data and an NVIDIA GPU with 24 GB. A full training
+- Training with rounding in the loop, at that time; see the note at the top. It
+  needs what was not on this machine: the checkpoint, the training data and an NVIDIA GPU with 24 GB. A full training
   takes about five hours there. Fine-tuning should take a fraction of that, but
   nobody measured it. It could make 4 bit weights usable. For fast integer
   computing it should also replace `HardSwish` by `Relu`, and depthwise layers
