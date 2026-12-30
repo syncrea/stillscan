@@ -1,3 +1,18 @@
+## 0.1.8 (2026-12-30)
+
+### 🚀 Features
+
+- **docs:** shorter addresses for the phone test and the photo collection ([6c2eb85](https://github.com/syncrea/stillscan/commit/6c2eb85))
+
+### 🩹 Fixes
+
+- **docs:** let the page scroll with a finger on the open menu ([cf6d8b7](https://github.com/syncrea/stillscan/commit/cf6d8b7))
+- **stillscan:** capture dark clean pages, merge on slow phones only in the dark, keep frames when the outline jumps ([5d7cf48](https://github.com/syncrea/stillscan/commit/5d7cf48))
+
+### ❤️ Thank You
+
+- Gion @chartist-js
+
 ## 0.1.7 (2026-12-30)
 
 ### 🚀 Features
