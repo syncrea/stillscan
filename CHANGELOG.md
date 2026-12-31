@@ -1,3 +1,13 @@
+## 0.1.9 (2026-12-31)
+
+### 🩹 Fixes
+
+- **imaging:** make the paper white in strongly coloured light ([6a9a280](https://github.com/syncrea/stillscan/commit/6a9a280))
+
+### ❤️ Thank You
+
+- Gion @chartist-js
+
 ## 0.1.8 (2026-12-30)
 
 ### 🚀 Features
