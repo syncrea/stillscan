@@ -100,7 +100,7 @@ describe('enhance', () => {
     pixelsOf(ok(await stage({ frame, steps, frameCount }, context)));
 
   const show = async (
-    page: 'even' | 'shadow' | 'yellow' | 'warm',
+    page: 'even' | 'shadow' | 'yellow' | 'warm' | 'bluish' | 'red',
     preset: EnhancementPreset,
   ): Promise<PixelImage> => {
     const key = `${page} ${preset}`;
@@ -132,6 +132,15 @@ describe('enhance', () => {
         ...base,
         brightness: 0.5,
         light: () => [1, 0.87, 0.62] as const,
+      },
+      // As strong as the cast an iPhone 13 delivered on 2026-12-31.
+      bluish: { ...base, light: () => [0.24, 0.53, 1] as const },
+      red: {
+        ...base,
+        paint: (...input: Parameters<typeof paintTestPage>) => {
+          const [r, g, b] = paintTestPage(...input);
+          return [r, g * 0.2, b * 0.2] as const;
+        },
       },
       yellow: {
         ...base,
@@ -248,14 +257,26 @@ describe('enhance', () => {
     },
   );
 
-  it('neutralises warm light but leaves coloured paper coloured', async () => {
-    const colourOf = async (
-      page: 'warm' | 'yellow',
-    ): Promise<readonly number[]> =>
-      meanColour(await show(page, 'colour'), testPage.size, BLANK[0]);
-    expect(spread(await colourOf('warm'))).toBeLessThan(6);
-    const yellow = await colourOf('yellow');
-    expect(yellow[0] - yellow[2]).toBeGreaterThan(60);
+  it.each(['warm', 'bluish', 'yellow'] as const)(
+    'makes the paper white, whether the light or the paper has the colour (%s)',
+    async (page) => {
+      const paper = meanColour(
+        await show(page, 'colour'),
+        testPage.size,
+        BLANK[0],
+      );
+      expect(spread(paper)).toBeLessThan(6);
+      expect(Math.min(...paper)).toBeGreaterThan(240);
+    },
+  );
+
+  it('leaves a page printed in a deep colour coloured', async () => {
+    const [r, g, b] = meanColour(
+      await show('red', 'colour'),
+      testPage.size,
+      BLANK[0],
+    );
+    expect(r - Math.max(g, b)).toBeGreaterThan(100);
   });
 
   it('leaves the original untouched, byte by byte', async () => {

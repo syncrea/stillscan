@@ -59,7 +59,7 @@ export type EnhancementStepType = EnhancementStep['type'];
 export interface EnhancementParameters {
   /** Strength of `even-light`, 0 to 1. */
   readonly evenLight?: number;
-  /** Strength of `white-balance`, 0 to 1. */
+  /** Strength of `white-balance`, 0 to 1. At 0 coloured paper keeps its colour. */
   readonly whiteBalance?: number;
   /** Strength of `contrast`, 0 to 1. */
   readonly contrast?: number;

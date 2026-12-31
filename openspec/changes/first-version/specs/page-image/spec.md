@@ -70,6 +70,11 @@ The SDK SHALL offer the presets original, colour, grey and black-white with adju
 - **WHEN** the app asks for another preset on a captured page
 - **THEN** a new image is produced from the straightened page, not from the previous preset
 
+#### Scenario: White paper in coloured light
+
+- **WHEN** a page with white or pale coloured paper is enhanced with the preset colour, in light with a strong cast
+- **THEN** its paper is white, and coloured print keeps its colour
+
 ### Requirement: Never hand over a lost picture
 
 The SDK SHALL compare a finished page with the brightness it had in the picture. A page that comes out black although it was not SHALL be made once more, and otherwise be reported as `graphics-lost`.

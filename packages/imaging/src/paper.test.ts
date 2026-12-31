@@ -111,6 +111,25 @@ describe('analysePaper', () => {
     expect(paper[2]).toBeCloseTo(0.92 * 0.8, 1);
   });
 
+  it.each([
+    ['white', [0.8, 0.8, 0.8]],
+    ['warm', [0.8, 0.5, 0.25]],
+    ['bluish', [0.19, 0.42, 0.8]],
+  ] as const)(
+    'does not take a large yellow box for the paper (%s light)',
+    (_, light) => {
+      const page: Paint = (x, y) =>
+        inside(x, y, [20, 20, 342, 492]) ? [0.95, 0.76, 0.15] : PAPER;
+      const { paper } = analysePaper(
+        thumbnail(page, () => light),
+        6,
+      );
+      paper.forEach((value, c) =>
+        expect(value / (PAPER[c] * light[c])).toBeCloseTo(1, 1),
+      );
+    },
+  );
+
   it('does not take a small white label for the paper of a coloured page', () => {
     const page: Paint = (x, y) =>
       inside(x, y, [100, 100, 150, 130]) ? PAPER : [0.9, 0.8, 0.4];

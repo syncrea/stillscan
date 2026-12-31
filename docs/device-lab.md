@@ -336,3 +336,14 @@ Version 0.1.7 through `/phone-test/`, one visit each. The answers were the same 
 - **The iPhone took a picture by itself for the first time,** in the first step. In the others somebody tapped. `too-dark` showed in all three, while the page in the captured frames had a brightness of 0.42, 0.26 and 0.07. In the first two its noise was only 0.006 and 0.009. In one of them `page-cut-off` and `no-page` were in the way as well. In the last, nearly black step the page was found in 28 of 198 looks. A page was ready 0.7 to 0.8 s after the shutter. No long test, and no pictures in the report.
 
 What was changed is in D6e and D9 of the design. **It has not been tried on a phone yet.**
+
+## Galaxy S22 and Pixel 10 Pro XL, 2026-12-30, evening, and iPhone 13, 2026-12-31
+
+Version 0.1.8 through `/test/`, one visit each. Right edges and easy to read in all three steps on every phone, and every picture but the one in the merging step was taken by itself.
+
+- **The Galaxy merged frames for the first time,** 5 of them in dim light at a noise of 0.064, after which it was 0.042. The page was ready after 8.9 s, because the stack ran until the time was up instead of stopping at 4 frames. Without merging it took 3.0 to 4.2 s, of which the enhancement 2.3 to 2.7 s.
+- **The Pixel** was ready after 1.4 to 2.4 s.
+- **The iPhone made 20 of 20 pages in the long test,** in 0.5 to 0.8 s and without a loss. In the first step it had lost its graphics once and restarted the camera by itself, so all pages come from the smaller camera picture of 1920 x 2560. This says nothing about memory at full size.
+- **Two of the four pages of the iPhone were light blue,** with white paper at about 134, 192, 255. The scanner took the cast for coloured paper. Why the picture was that blue is not known. The two in dimmer light were white.
+
+The paper is made white in such a case now, see D8 of the design. **It has not been tried on a phone yet.**
