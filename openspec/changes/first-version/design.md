@@ -136,6 +136,8 @@ Out of scope: finding the right direction automatically, and free angles.
 
 The presets `original`, `colour`, `grey` and `black-white` are lists of steps with parameters: even out the light, white balance, contrast, sharpen, adaptive threshold. Sharpening is stronger when more frames were stacked, because there is less noise to amplify. The default is `colour`.
 
+The white balance goes by the blank paper of the page and takes it for white. Pale coloured paper and white paper in coloured light look the same, and documents are nearly always white. Up to 0.1.8 a strong cast counted as coloured paper and stayed, which left white pages of an iPhone 13 light blue. Only a page printed in a deep colour keeps it now, because making it white would bring out the noise.
+
 ### D9 Hints are codes with a priority
 
 One hint at a time: `no-page`, `too-dark`, `too-far`, `too-tilted`, `page-cut-off`, `hold-longer`, `hold-still`, `ready`. A hint has to last a moment before it replaces another, so the text does not flicker. A dark page with little noise is not `too-dark` (since 2026-12-30): an iPhone 17 Pro showed pages at a brightness of 0.26, right at the limit, with a noise of 0.006 to 0.009, and the hint kept the shutter from going off. Auto-capture fires after the corners have been steady for 0.3 s and two detections, and there is a picture in which the page does not move (D6). It can be turned off, and manual capture always works. Without a detected page, manual capture returns the whole picture, marked as such.

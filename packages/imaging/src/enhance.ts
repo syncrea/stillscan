@@ -40,8 +40,14 @@ const MAX_BLACK_POINT = 0.3;
 /** Frames that a full stack has, for scaling with the noise. */
 const FULL_STACK = 10;
 
-/** How far colour channels of white paper may differ under artificial light (natural logarithm). Beyond, the paper itself is coloured. */
-const CAST = { certain: 0.55, tooMuch: 0.85 };
+/**
+ * How far the colour channels of the paper may differ and still be made
+ * neutral (natural logarithm). A document counts as white, so pale coloured
+ * paper becomes white too: it looks the same as white paper in coloured light.
+ * Beyond, it is a page printed in a deep colour. Making that white would only
+ * bring out the noise.
+ */
+const CAST = { certain: 1.6, tooMuch: 2.3 };
 
 /** Dark details up to twice this many pixels are measured on a picture scaled down by the shrink factor. */
 const BACKGROUND_RADIUS = 5;
